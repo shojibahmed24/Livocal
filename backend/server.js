@@ -587,7 +587,7 @@ async function authenticateRequest(req, res, next) {
 
 // Health & Status endpoint (Sanitized)
 
-let supabaseBucketCache = { at: 0, value: 'unknown' };
+let supabaseBucketCache = { at: 0, value: 'unknown', detail: '' };
 let supabaseBucketPromise = null;
 
 async function ensureSupabaseBucket() {
@@ -644,6 +644,7 @@ async function checkSupabaseBucket() {
   }
   await ensureSupabaseBucket();
   let value = 'error';
+  let detail = '';
   try {
     const res = await fetch(
       `${SUPABASE_URL}/storage/v1/bucket/${SUPABASE_CHAT_BUCKET}`,
@@ -659,12 +660,14 @@ async function checkSupabaseBucket() {
       value = data.public === true ? 'public' : 'private';
     } else {
       value = `http_${res.status}`;
+      detail = (await res.text().catch(() => '')).slice(0, 160);
     }
   } catch (err) {
     value = 'error';
+    detail = err.message;
     console.error('[Supabase] bucket check:', err.message);
   }
-  supabaseBucketCache = { at: Date.now(), value };
+  supabaseBucketCache = { at: Date.now(), value, detail };
   return value;
 }
 
@@ -699,6 +702,14 @@ app.get('/health', async (req, res) => {
     privateFilesProvider: SUPABASE_READY ? 'supabase' : 'none',
     privateFilesConfigured: SUPABASE_READY,
     supabaseBucket,
+    supabaseBucketDetail: supabaseBucketCache.detail,
+    supabaseUrlPath: (() => {
+      try {
+        return new URL(SUPABASE_URL).pathname;
+      } catch (_) {
+        return '';
+      }
+    })(),
     appCheckEnforced: APP_CHECK_ENFORCE,
     publicBaseUrl: CANONICAL_ORIGIN,
     privacyRoute: true,
