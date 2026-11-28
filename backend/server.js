@@ -132,7 +132,13 @@ const CLOUDINARY_API_SECRET = process.env.CLOUDINARY_API_SECRET?.trim() || '';
 const CLOUDINARY_READY = Boolean(
   CLOUDINARY_CLOUD_NAME && CLOUDINARY_API_KEY && CLOUDINARY_API_SECRET
 );
-const MEDIA_FOLDERS = new Set(['profiles', 'cover', 'portfolio', 'cases']);
+const MEDIA_FOLDERS = new Set([
+  'profiles',
+  'cover',
+  'portfolio',
+  'cases',
+  'chat',
+]);
 const DOC_EXTENSIONS = new Set([
   'pdf',
   'doc',
@@ -144,6 +150,24 @@ const DOC_EXTENSIONS = new Set([
   'csv',
   'txt',
   'zip',
+  'rar',
+  '7z',
+  'json',
+  'xml',
+  'apk',
+  'mp3',
+  'm4a',
+  'aac',
+  'wav',
+  'ogg',
+  'opus',
+  'amr',
+  'mp4',
+  'mov',
+  'webm',
+  '3gp',
+  'mkv',
+  'avi',
 ]);
 const DOC_MIME = {
   pdf: 'application/pdf',
@@ -156,6 +180,24 @@ const DOC_MIME = {
   csv: 'text/csv',
   txt: 'text/plain',
   zip: 'application/zip',
+  rar: 'application/vnd.rar',
+  '7z': 'application/x-7z-compressed',
+  json: 'application/json',
+  xml: 'application/xml',
+  apk: 'application/vnd.android.package-archive',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  opus: 'audio/opus',
+  amr: 'audio/amr',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  '3gp': 'video/3gpp',
+  mkv: 'video/x-matroska',
+  avi: 'video/x-msvideo',
 };
 
 // Metered TURN: when an API key is configured the relay fetches short-lived ICE
@@ -485,7 +527,7 @@ const translateLimiter = makeUserLimiter({
 
 const contactsLimiter = makeUserLimiter({
   windowMs: 60 * 60 * 1000,
-  max: 30,
+  max: 120,
   message: 'Contact matching limit reached. Try again later.',
 });
 
@@ -5621,22 +5663,78 @@ app.post(
         return res.status(503).json({ error: 'Firestore database service is currently unavailable' });
       }
 
-      const sanitizedNumbers = phoneNumbers
-        .slice(0, 500)
-        .map((p) => String(p).trim().replace(/[\s\-\(\)\+]/g, ''))
-        .filter((n) => n.length >= 6);
+      const requested = phoneNumbers.slice(0, 60);
+      const digitsCandidates = new Set();
+      const e164Candidates = new Set();
+      for (const raw of requested) {
+        const text = String(raw || '').trim();
+        const digits = text.replace(/\D/g, '');
+        if (digits.length < 6 || digits.length > 15) continue;
+        digitsCandidates.add(digits);
+        if (text.startsWith('+')) {
+          e164Candidates.add(`+${digits}`);
+        } else if (digits.startsWith('880')) {
+          e164Candidates.add(`+${digits}`);
+        } else if (digits.startsWith('0')) {
+          e164Candidates.add(`+880${digits.slice(1)}`);
+        } else {
+          e164Candidates.add(`+880${digits}`);
+          e164Candidates.add(`+${digits}`);
+        }
+      }
 
       const matches = [];
       const seenIds = new Set();
 
-      // Query in batches of 30 using 'in' queries on indexed phone fields
-      // Prevents full collection memory dump and limits database read costs
-      for (let i = 0; i < sanitizedNumbers.length; i += 30) {
-        const chunk = sanitizedNumbers.slice(i, i + 30);
+      // 1. Firebase Auth is the source of truth for phone numbers (the public
+      // users doc intentionally omits them for privacy).
+      if (authService) {
+        for (const e164 of e164Candidates) {
+          try {
+            const record = await authService.getUserByPhoneNumber(e164);
+            if (!record?.uid || seenIds.has(record.uid)) continue;
+            seenIds.add(record.uid);
+            const doc = await firestoreDb
+              .collection('users')
+              .doc(record.uid)
+              .get();
+            const data = doc.exists ? doc.data() || {} : {};
+            matches.push({
+              id: record.uid,
+              name: data.name || record.displayName || '',
+              avatarUrl: data.avatarUrl || '',
+              phone: {
+                code: '+880',
+                number: e164.startsWith('+880') ? e164.slice(4) : e164,
+                formattedNumber: e164,
+                rawNumber: e164,
+              },
+              activityStatus: data.activityStatus || 'offline',
+            });
+          } catch (_) {
+            // auth/user-not-found is expected for most numbers
+          }
+        }
+      }
+
+      // 2. Legacy fallback for documents written before the privacy change.
+      const queryValues = [
+        ...new Set([...digitsCandidates, ...e164Candidates]),
+      ].slice(0, 30);
+      if (queryValues.length > 0) {
         const [snap1, snap2, snap3] = await Promise.all([
-          firestoreDb.collection('users').where('phone.rawNumber', 'in', chunk).get(),
-          firestoreDb.collection('users').where('phone.number', 'in', chunk).get(),
-          firestoreDb.collection('users').where('phone.formattedNumber', 'in', chunk).get(),
+          firestoreDb
+            .collection('users')
+            .where('phone.rawNumber', 'in', queryValues)
+            .get(),
+          firestoreDb
+            .collection('users')
+            .where('phone.number', 'in', queryValues)
+            .get(),
+          firestoreDb
+            .collection('users')
+            .where('phone.formattedNumber', 'in', queryValues)
+            .get(),
         ]);
 
         [...snap1.docs, ...snap2.docs, ...snap3.docs].forEach((doc) => {
@@ -6416,14 +6514,14 @@ app.post(
 );
 
 /**
- * POST /api/media/file?ext=pdf&name=case-study.pdf
- * Body: raw document bytes (max 12 MB). Auth required. Cloudinary stores the
- * public sample as a raw asset and the relay signs the request.
+ * POST /api/media/file?ext=pdf&name=sample.pdf&folder=chat
+ * Body: raw file bytes (max 25 MB). Auth required. Cloudinary stores the
+ * public asset as a raw upload and the relay signs the request.
  */
 app.post(
   '/api/media/file',
   authenticateRequest,
-  express.raw({ type: () => true, limit: '12mb' }),
+  express.raw({ type: () => true, limit: '25mb' }),
   async (req, res) => {
     if (!CLOUDINARY_READY) {
       return res.status(503).json({ error: 'storage_not_configured' });
@@ -6436,12 +6534,16 @@ app.post(
       return res.status(400).json({ error: 'empty_file' });
     }
 
+    const requestedFolder = String(req.query.folder || '');
+    const folder = MEDIA_FOLDERS.has(requestedFolder)
+      ? requestedFolder
+      : 'samples';
     const displayName =
       String(req.query.name || `sample.${ext}`)
         .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '')
         .trim()
         .slice(0, 80) || `sample.${ext}`;
-    const publicId = `livocal/samples/${crypto.randomUUID()}.${ext}`;
+    const publicId = `livocal/${folder}/${crypto.randomUUID()}.${ext}`;
     const timestamp = Math.floor(Date.now() / 1000);
     const signature = crypto
       .createHash('sha1')
