@@ -6245,6 +6245,9 @@ app.post(
       }
     }
 
+    const geminiReason = reason;
+    reason = '';
+
     if (!text && OPENROUTER_API_KEY) {
       const models = [OPENROUTER_MODEL, OPENROUTER_FALLBACK_MODEL].filter(
         (model, index, list) => model && list.indexOf(model) === index
@@ -6297,11 +6300,12 @@ app.post(
       }
     }
 
+    const providerReasons = [geminiReason, reason].filter(Boolean).join('; ');
     if (!text) {
-      if (!reason) reason = 'ai_not_configured';
+      if (!providerReasons) reason = 'ai_not_configured';
       text = fallbackSummary({ ...input, skills, tone });
     }
-    return res.json({ text, source, reason });
+    return res.json({ text, source, reason: providerReasons || reason });
   }
 );
 
