@@ -119,6 +119,19 @@ Future<Map<String, String>?> showCaseStudyDialog(
                   t('docHint'),
                   style: TextStyle(fontSize: 10, color: hint),
                 ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(Icons.public, size: 12, color: hint),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        t('docPublicHint'),
+                        style: TextStyle(fontSize: 10, color: hint),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),

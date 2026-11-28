@@ -7133,6 +7133,7 @@ class AppStrings {
   static const Map<String, Map<String, String>> _extraValues = {
     'en': {
       'sampleFiles': 'Sample files',
+      'docPublicHint': 'These files are public on your profile page.',
       'attachDocument': 'Attach document',
       'uploadingFile': 'Uploading file…',
       'fileTooLarge': 'That file is too large (max 12 MB).',
@@ -7300,6 +7301,7 @@ class AppStrings {
     },
     'bn': {
       'sampleFiles': 'স্যাম্পল ফাইল',
+      'docPublicHint': 'এই ফাইলগুলো আপনার প্রোফাইলে সবার জন্য দেখা যাবে।',
       'attachDocument': 'ডকুমেন্ট যুক্ত করুন',
       'uploadingFile': 'ফাইল আপলোড হচ্ছে…',
       'fileTooLarge': 'ফাইলটি অনেক বড় (সর্বোচ্চ ১২ MB)।',
@@ -7470,6 +7472,7 @@ class AppStrings {
     },
     'hi': {
       'sampleFiles': 'Sample files',
+      'docPublicHint': 'These files are public on your profile page.',
       'attachDocument': 'Attach document',
       'uploadingFile': 'Uploading file…',
       'fileTooLarge': 'That file is too large (max 12 MB).',
@@ -7638,6 +7641,7 @@ class AppStrings {
     },
     'ar': {
       'sampleFiles': 'Sample files',
+      'docPublicHint': 'These files are public on your profile page.',
       'attachDocument': 'Attach document',
       'uploadingFile': 'Uploading file…',
       'fileTooLarge': 'That file is too large (max 12 MB).',
@@ -7804,6 +7808,7 @@ class AppStrings {
     },
     'es': {
       'sampleFiles': 'Archivos de muestra',
+      'docPublicHint': 'Estos archivos son públicos en tu perfil.',
       'attachDocument': 'Adjuntar documento',
       'uploadingFile': 'Subiendo archivo…',
       'fileTooLarge': 'El archivo es demasiado grande (máx. 12 MB).',
@@ -7975,6 +7980,7 @@ class AppStrings {
     },
     'fr': {
       'sampleFiles': 'Fichiers d’exemple',
+      'docPublicHint': 'Ces fichiers sont publics sur votre profil.',
       'attachDocument': 'Joindre un document',
       'uploadingFile': 'Envoi du fichier…',
       'fileTooLarge': 'Fichier trop volumineux (12 Mo max).',
@@ -8145,6 +8151,7 @@ class AppStrings {
     },
     'de': {
       'sampleFiles': 'Beispieldateien',
+      'docPublicHint': 'Diese Dateien sind öffentlich in deinem Profil.',
       'attachDocument': 'Dokument anhängen',
       'uploadingFile': 'Datei wird hochgeladen…',
       'fileTooLarge': 'Die Datei ist zu groß (max. 12 MB).',
