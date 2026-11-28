@@ -114,6 +114,11 @@ App: `lib/features/freelancer/services/ai_summary_service.dart` and the
 `Write with AI` sheet (`widgets/summary_sheet.dart`). The result fills the bio
 field, which the CV prints as **Summary**. The user can edit it afterwards.
 
+Provider order: Gemini first (10 s cap), OpenRouter fallback (6 s), then the
+built-in template. When both providers are down (Gemini 503 / OpenRouter 429
+happened during the 2026-11-29 check), the sheet labels the text as a
+**built-in draft** and offers Regenerate instead of claiming it is AI-written.
+
 ## Not done yet (deferred by the user)
 
 - Private chat files (PDF, voice, documents) still need storage. The user chose
