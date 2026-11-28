@@ -26,6 +26,30 @@ function rateLine(rate) {
   return `${esc(rate.currency || 'USD')} ${esc(rate.amount)} / ${basis}`;
 }
 
+function parseFiles(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw !== 'string') return [];
+  try {
+    const value = JSON.parse(raw);
+    return Array.isArray(value) ? value : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function caseFileLinks(raw) {
+  const files = parseFiles(raw)
+    .filter((file) => file && /^https?:\/\//i.test(String(file.url || '')))
+    .slice(0, 8);
+  if (files.length === 0) return '';
+  return `<div class="case-files"><span>Samples:</span>${files
+    .map(
+      (file) =>
+        `<a class="case-file" href="${esc(file.url)}" target="_blank" rel="noopener">${esc(file.name || 'Open file')}</a>`
+    )
+    .join('')}</div>`;
+}
+
 function portfolioCards(items) {
   if (!Array.isArray(items) || items.length === 0) return '';
   return items
@@ -142,6 +166,7 @@ function caseCards(items) {
       const link = item.url
         ? `<a class="case-link" href="${esc(item.url)}" target="_blank" rel="noopener nofollow">View project →</a>`
         : '';
+      const files = caseFileLinks(item.files);
       return `<article class="case ${index % 2 === 1 ? 'reverse' : ''}">
         <div class="case-body">
           <div class="case-kicker">${esc(item.client || 'Case study')}</div>
@@ -149,6 +174,7 @@ function caseCards(items) {
           ${item.problem ? `<p><strong>Problem:</strong> ${esc(item.problem)}</p>` : ''}
           ${item.result ? `<p><strong>Result:</strong> ${esc(item.result)}</p>` : ''}
           ${tags ? `<div class="chips">${tags}</div>` : ''}
+          ${files}
           ${link}
         </div>
         ${image}
@@ -486,6 +512,9 @@ export function renderProfilePage({ profile, username, days, reviews, origin }) 
   .case-media { min-height: 130px; }
   .case-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .case-link { font-size: 12px; font-weight: 700; margin-top: 2px; }
+  .case-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+  .case-file { border-radius: 6px; padding: 2px 8px; background: var(--card-2); border: 1px solid var(--border); font-weight: 700; color: var(--text); text-decoration: none; }
+  .case-file:hover { border-color: var(--primary); }
   .reviews { display: grid; gap: 10px; }
   .review { margin: 0; padding: 12px; border-radius: 12px; background: var(--card-2); border: 1px solid var(--border); }
   .review .stars { color: #fbbf24; font-size: 13px; letter-spacing: 1px; }
@@ -626,6 +655,7 @@ export function renderCvPage({ profile, username, origin }) {
         <div class="role">${esc(item.title || '')}</div>
         ${item.client ? `<div class="sub">${esc(item.client)}</div>` : ''}
         ${item.result ? `<p>${esc(item.result)}</p>` : ''}
+        ${caseFileLinks(item.files)}
       </div>
     </div>`)
     .join('');
@@ -691,6 +721,8 @@ export function renderCvPage({ profile, username, origin }) {
   .row .sub{font-size:11px;color:#64748b;font-weight:600}
   .row .when{font-size:10.5px;color:#64748b;white-space:nowrap;font-variant-numeric:tabular-nums}
   .row p{font-size:11.5px;margin-top:3px;color:#475569}
+  .case-files{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:5px;font-size:10.5px;color:#64748b}
+  .case-file{background:#ecfdf5;color:#0b5f4a;border:1px solid #d1fae5;border-radius:5px;padding:2px 7px;text-decoration:none;font-weight:600}
   ul.links{margin:0;padding:0;list-style:none;font-size:11.5px}
   ul.links li{padding:2px 0;color:#334155;word-break:break-all}
   .actions{display:flex;gap:10px;margin-bottom:18px}
