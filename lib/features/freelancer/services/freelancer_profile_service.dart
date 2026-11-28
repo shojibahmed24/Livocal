@@ -180,7 +180,6 @@ class FreelancerProfileService {
   static Future<void> _pushWithRetry(FreelancerProfile profile) async {
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
-        await mergeGuard(profile);
         await _push(profile);
         profile.synced = true;
         await IsarDb.isar.writeTxn(
@@ -213,24 +212,6 @@ class FreelancerProfileService {
       });
     });
     await _profiles.doc(profile.ownerUid).set(profile.toMap());
-  }
-
-  /// Merge guard: never let an empty local field erase cloud data.
-  static Future<void> mergeGuard(FreelancerProfile profile) async {
-    try {
-      final doc = await _profiles
-          .doc(profile.ownerUid)
-          .get(const GetOptions(source: Source.server))
-          .timeout(const Duration(seconds: 8));
-      if (!doc.exists) return;
-      final remote = FreelancerProfile.fromMap(
-        profile.ownerUid,
-        doc.data() ?? const {},
-      );
-      profile.mergeMissingFrom(remote);
-    } catch (e) {
-      debugPrint('[FreelancerProfileService] mergeGuard failed: $e');
-    }
   }
 
   /// 24-char max slug: readable name part + random suffix.

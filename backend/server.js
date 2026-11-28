@@ -6206,7 +6206,46 @@ app.post(
     let source = 'fallback';
     let reason = '';
 
-    if (OPENROUTER_API_KEY) {
+    // Gemini first: it is faster and more reliable than the free OpenRouter
+    // model, so the summary sheet does not sit on a spinner.
+    if (GEMINI_API_KEY) {
+      const geminiModels = [TEXT_MODEL, GEMINI_FALLBACK_TEXT_MODEL].filter(
+        (model, index, list) => model && list.indexOf(model) === index
+      );
+      for (const model of geminiModels) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`;
+          const apiRes = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(18000),
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.6, maxOutputTokens: 300 },
+            }),
+          });
+          if (apiRes.ok) {
+            const data = await apiRes.json();
+            text = cleanSummary(
+              data.candidates?.[0]?.content?.parts?.[0]?.text || ''
+            );
+            if (text) {
+              source = 'gemini';
+              break;
+            }
+            reason = 'gemini_parse';
+          } else {
+            reason = 'gemini_http_' + apiRes.status;
+            console.error('[Summary] Gemini', model, 'HTTP', apiRes.status);
+          }
+        } catch (err) {
+          reason = 'gemini_error';
+          console.error('[Summary] Gemini error:', err.message);
+        }
+      }
+    }
+
+    if (!text && OPENROUTER_API_KEY) {
       const models = [OPENROUTER_MODEL, OPENROUTER_FALLBACK_MODEL].filter(
         (model, index, list) => model && list.indexOf(model) === index
       );
@@ -6222,7 +6261,7 @@ app.post(
                 'HTTP-Referer': PUBLIC_BASE_URL || 'https://livocal.app',
                 'X-Title': 'Livocal',
               },
-              signal: AbortSignal.timeout(30000),
+              signal: AbortSignal.timeout(18000),
               body: JSON.stringify({
                 model,
                 temperature: 0.6,
@@ -6254,42 +6293,6 @@ app.post(
         } catch (err) {
           reason = 'openrouter_error';
           console.error('[Summary] OpenRouter error:', err.message);
-        }
-      }
-    }
-
-    if (!text && GEMINI_API_KEY) {
-      const geminiModels = [TEXT_MODEL, GEMINI_FALLBACK_TEXT_MODEL].filter(
-        (model, index, list) => model && list.indexOf(model) === index
-      );
-      for (const model of geminiModels) {
-        try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`;
-          const apiRes = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { temperature: 0.6, maxOutputTokens: 300 },
-            }),
-          });
-          if (apiRes.ok) {
-            const data = await apiRes.json();
-            text = cleanSummary(
-              data.candidates?.[0]?.content?.parts?.[0]?.text || ''
-            );
-            if (text) {
-              source = 'gemini';
-              break;
-            }
-            reason = 'gemini_parse';
-          } else {
-            reason = 'gemini_http_' + apiRes.status;
-            console.error('[Summary] Gemini', model, 'HTTP', apiRes.status);
-          }
-        } catch (err) {
-          reason = 'gemini_error';
-          console.error('[Summary] Gemini error:', err.message);
         }
       }
     }

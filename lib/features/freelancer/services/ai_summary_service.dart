@@ -70,7 +70,7 @@ class AiSummaryService {
             }),
             body: jsonEncode(body),
           )
-          .timeout(const Duration(seconds: 45));
+          .timeout(const Duration(seconds: 60));
 
       if (response.statusCode != 200) {
         debugPrint('[AiSummaryService] HTTP ${response.statusCode}');
