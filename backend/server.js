@@ -107,9 +107,11 @@ const TEXT_MODEL =
 
 // Proposal writing: OpenRouter when configured, else Gemini.
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY?.trim() || '';
+const PAID_SUMMARY_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
 const OPENROUTER_MODEL =
-    process.env.OPENROUTER_MODEL?.trim() ||
-    'nvidia/nemotron-3-ultra-550b-a55b:free';
+    process.env.OPENROUTER_MODEL?.trim() || PAID_SUMMARY_MODEL;
+const SUMMARY_MODEL =
+    process.env.OPENROUTER_SUMMARY_MODEL?.trim() || PAID_SUMMARY_MODEL;
 const configuredFallbackModel =
     process.env.GEMINI_FALLBACK_TEXT_MODEL?.trim() || '';
 const GEMINI_FALLBACK_TEXT_MODEL =
@@ -545,6 +547,7 @@ app.get('/health', (req, res) => {
       ? 'openrouter'
       : (GEMINI_API_KEY ? 'gemini' : 'fallback'),
     openrouterModel: OPENROUTER_MODEL,
+    summaryModel: SUMMARY_MODEL,
     imageUploadProvider: CLOUDINARY_READY ? 'cloudinary' : 'none',
     imageUploadConfigured: CLOUDINARY_READY,
     appCheckEnforced: APP_CHECK_ENFORCE,
@@ -6249,7 +6252,7 @@ app.post(
     reason = '';
 
     if (!text && OPENROUTER_API_KEY) {
-      const models = [OPENROUTER_MODEL, OPENROUTER_FALLBACK_MODEL].filter(
+      const models = [SUMMARY_MODEL, OPENROUTER_FALLBACK_MODEL].filter(
         (model, index, list) => model && list.indexOf(model) === index
       );
       for (const model of models) {
@@ -6264,7 +6267,7 @@ app.post(
                 'HTTP-Referer': PUBLIC_BASE_URL || 'https://livocal.app',
                 'X-Title': 'Livocal',
               },
-              signal: AbortSignal.timeout(6000),
+              signal: AbortSignal.timeout(12000),
               body: JSON.stringify({
                 model,
                 temperature: 0.6,
