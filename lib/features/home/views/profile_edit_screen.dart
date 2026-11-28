@@ -3,15 +3,15 @@ import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:livocal/shared/models/user.dart';
+import 'package:livocal/shared/services/image_upload_service.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/text_safe.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
-import 'package:livocal/shared/utils/attachment_utils.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 import 'package:livocal/shared/services/profile_privacy.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
@@ -85,11 +85,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                 title: Text(AppStrings.tr(ref, 'camera')),
                 onTap: () async {
                   Navigator.pop(ctx);
-                  final file = await capturePhoto();
-                  if (file != null && mounted) {
-                    setState(() => _newProfileImage = file);
-                    await _uploadAndSaveProfilePhoto(file);
-                  }
+                  final picked = await ImageUploadService.pick(camera: true);
+                  if (picked == null || !mounted) return;
+                  final file = File(picked.path);
+                  setState(() => _newProfileImage = file);
+                  await _uploadAndSaveProfilePhoto(file);
                 },
               ),
               ListTile(
@@ -98,11 +98,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                 title: Text(AppStrings.tr(ref, 'gallery')),
                 onTap: () async {
                   Navigator.pop(ctx);
-                  final file = await pickImageFromGallery();
-                  if (file != null && mounted) {
-                    setState(() => _newProfileImage = file);
-                    await _uploadAndSaveProfilePhoto(file);
-                  }
+                  final picked = await ImageUploadService.pick();
+                  if (picked == null || !mounted) return;
+                  final file = File(picked.path);
+                  setState(() => _newProfileImage = file);
+                  await _uploadAndSaveProfilePhoto(file);
                 },
               ),
               if (_currentUser.avatarUrl.isNotEmpty || _newProfileImage != null)
@@ -132,12 +132,10 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   Future<void> _uploadAndSaveProfilePhoto(File file) async {
     setState(() => _isSaving = true);
     try {
-      final ref = FirebaseStorage.instance
-          .ref()
-          .child('avatars')
-          .child('${_currentUser.id}.jpg');
-      await ref.putFile(file);
-      final downloadUrl = await ref.getDownloadURL();
+      final downloadUrl = await ImageUploadService.upload(
+        XFile(file.path),
+        folder: 'profiles',
+      );
 
       _currentUser = _currentUser.copyWith(avatarUrl: downloadUrl);
       await _syncUserToStorageAndFirestore(_currentUser);
@@ -154,7 +152,10 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       if (mounted) {
         showSnackBar(
           context: context,
-          content: 'Failed to upload photo online: $e',
+          content: ImageUploadService.message(
+            e,
+            (key) => AppStrings.tr(ref, key),
+          ),
           type: SnacBarType.error,
         );
       }

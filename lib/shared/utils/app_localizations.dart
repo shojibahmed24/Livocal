@@ -7146,6 +7146,8 @@ class AppStrings {
       'chooseFromGallery': 'Choose from gallery',
       'imageUploadNotConfigured': 'Image upload is not enabled yet.',
       'imageTooLarge': 'That image is too large (max 6 MB).',
+      'imageUploadTimeout':
+          'Upload timed out. Check your connection and try again.',
       'imageUploadSignIn': 'Sign in again to upload images.',
       'photoUrl': 'Profile photo URL',
       'photoUrlHint': 'Or paste a public image link',
@@ -7317,6 +7319,8 @@ class AppStrings {
       'chooseFromGallery': 'গ্যালারি থেকে বাছুন',
       'imageUploadNotConfigured': 'ছবি আপলোড এখনো চালু হয়নি।',
       'imageTooLarge': 'ছবিটি অনেক বড় (সর্বোচ্চ ৬ MB)।',
+      'imageUploadTimeout':
+          'আপলোডের সময় শেষ — ইন্টারনেট চেক করে আবার চেষ্টা করুন।',
       'imageUploadSignIn': 'ছবি আপলোড করতে আবার লগইন করুন।',
       'photoUrl': 'প্রোফাইল ছবির URL',
       'photoUrlHint': 'অথবা পাবলিক ছবির লিংক দিন',
@@ -7489,6 +7493,8 @@ class AppStrings {
       'chooseFromGallery': 'Choose from gallery',
       'imageUploadNotConfigured': 'Image upload is not enabled yet.',
       'imageTooLarge': 'That image is too large (max 6 MB).',
+      'imageUploadTimeout':
+          'Upload timed out. Check your connection and try again.',
       'imageUploadSignIn': 'Sign in again to upload images.',
       'photoUrl': 'Profile photo URL',
       'photoUrlHint': 'Or paste a public image link',
@@ -7660,6 +7666,8 @@ class AppStrings {
       'chooseFromGallery': 'Choose from gallery',
       'imageUploadNotConfigured': 'Image upload is not enabled yet.',
       'imageTooLarge': 'That image is too large (max 6 MB).',
+      'imageUploadTimeout':
+          'Upload timed out. Check your connection and try again.',
       'imageUploadSignIn': 'Sign in again to upload images.',
       'photoUrl': 'Profile photo URL',
       'photoUrlHint': 'Or paste a public image link',
@@ -7829,6 +7837,8 @@ class AppStrings {
       'chooseFromGallery': 'Elegir de la galería',
       'imageUploadNotConfigured': 'La subida de imágenes aún no está activa.',
       'imageTooLarge': 'La imagen es demasiado grande (máx. 6 MB).',
+      'imageUploadTimeout':
+          'La subida tardó demasiado. Comprueba tu conexión e inténtalo de nuevo.',
       'imageUploadSignIn': 'Vuelve a iniciar sesión para subir imágenes.',
       'photoUrl': 'URL de la foto de perfil',
       'photoUrlHint': 'O pega un enlace público de imagen',
@@ -8002,6 +8012,8 @@ class AppStrings {
       'chooseFromGallery': 'Choisir dans la galerie',
       'imageUploadNotConfigured': 'L’envoi d’images n’est pas encore activé.',
       'imageTooLarge': 'Image trop volumineuse (6 Mo max).',
+      'imageUploadTimeout':
+          'L’envoi a expiré. Vérifiez votre connexion et réessayez.',
       'imageUploadSignIn': 'Reconnectez-vous pour envoyer des images.',
       'photoUrl': 'URL de la photo de profil',
       'photoUrlHint': 'Ou collez un lien d’image public',
@@ -8175,6 +8187,8 @@ class AppStrings {
       'chooseFromGallery': 'Aus Galerie wählen',
       'imageUploadNotConfigured': 'Bild-Upload ist noch nicht aktiviert.',
       'imageTooLarge': 'Das Bild ist zu groß (max. 6 MB).',
+      'imageUploadTimeout':
+          'Zeitüberschreitung beim Hochladen. Prüfe deine Verbindung und versuche es erneut.',
       'imageUploadSignIn': 'Bitte erneut anmelden, um Bilder hochzuladen.',
       'photoUrl': 'Profilfoto-URL',
       'photoUrlHint': 'Oder einen öffentlichen Bildlink einfügen',

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -30,8 +31,8 @@ class ImageUploadService {
   static Future<XFile?> pick({bool camera = false}) {
     return ImagePicker().pickImage(
       source: camera ? ImageSource.camera : ImageSource.gallery,
-      maxWidth: 1600,
-      imageQuality: 72,
+      maxWidth: 1200,
+      imageQuality: 70,
     );
   }
 
@@ -58,16 +59,21 @@ class ImageUploadService {
       throw const ImageUploadException('too_large');
     }
 
-    final response = await http
-        .post(
-          Uri.parse('${AppConfig.imageUploadUrl}?folder=$folder'),
-          headers: await AppCheckService.withAppCheck({
-            'Authorization': 'Bearer $token',
-            'Content-Type': _mimeType(image.name),
-          }),
-          body: bytes,
-        )
-        .timeout(const Duration(seconds: 60));
+    final http.Response response;
+    try {
+      response = await http
+          .post(
+            Uri.parse('${AppConfig.imageUploadUrl}?folder=$folder'),
+            headers: await AppCheckService.withAppCheck({
+              'Authorization': 'Bearer $token',
+              'Content-Type': _mimeType(image.name),
+            }),
+            body: bytes,
+          )
+          .timeout(const Duration(seconds: 30));
+    } on TimeoutException {
+      throw const ImageUploadException('timeout');
+    }
 
     switch (response.statusCode) {
       case 200:
@@ -98,6 +104,8 @@ class ImageUploadService {
           return t('imageUploadNotConfigured');
         case 'too_large':
           return t('imageTooLarge');
+        case 'timeout':
+          return t('imageUploadTimeout');
         case 'auth':
           return t('imageUploadSignIn');
       }

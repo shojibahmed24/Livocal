@@ -6,13 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide User;
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'package:livocal/features/auth/data/repositories/auth_repository.dart';
 import 'package:livocal/features/auth/views/welcome.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/repositories/firebase_firestore.dart';
-import 'package:livocal/shared/repositories/firebase_storage.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
+import 'package:livocal/shared/services/image_upload_service.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 import 'package:livocal/shared/services/profile_privacy.dart';
 import 'package:path_provider/path_provider.dart';
@@ -68,10 +69,10 @@ class AuthController {
 
     if (avatar != null) {
       try {
-        final task = await ref
-            .read(firebaseStorageRepoProvider)
-            .uploadFileToFirebase(avatar, 'userAvatars/$uid');
-        avatarUrl = await (await task).ref.getDownloadURL();
+        avatarUrl = await ImageUploadService.upload(
+          XFile(avatar.path),
+          folder: 'profiles',
+        );
       } catch (e) {
         debugPrint('[AuthService] Avatar upload error for $uid: $e');
       }
