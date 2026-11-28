@@ -755,6 +755,9 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
     final key = showLoading(context);
     try {
       List<File>? files = await pickFiles(type: FileType.audio);
+      if (context.mounted && key.currentContext != null) {
+        Navigator.pop(key.currentContext!);
+      }
       if (files == null || files.isEmpty) return;
 
       final attachmentsFuture = createAttachmentsFromFiles(files);
@@ -777,6 +780,9 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
     final key = showLoading(context);
     try {
       List<File>? files = await pickFiles(type: FileType.any);
+      if (context.mounted && key.currentContext != null) {
+        Navigator.pop(key.currentContext!);
+      }
       if (files == null || files.isEmpty) return null;
 
       final attachmentsFuture = createAttachmentsFromFiles(
