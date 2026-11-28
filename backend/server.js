@@ -6218,7 +6218,7 @@ app.post(
           const apiRes = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            signal: AbortSignal.timeout(18000),
+            signal: AbortSignal.timeout(8000),
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
               generationConfig: { temperature: 0.6, maxOutputTokens: 300 },
@@ -6261,7 +6261,7 @@ app.post(
                 'HTTP-Referer': PUBLIC_BASE_URL || 'https://livocal.app',
                 'X-Title': 'Livocal',
               },
-              signal: AbortSignal.timeout(18000),
+              signal: AbortSignal.timeout(8000),
               body: JSON.stringify({
                 model,
                 temperature: 0.6,
