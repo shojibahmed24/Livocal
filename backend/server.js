@@ -6218,7 +6218,7 @@ app.post(
           const apiRes = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            signal: AbortSignal.timeout(8000),
+            signal: AbortSignal.timeout(10000),
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
               generationConfig: { temperature: 0.6, maxOutputTokens: 300 },
@@ -6239,7 +6239,7 @@ app.post(
             console.error('[Summary] Gemini', model, 'HTTP', apiRes.status);
           }
         } catch (err) {
-          reason = 'gemini_error';
+          reason = 'gemini_error:' + String(err.message || '').slice(0, 100);
           console.error('[Summary] Gemini error:', err.message);
         }
       }
@@ -6264,7 +6264,7 @@ app.post(
                 'HTTP-Referer': PUBLIC_BASE_URL || 'https://livocal.app',
                 'X-Title': 'Livocal',
               },
-              signal: AbortSignal.timeout(8000),
+              signal: AbortSignal.timeout(6000),
               body: JSON.stringify({
                 model,
                 temperature: 0.6,
@@ -6291,10 +6291,10 @@ app.post(
           } else {
             reason = 'openrouter_http_' + apiRes.status;
             console.error('[Summary] OpenRouter', model, 'HTTP', apiRes.status);
-            if (apiRes.status === 401 || apiRes.status === 402) break;
+            if ([401, 402, 429].includes(apiRes.status)) break;
           }
         } catch (err) {
-          reason = 'openrouter_error';
+          reason = 'openrouter_error:' + String(err.message || '').slice(0, 100);
           console.error('[Summary] OpenRouter error:', err.message);
         }
       }
