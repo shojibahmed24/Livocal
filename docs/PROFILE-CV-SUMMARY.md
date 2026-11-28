@@ -114,10 +114,22 @@ App: `lib/features/freelancer/services/ai_summary_service.dart` and the
 `Write with AI` sheet (`widgets/summary_sheet.dart`). The result fills the bio
 field, which the CV prints as **Summary**. The user can edit it afterwards.
 
-Provider order: Gemini first (10 s cap), OpenRouter fallback (6 s), then the
-built-in template. When both providers are down (Gemini 503 / OpenRouter 429
-happened during the 2026-11-29 check), the sheet labels the text as a
-**built-in draft** and offers Regenerate instead of claiming it is AI-written.
+Provider order: Gemini first (10 s cap), OpenRouter paid
+`deepseek/deepseek-v4.1-flash-1017` (12 s), then the built-in template.
+`/health` reports `summaryModel`. When both providers are down, the sheet
+labels the text as a **built-in draft** and offers Regenerate instead of
+claiming it is AI-written.
+
+### 6. Account profile photo
+
+Settings → Profile → photo used to upload through Firebase Storage, which is
+unavailable while Blaze is off, so `putFile` hung forever. It now uses the same
+signed relay → Cloudinary upload as the freelancer photo:
+
+- `lib/features/home/views/profile_edit_screen.dart`
+- `lib/features/auth/domain/auth_service.dart` (onboarding avatar)
+- Picker resizes to 1200 px / q70; the request times out at 30 s with a clear
+  message; the 6 MB cap still applies.
 
 ## Not done yet (deferred by the user)
 
