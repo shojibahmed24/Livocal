@@ -167,9 +167,8 @@ class _HomePageState extends ConsumerState<HomePage>
               path: DeviceStorage.getMediaFilePath(
                 message.attachment!.fileName,
               ),
-              onDownloadComplete: (filePath) {
-                debugPrint(
-                    'Auto-download complete for message ${message.id}: $filePath');
+              onDownloadComplete: () {
+                debugPrint('Auto-download complete for message ${message.id}');
               },
               onDownloadError: () {
                 debugPrint('Auto-download failed for message ${message.id}');

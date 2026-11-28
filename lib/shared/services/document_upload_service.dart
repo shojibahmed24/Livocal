@@ -38,6 +38,7 @@ class DocumentUploadService {
   DocumentUploadService._();
 
   static const int maxBytes = 12 * 1024 * 1024;
+  static const int chatMaxBytes = 25 * 1024 * 1024;
 
   static const List<String> allowedExtensions = [
     'pdf',
@@ -76,13 +77,47 @@ class DocumentUploadService {
     return PickedDocument(name: file.name, extension: ext, bytes: bytes);
   }
 
-  static Future<Map<String, String>> pickAndUpload() async {
+  static Future<Map<String, String>> pickAndUpload({
+    String folder = 'samples',
+  }) async {
     final picked = await pick();
     if (picked == null) throw const DocumentUploadException('cancelled');
-    return upload(picked);
+    return upload(picked, folder: folder);
   }
 
-  static Future<Map<String, String>> upload(PickedDocument document) async {
+  /// Uploads an arbitrary existing file (chat attachment, voice note, video).
+  static Future<String> uploadFile(
+    File file, {
+    String folder = 'chat',
+    int limit = chatMaxBytes,
+  }) async {
+    if (!await file.exists()) {
+      throw const DocumentUploadException('empty');
+    }
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty) throw const DocumentUploadException('empty');
+    if (bytes.length > limit) {
+      throw const DocumentUploadException('too_large');
+    }
+    final name = file.path.split(Platform.pathSeparator).last;
+    final dot = name.lastIndexOf('.');
+    final ext = dot >= 0 ? name.substring(dot + 1).toLowerCase() : '';
+    final result = await upload(
+      PickedDocument(name: name, extension: ext, bytes: bytes),
+      folder: folder,
+      limit: limit,
+    );
+    return result['url'] ?? '';
+  }
+
+  static Future<Map<String, String>> upload(
+    PickedDocument document, {
+    String folder = 'samples',
+    int limit = maxBytes,
+  }) async {
+    if (document.bytes.length > limit) {
+      throw const DocumentUploadException('too_large');
+    }
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
     if (token == null) throw const DocumentUploadException('auth');
 
@@ -90,6 +125,7 @@ class DocumentUploadService {
       queryParameters: {
         'ext': document.extension,
         'name': document.name,
+        'folder': folder,
       },
     ).query;
     final response = await http
@@ -171,6 +207,34 @@ class DocumentUploadService {
         return 'text/plain';
       case 'zip':
         return 'application/zip';
+      case 'mp3':
+        return 'audio/mpeg';
+      case 'm4a':
+        return 'audio/mp4';
+      case 'aac':
+        return 'audio/aac';
+      case 'wav':
+        return 'audio/wav';
+      case 'ogg':
+        return 'audio/ogg';
+      case 'opus':
+        return 'audio/opus';
+      case 'amr':
+        return 'audio/amr';
+      case 'mp4':
+        return 'video/mp4';
+      case 'mov':
+        return 'video/quicktime';
+      case 'webm':
+        return 'video/webm';
+      case '3gp':
+        return 'video/3gpp';
+      case 'mkv':
+        return 'video/x-matroska';
+      case 'avi':
+        return 'video/x-msvideo';
+      case 'apk':
+        return 'application/vnd.android.package-archive';
     }
     return 'application/octet-stream';
   }

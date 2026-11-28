@@ -432,7 +432,7 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
             taskId: msg.messageId,
             url: remoteUrl,
             path: localPath,
-            onDownloadComplete: (snapshot) async {
+            onDownloadComplete: () async {
               if (mounted) {
                 final result = await OpenFile.open(localPath);
                 if (result.type != ResultType.done && mounted) {
