@@ -587,7 +587,40 @@ async function authenticateRequest(req, res, next) {
 
 // Health & Status endpoint (Sanitized)
 
-app.get('/health', (req, res) => {
+let supabaseBucketCache = { at: 0, value: 'unknown' };
+
+async function checkSupabaseBucket() {
+  if (!SUPABASE_READY) return 'not_configured';
+  if (Date.now() - supabaseBucketCache.at < 60000) {
+    return supabaseBucketCache.value;
+  }
+  let value = 'error';
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/storage/v1/bucket/${SUPABASE_CHAT_BUCKET}`,
+      {
+        headers: {
+          Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+        },
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      value = data.public === true ? 'public' : 'private';
+    } else {
+      value = `http_${res.status}`;
+    }
+  } catch (err) {
+    value = 'error';
+    console.error('[Supabase] bucket check:', err.message);
+  }
+  supabaseBucketCache = { at: Date.now(), value };
+  return value;
+}
+
+app.get('/health', async (req, res) => {
+  const supabaseBucket = await checkSupabaseBucket();
   res.json({
     status: 'ok',
     service: 'Livocal Live Relay Gateway',
@@ -616,6 +649,7 @@ app.get('/health', (req, res) => {
     imageUploadConfigured: CLOUDINARY_READY,
     privateFilesProvider: SUPABASE_READY ? 'supabase' : 'none',
     privateFilesConfigured: SUPABASE_READY,
+    supabaseBucket,
     appCheckEnforced: APP_CHECK_ENFORCE,
     publicBaseUrl: CANONICAL_ORIGIN,
     privacyRoute: true,
