@@ -588,12 +588,61 @@ async function authenticateRequest(req, res, next) {
 // Health & Status endpoint (Sanitized)
 
 let supabaseBucketCache = { at: 0, value: 'unknown' };
+let supabaseBucketPromise = null;
+
+async function ensureSupabaseBucket() {
+  if (!SUPABASE_READY) return false;
+  if (!supabaseBucketPromise) {
+    supabaseBucketPromise = (async () => {
+      try {
+        const check = await fetch(
+          `${SUPABASE_URL}/storage/v1/bucket/${SUPABASE_CHAT_BUCKET}`,
+          {
+            headers: {
+              Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+            },
+            signal: AbortSignal.timeout(5000),
+          }
+        );
+        if (check.ok) return true;
+        const create = await fetch(`${SUPABASE_URL}/storage/v1/bucket`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            id: SUPABASE_CHAT_BUCKET,
+            name: SUPABASE_CHAT_BUCKET,
+            public: false,
+          }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!create.ok && create.status !== 409) {
+          const detail = await create.text().catch(() => '');
+          console.error(
+            '[Supabase] create bucket',
+            create.status,
+            detail.slice(0, 200)
+          );
+          return false;
+        }
+        return true;
+      } catch (err) {
+        console.error('[Supabase] ensure bucket:', err.message);
+        return false;
+      }
+    })();
+  }
+  return supabaseBucketPromise;
+}
 
 async function checkSupabaseBucket() {
   if (!SUPABASE_READY) return 'not_configured';
   if (Date.now() - supabaseBucketCache.at < 60000) {
     return supabaseBucketCache.value;
   }
+  await ensureSupabaseBucket();
   let value = 'error';
   try {
     const res = await fetch(
@@ -6685,6 +6734,9 @@ app.post(
   async (req, res) => {
     if (!SUPABASE_READY) {
       return res.status(503).json({ error: 'private_storage_not_configured' });
+    }
+    if (!(await ensureSupabaseBucket())) {
+      return res.status(502).json({ error: 'private_storage_unavailable' });
     }
     const uid = req.user?.uid;
     if (!uid) return res.status(401).json({ error: 'Unauthorized' });
