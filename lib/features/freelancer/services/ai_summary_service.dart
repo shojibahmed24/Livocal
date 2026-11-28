@@ -78,6 +78,9 @@ class AiSummaryService {
       }
       final data = jsonDecode(response.body);
       if (data is! Map) return null;
+      debugPrint(
+        '[AiSummaryService] source=${data['source']} reason=${data['reason']}',
+      );
       final text = (data['text'] ?? '').toString().trim();
       return text.isEmpty ? null : text;
     } catch (e) {
