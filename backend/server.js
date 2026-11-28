@@ -131,6 +131,30 @@ const CLOUDINARY_READY = Boolean(
   CLOUDINARY_CLOUD_NAME && CLOUDINARY_API_KEY && CLOUDINARY_API_SECRET
 );
 const MEDIA_FOLDERS = new Set(['profiles', 'cover', 'portfolio', 'cases']);
+const DOC_EXTENSIONS = new Set([
+  'pdf',
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+  'ppt',
+  'pptx',
+  'csv',
+  'txt',
+  'zip',
+]);
+const DOC_MIME = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  csv: 'text/csv',
+  txt: 'text/plain',
+  zip: 'application/zip',
+};
 
 // Metered TURN: when an API key is configured the relay fetches short-lived ICE
 // servers per request instead of shipping static credentials to every client.
@@ -6376,6 +6400,84 @@ app.post(
       });
     } catch (err) {
       console.error('[Media] upload error:', err.message);
+      return res.status(502).json({ error: 'upload_failed' });
+    }
+  }
+);
+
+/**
+ * POST /api/media/file?ext=pdf&name=case-study.pdf
+ * Body: raw document bytes (max 12 MB). Auth required. Cloudinary stores the
+ * public sample as a raw asset and the relay signs the request.
+ */
+app.post(
+  '/api/media/file',
+  authenticateRequest,
+  express.raw({ type: () => true, limit: '12mb' }),
+  async (req, res) => {
+    if (!CLOUDINARY_READY) {
+      return res.status(503).json({ error: 'storage_not_configured' });
+    }
+    const ext = String(req.query.ext || '').toLowerCase().replace('.', '');
+    if (!DOC_EXTENSIONS.has(ext)) {
+      return res.status(400).json({ error: 'unsupported_type' });
+    }
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return res.status(400).json({ error: 'empty_file' });
+    }
+
+    const displayName =
+      String(req.query.name || `sample.${ext}`)
+        .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '')
+        .trim()
+        .slice(0, 80) || `sample.${ext}`;
+    const publicId = `livocal/samples/${crypto.randomUUID()}.${ext}`;
+    const timestamp = Math.floor(Date.now() / 1000);
+    const signature = crypto
+      .createHash('sha1')
+      .update(`public_id=${publicId}&timestamp=${timestamp}${CLOUDINARY_API_SECRET}`)
+      .digest('hex');
+
+    const form = new FormData();
+    form.append(
+      'file',
+      new Blob([req.body], {
+        type: DOC_MIME[ext] || 'application/octet-stream',
+      }),
+      displayName
+    );
+    form.append('api_key', CLOUDINARY_API_KEY);
+    form.append('timestamp', String(timestamp));
+    form.append('public_id', publicId);
+    form.append('signature', signature);
+
+    try {
+      const apiRes = await fetch(
+        `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/raw/upload`,
+        {
+          method: 'POST',
+          body: form,
+          signal: AbortSignal.timeout(90000),
+        }
+      );
+      const data = await apiRes.json().catch(() => ({}));
+      if (!apiRes.ok || !data.secure_url) {
+        console.error(
+          '[Media] Cloudinary raw',
+          apiRes.status,
+          data?.error?.message || ''
+        );
+        return res.status(502).json({ error: 'upload_failed' });
+      }
+      return res.json({
+        ok: true,
+        url: data.secure_url,
+        name: displayName,
+        ext,
+        bytes: req.body.length,
+      });
+    } catch (err) {
+      console.error('[Media] document upload error:', err.message);
       return res.status(502).json({ error: 'upload_failed' });
     }
   }

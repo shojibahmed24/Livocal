@@ -78,6 +78,20 @@ CLOUDINARY_API_SECRET=...
 
 Check `https://livocal.app/health` → `"imageUploadConfigured": true`.
 
+### 5. Case-study sample documents
+
+Each case study can carry public sample files: **PDF, Word, Excel,
+PowerPoint, CSV, TXT or ZIP**, max 12 MB.
+
+- `backend/server.js` → `POST /api/media/file?ext=…&name=…` (raw bytes, auth,
+  Cloudinary `raw` upload, extension whitelist, 12 MB cap).
+- `lib/shared/services/document_upload_service.dart` + `DocumentUploadButton`.
+- The case-study JSON stores `files: [{name, url, ext}]`; the editor shows
+  removable chips.
+- The public profile and the CV render clickable **Samples:** links.
+- No extra setup: the same `CLOUDINARY_*` env values power images and files.
+  Unsigned public samples only — private chat files still go to Supabase later.
+
 
 ### 4. AI summary (English only)
 

@@ -84,6 +84,8 @@ class AppConfig {
 
   static String get imageUploadUrl => '$relayHttpBaseUrl/api/media/image';
 
+  static String get fileUploadUrl => '$relayHttpBaseUrl/api/media/file';
+
   static String get changeUsernameUrl =>
       '$relayHttpBaseUrl/api/profile/username';
 

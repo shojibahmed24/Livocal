@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -48,6 +49,23 @@ void main() {
       ],
       portfolio: const [
         '{"label":"Portfolio","url":"https://example.com"}',
+      ],
+      caseStudies: [
+        jsonEncode({
+          'title': 'Livocal',
+          'client': 'Own product',
+          'result': 'Voice translation app with 7 languages.',
+          'files': jsonEncode([
+            {
+              'name': 'case-study.pdf',
+              'url': 'https://example.com/case-study.pdf',
+            },
+            {
+              'name': 'metrics.xlsx',
+              'url': 'https://example.com/metrics.xlsx',
+            },
+          ]),
+        }),
       ],
       updatedAt: DateTime(2026, 1, 1),
     );

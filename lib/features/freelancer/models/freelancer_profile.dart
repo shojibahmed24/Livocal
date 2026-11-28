@@ -187,6 +187,20 @@ class FreelancerProfile {
     }).toList();
   }
 
+  /// Normalises case-study attachments to a JSON array string.
+  static String _filesJson(dynamic raw) {
+    if (raw is List) return jsonEncode(raw);
+    if (raw is String && raw.trim().startsWith('[')) {
+      try {
+        final value = jsonDecode(raw);
+        if (value is List) return jsonEncode(value);
+      } catch (_) {
+        // Corrupt legacy value: treat as no attachments.
+      }
+    }
+    return '[]';
+  }
+
   /// Fills empty local fields from the cloud copy so a stale cache can never
   /// erase data that already exists remotely.
   void mergeMissingFrom(FreelancerProfile remote) {
@@ -249,6 +263,7 @@ class FreelancerProfile {
             'imageUrl': (map['imageUrl'] ?? '').toString(),
             'url': (map['url'] ?? '').toString(),
             'tags': (map['tags'] ?? '').toString(),
+            'files': _filesJson(map['files']),
           };
         } catch (_) {
           return {
@@ -259,6 +274,7 @@ class FreelancerProfile {
             'imageUrl': '',
             'url': '',
             'tags': '',
+            'files': '[]',
           };
         }
       }).toList();
@@ -313,6 +329,7 @@ class FreelancerProfile {
           'imageUrl': (item['imageUrl'] ?? '').toString(),
           'url': (item['url'] ?? '').toString(),
           'tags': (item['tags'] ?? '').toString(),
+          'files': _filesJson(item['files']),
         });
       }
       return item.toString();

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart' show rootBundle;
@@ -350,6 +351,7 @@ class CvPdfService {
     final title = item['title'] ?? '';
     final client = item['client'] ?? '';
     final result = item['result'] ?? '';
+    final files = _caseFiles(item['files'] ?? '');
     return pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 6),
       child: pw.Column(
@@ -378,9 +380,54 @@ class CvPdfService {
             pw.SizedBox(height: 1.5),
             pw.Text(result, style: _bodyStyle(fontSize: 8.8)),
           ],
+          if (files.isNotEmpty) ...[
+            pw.SizedBox(height: 2),
+            pw.Wrap(
+              spacing: 8,
+              runSpacing: 2,
+              crossAxisAlignment: pw.WrapCrossAlignment.center,
+              children: [
+                pw.Text(
+                  'Samples:',
+                  style: pw.TextStyle(fontSize: 8, color: _muted),
+                ),
+                for (final file in files)
+                  pw.UrlLink(
+                    destination: file['url']!,
+                    child: pw.Text(
+                      file['name']!,
+                      style: pw.TextStyle(
+                        fontSize: 8.2,
+                        color: _accent,
+                        decoration: pw.TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  static List<Map<String, String>> _caseFiles(String raw) {
+    if (raw.isEmpty) return const [];
+    try {
+      final value = jsonDecode(raw);
+      if (value is! List) return const [];
+      return value
+          .whereType<Map>()
+          .map((item) => {
+                'name': (item['name'] ?? 'File').toString(),
+                'url': (item['url'] ?? '').toString(),
+              })
+          .where((file) => (file['url'] ?? '').startsWith('http'))
+          .take(6)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
   }
 
   static List<String> _links(FreelancerProfile p) => [
