@@ -6346,7 +6346,7 @@ app.post(
             signal: AbortSignal.timeout(10000),
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { temperature: 0.6, maxOutputTokens: 300 },
+              generationConfig: { temperature: 0.6, maxOutputTokens: 500 },
             }),
           });
           if (apiRes.ok) {
@@ -6368,6 +6368,11 @@ app.post(
           console.error('[Summary] Gemini error:', err.message);
         }
       }
+    }
+
+    if (text && !isCompleteSummary(text)) {
+      text = '';
+      reason = 'gemini_truncated';
     }
 
     const geminiReason = reason;
@@ -6393,7 +6398,7 @@ app.post(
               body: JSON.stringify({
                 model,
                 temperature: 0.6,
-                max_tokens: 300,
+                max_tokens: 500,
                 messages: [
                   {
                     role: 'system',
@@ -6425,6 +6430,11 @@ app.post(
       }
     }
 
+    if (text && !isCompleteSummary(text)) {
+      reason = [reason, 'openrouter_truncated'].filter(Boolean).join('; ');
+      text = '';
+    }
+
     const providerReasons = [geminiReason, reason].filter(Boolean).join('; ');
     if (!text) {
       if (!providerReasons) reason = 'ai_not_configured';
@@ -6434,8 +6444,12 @@ app.post(
   }
 );
 
-function cleanSummary(raw) {
-  if (!raw) return '';
+function isCompleteSummary(value) {
+  const text = String(value || '').trim();
+  return text.length >= 20 && /[.!?]["')\]]?$/.test(text);
+}
+
+function cleanSummary(raw) {  if (!raw) return '';
   let text = String(raw)
     .replace(/```[a-z]*/gi, '')
     .replace(/```/g, '')
