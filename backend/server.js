@@ -1,4 +1,5 @@
 import http from 'http';
+import { Readable } from 'node:stream';
 import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
 import dotenv from 'dotenv';
@@ -139,6 +140,17 @@ const MEDIA_FOLDERS = new Set([
   'cases',
   'chat',
 ]);
+
+// Private chat attachments live in a private Supabase Storage bucket and are
+// streamed only to authenticated participants.
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
+const SUPABASE_SERVICE_ROLE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
+const SUPABASE_CHAT_BUCKET =
+  process.env.SUPABASE_CHAT_BUCKET?.trim() || 'chat-files';
+const SUPABASE_READY = Boolean(
+  SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
+);
 const DOC_EXTENSIONS = new Set([
   'pdf',
   'doc',
@@ -168,6 +180,16 @@ const DOC_EXTENSIONS = new Set([
   '3gp',
   'mkv',
   'avi',
+]);
+const CHAT_EXTENSIONS = new Set([
+  'jpg',
+  'jpeg',
+  'png',
+  'webp',
+  'heic',
+  'heif',
+  'gif',
+  ...DOC_EXTENSIONS,
 ]);
 const DOC_MIME = {
   pdf: 'application/pdf',
@@ -592,6 +614,8 @@ app.get('/health', (req, res) => {
     summaryModel: SUMMARY_MODEL,
     imageUploadProvider: CLOUDINARY_READY ? 'cloudinary' : 'none',
     imageUploadConfigured: CLOUDINARY_READY,
+    privateFilesProvider: SUPABASE_READY ? 'supabase' : 'none',
+    privateFilesConfigured: SUPABASE_READY,
     appCheckEnforced: APP_CHECK_ENFORCE,
     publicBaseUrl: CANONICAL_ORIGIN,
     privacyRoute: true,
@@ -6591,6 +6615,130 @@ app.post(
     } catch (err) {
       console.error('[Media] document upload error:', err.message);
       return res.status(502).json({ error: 'upload_failed' });
+    }
+  }
+);
+
+/**
+ * POST /api/files/upload?ext=jpg&peerId=UID&name=photo.jpg
+ * Private chat attachment → Supabase Storage private bucket. The app receives
+ * an authenticated proxy URL, never a public object URL.
+ */
+app.post(
+  '/api/files/upload',
+  authenticateRequest,
+  express.raw({ type: () => true, limit: '25mb' }),
+  async (req, res) => {
+    if (!SUPABASE_READY) {
+      return res.status(503).json({ error: 'private_storage_not_configured' });
+    }
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'Unauthorized' });
+
+    const ext = String(req.query.ext || '').toLowerCase().replace('.', '');
+    if (!CHAT_EXTENSIONS.has(ext)) {
+      return res.status(400).json({ error: 'unsupported_type' });
+    }
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return res.status(400).json({ error: 'empty_file' });
+    }
+    const peerId = String(req.query.peerId || '')
+      .replace(/[^A-Za-z0-9_-]/g, '')
+      .slice(0, 128);
+    if (!peerId) return res.status(400).json({ error: 'peer_required' });
+
+    const displayName =
+      String(req.query.name || `file.${ext}`)
+        .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '')
+        .trim()
+        .slice(0, 80) || `file.${ext}`;
+    const objectPath = `chat/${uid}/${peerId}/${crypto.randomUUID()}.${ext}`;
+    const objectUrl = `${SUPABASE_URL}/storage/v1/object/${SUPABASE_CHAT_BUCKET}/${objectPath}`;
+
+    try {
+      const upload = await fetch(objectUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+          'Content-Type': DOC_MIME[ext] || 'application/octet-stream',
+          'x-upsert': 'false',
+        },
+        body: req.body,
+        signal: AbortSignal.timeout(90000),
+      });
+      if (!upload.ok) {
+        const detail = await upload.text().catch(() => '');
+        console.error(
+          '[PrivateFiles] upload',
+          upload.status,
+          detail.slice(0, 200)
+        );
+        return res.status(502).json({ error: 'upload_failed' });
+      }
+
+      const base = (CANONICAL_ORIGIN || PUBLIC_BASE_URL || 'https://livocal.app')
+        .replace(/\/$/, '');
+      return res.json({
+        ok: true,
+        path: objectPath,
+        name: displayName,
+        ext,
+        url: `${base}/api/files/private/${objectPath}`,
+      });
+    } catch (err) {
+      console.error('[PrivateFiles] upload error:', err.message);
+      return res.status(502).json({ error: 'upload_failed' });
+    }
+  }
+);
+
+/**
+ * GET /api/files/private/chat/<sender>/<receiver>/<file>
+ * Auth + participant check, then stream the private object from Supabase.
+ */
+app.get(
+  /^\/api\/files\/private\/(.+)$/,
+  authenticateRequest,
+  async (req, res) => {
+    if (!SUPABASE_READY) return res.status(503).end();
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).end();
+
+    const rawPath = decodeURIComponent(String(req.params[0] || ''));
+    const parts = rawPath.split('/');
+    if (parts.length < 4 || parts[0] !== 'chat') return res.status(404).end();
+    const [, senderId, receiverId] = parts;
+    if (uid !== senderId && uid !== receiverId) {
+      return res.status(403).end();
+    }
+    if (rawPath.includes('..') || rawPath.includes('\\')) {
+      return res.status(400).end();
+    }
+
+    const objectUrl = `${SUPABASE_URL}/storage/v1/object/${SUPABASE_CHAT_BUCKET}/${rawPath}`;
+    try {
+      const upstream = await fetch(objectUrl, {
+        headers: { Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` },
+        signal: AbortSignal.timeout(60000),
+      });
+      if (!upstream.ok) {
+        return res.status(upstream.status === 404 ? 404 : 502).end();
+      }
+      res.setHeader(
+        'Content-Type',
+        upstream.headers.get('content-type') || 'application/octet-stream'
+      );
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      const length = upstream.headers.get('content-length');
+      if (length) res.setHeader('Content-Length', length);
+      if (upstream.body) {
+        Readable.fromWeb(upstream.body).pipe(res);
+      } else {
+        res.end(Buffer.from(await upstream.arrayBuffer()));
+      }
+    } catch (err) {
+      console.error('[PrivateFiles] download error:', err.message);
+      if (!res.headersSent) res.status(502).end();
     }
   }
 );
