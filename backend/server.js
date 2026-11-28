@@ -5742,22 +5742,25 @@ app.post(
       }
 
       // 2. Legacy fallback for documents written before the privacy change.
+      // Query every number (in batches of 30) so a large contact sync is not
+      // truncated.
       const queryValues = [
         ...new Set([...digitsCandidates, ...e164Candidates]),
-      ].slice(0, 30);
-      if (queryValues.length > 0) {
+      ];
+      for (let i = 0; i < queryValues.length; i += 30) {
+        const chunk = queryValues.slice(i, i + 30);
         const [snap1, snap2, snap3] = await Promise.all([
           firestoreDb
             .collection('users')
-            .where('phone.rawNumber', 'in', queryValues)
+            .where('phone.rawNumber', 'in', chunk)
             .get(),
           firestoreDb
             .collection('users')
-            .where('phone.number', 'in', queryValues)
+            .where('phone.number', 'in', chunk)
             .get(),
           firestoreDb
             .collection('users')
-            .where('phone.formattedNumber', 'in', queryValues)
+            .where('phone.formattedNumber', 'in', chunk)
             .get(),
         ]);
 
