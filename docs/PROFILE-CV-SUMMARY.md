@@ -40,10 +40,44 @@ Shared row widget: `lib/features/freelancer/widgets/editable_entry_tile.dart`.
   dates, footer with the public link.
 - `backend/pages/profile_page.js` → `renderCvPage` — the same layout in HTML
   with `@page { size: A4; margin: 14mm }` print rules.
-- Photo source: `FreelancerProfile.avatarUrl` (field **Profile photo URL** in
-  *Professional details*). It is hidden when empty.
+- Photo source: `FreelancerProfile.avatarUrl`, uploaded from the phone with
+  **Upload image** in *Professional details* (see image upload below). A public
+  image URL can still be pasted as a fallback. Hidden when empty.
 - PDF smoke test: `test/freelancer_cv_pdf_test.dart` (builds a real PDF with
   every section and checks the `%PDF` header).
+
+### 4. Image upload (public profile media)
+
+No card is needed. The relay uploads to Cloudinary with a **signed** request;
+the API secret stays in Render env and never ships in the app.
+
+```
+app → POST /api/media/image?folder=profiles|cover|portfolio|cases
+      Authorization: Bearer <Firebase ID token>
+      Content-Type: image/jpeg
+      <raw bytes, max 6 MB>
+    → relay → Cloudinary (signed) → { url }
+```
+
+- `backend/server.js` — raw body parser, folder whitelist, 6 MB cap,
+  `CLOUDINARY_*` env values, `/health` flags `imageUploadConfigured`.
+- `lib/shared/services/image_upload_service.dart` — picker + upload + clear
+  error codes.
+- `lib/shared/widgets/image_upload_button.dart` — gallery/camera sheet, used
+  by the profile photo, cover, portfolio and case-study editors.
+- Cloudinary is for **public** images only. Private chat files still need the
+  later Supabase Storage phase.
+
+Render env (add once, never commit):
+
+```
+CLOUDINARY_CLOUD_NAME=...
+CLOUDINARY_API_KEY=...
+CLOUDINARY_API_SECRET=...
+```
+
+Check `https://livocal.app/health` → `"imageUploadConfigured": true`.
+
 
 ### 4. AI summary (English only)
 
@@ -68,9 +102,9 @@ field, which the CV prints as **Summary**. The user can edit it afterwards.
 
 ## Not done yet (deferred by the user)
 
-- Image upload (profile photo, cover, portfolio) needs storage. The user chose
-  Supabase Storage, to be built after this task. Until then a public image URL
-  is used, and `avatarUrl` will stay the same field.
+- Private chat files (PDF, voice, documents) still need storage. The user chose
+  Supabase Storage for that; it will be built after this task. Public profile
+  images already upload through the relay → Cloudinary.
 - Phone OTP without Blaze (custom token + local SMS gateway) is also later.
 - CV reorder of entries, URL validation messages and unsaved-changes prompts
   are nice-to-haves, not blockers.
