@@ -8,11 +8,19 @@ import 'package:livocal/features/freelancer/models/freelancer_profile.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/services/app_check_service.dart';
 
+/// A generated summary plus the provider that produced it.
+class AiSummaryResult {
+  final String text;
+  final String source;
+
+  const AiSummaryResult({required this.text, required this.source});
+}
+
 /// Writes the CV summary server-side (English only, nothing stored).
 class AiSummaryService {
   AiSummaryService._();
 
-  static Future<String?> generate({
+  static Future<AiSummaryResult?> generate({
     required FreelancerProfile profile,
     String tone = 'professional',
   }) async {
@@ -82,7 +90,11 @@ class AiSummaryService {
         '[AiSummaryService] source=${data['source']} reason=${data['reason']}',
       );
       final text = (data['text'] ?? '').toString().trim();
-      return text.isEmpty ? null : text;
+      if (text.isEmpty) return null;
+      return AiSummaryResult(
+        text: text,
+        source: (data['source'] ?? 'ai').toString(),
+      );
     } catch (e) {
       debugPrint('[AiSummaryService] generate failed: $e');
       return null;

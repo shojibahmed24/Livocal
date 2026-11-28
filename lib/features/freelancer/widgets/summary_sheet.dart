@@ -38,6 +38,7 @@ class _SummarySheetState extends State<_SummarySheet> {
 
   String _tone = 'professional';
   String _text = '';
+  String _source = '';
   bool _loading = true;
   bool _failed = false;
 
@@ -52,15 +53,16 @@ class _SummarySheetState extends State<_SummarySheet> {
       _loading = true;
       _failed = false;
     });
-    final text = await AiSummaryService.generate(
+    final result = await AiSummaryService.generate(
       profile: widget.profile,
       tone: _tone,
     );
     if (!mounted) return;
     setState(() {
       _loading = false;
-      _text = text ?? '';
-      _failed = text == null;
+      _text = result?.text ?? '';
+      _source = result?.source ?? '';
+      _failed = result == null;
     });
   }
 
@@ -147,7 +149,9 @@ class _SummarySheetState extends State<_SummarySheet> {
           ),
           const SizedBox(height: 8),
           Text(
-            widget.t('summaryAiNote'),
+            _source == 'fallback'
+                ? widget.t('summaryFallbackNote')
+                : widget.t('summaryAiNote'),
             style: TextStyle(fontSize: 10.5, color: muted),
           ),
           const SizedBox(height: 14),

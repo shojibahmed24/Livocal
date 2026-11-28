@@ -7174,6 +7174,8 @@ class AppStrings {
       'summaryUse': 'Use this',
       'summaryRegenerate': 'Regenerate',
       'summaryAiNote': 'AI-generated — edit it before saving.',
+      'summaryFallbackNote':
+          'AI is busy right now — this is a built-in draft. Tap Regenerate to try again.',
       'uploadCv': 'Upload CV to profile',
       'cvUploaded': 'CV uploaded',
       'cvUploadFailed': 'CV upload failed — file storage is not enabled yet',
@@ -7343,6 +7345,8 @@ class AppStrings {
       'summaryUse': 'এটি ব্যবহার করুন',
       'summaryRegenerate': 'আবার লিখুন',
       'summaryAiNote': 'AI-লেখা — সেভ করার আগে সম্পাদনা করুন।',
+      'summaryFallbackNote':
+          'AI এখন ব্যস্ত — এটি একটি বিল্ট-ইন খসড়া। আবার চেষ্টা করতে Regenerate চাপুন।',
       'uploadCv': 'CV প্রোফাইলে আপলোড করুন',
       'cvUploaded': 'CV আপলোড হয়েছে',
       'cvUploadFailed': 'CV আপলোড ব্যর্থ — ফাইল স্টোরেজ এখনো চালু হয়নি',
@@ -7513,6 +7517,8 @@ class AppStrings {
       'summaryUse': 'Use this',
       'summaryRegenerate': 'Regenerate',
       'summaryAiNote': 'AI-generated — edit it before saving.',
+      'summaryFallbackNote':
+          'AI is busy right now — this is a built-in draft. Tap Regenerate to try again.',
       'uploadCv': 'CV प्रोफ़ाइल पर अपलोड करें',
       'cvUploaded': 'CV अपलोड हो गया',
       'cvUploadFailed': 'CV अपलोड विफल — फ़ाइल स्टोरेज अभी सक्षम नहीं है',
@@ -7682,6 +7688,8 @@ class AppStrings {
       'summaryUse': 'Use this',
       'summaryRegenerate': 'Regenerate',
       'summaryAiNote': 'AI-generated — edit it before saving.',
+      'summaryFallbackNote':
+          'AI is busy right now — this is a built-in draft. Tap Regenerate to try again.',
       'uploadCv': 'تحميل السيرة الذاتية إلى الملف',
       'cvUploaded': 'تم تحميل السيرة الذاتية',
       'cvUploadFailed':
@@ -7849,6 +7857,8 @@ class AppStrings {
       'summaryUse': 'Usar esto',
       'summaryRegenerate': 'Regenerar',
       'summaryAiNote': 'Generado por IA — edítalo antes de guardar.',
+      'summaryFallbackNote':
+          'La IA está ocupada ahora: este es un borrador integrado. Pulsa Regenerar para intentarlo de nuevo.',
       'uploadCv': 'Subir CV al perfil',
       'cvUploaded': 'CV subido',
       'cvUploadFailed':
@@ -8021,6 +8031,8 @@ class AppStrings {
       'summaryUse': 'Utiliser ceci',
       'summaryRegenerate': 'Régénérer',
       'summaryAiNote': 'Généré par IA — modifiez-le avant d’enregistrer.',
+      'summaryFallbackNote':
+          'L’IA est occupée — ceci est un brouillon intégré. Appuyez sur Régénérer pour réessayer.',
       'uploadCv': 'Televerser le CV',
       'cvUploaded': 'CV televerse',
       'cvUploadFailed': 'Televersement impossible — stockage pas encore active',
@@ -8192,6 +8204,8 @@ class AppStrings {
       'summaryUse': 'Dies verwenden',
       'summaryRegenerate': 'Neu generieren',
       'summaryAiNote': 'KI-generiert — vor dem Speichern bearbeiten.',
+      'summaryFallbackNote':
+          'Die KI ist gerade ausgelastet — dies ist ein integrierter Entwurf. Tippe auf Neu generieren, um es erneut zu versuchen.',
       'uploadCv': 'Lebenslauf hochladen',
       'cvUploaded': 'Lebenslauf hochgeladen',
       'cvUploadFailed':
