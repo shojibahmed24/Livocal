@@ -10,6 +10,7 @@ import 'package:livocal/features/chat/models/attachement.dart';
 import 'package:livocal/shared/models/messages.dart';
 import 'package:livocal/shared/repositories/download_service.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
+import 'package:livocal/shared/services/private_file_service.dart';
 import 'package:livocal/shared/ui/livocal_app_bar.dart';
 import 'package:livocal/theme/text_theme.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
@@ -38,10 +39,14 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
   List<StoredMessage> _docMessages = [];
   List<StoredMessage> _linkMessages = [];
   bool _isLoading = true;
+  Map<String, String> _privateHeaders = const {};
 
   @override
   void initState() {
     super.initState();
+    PrivateFileService.authHeaders().then((headers) {
+      if (mounted) setState(() => _privateHeaders = headers);
+    });
     _loadAllMedia();
   }
 
@@ -197,6 +202,11 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
                                                 fit: BoxFit.cover)
                                             : CachedNetworkImage(
                                                 imageUrl: fileUrl,
+                                                httpHeaders: fileUrl.contains(
+                                                  '/api/files/private/',
+                                                )
+                                                    ? _privateHeaders
+                                                    : null,
                                                 fit: BoxFit.cover,
                                                 fadeInDuration: const Duration(
                                                     milliseconds: 200),
@@ -534,10 +544,14 @@ class _FullScreenMediaViewerState extends State<_FullScreenMediaViewer> {
   bool _isPlaying = false;
   bool _showControls = true;
   bool _isInit = false;
+  Map<String, String> _privateHeaders = const {};
 
   @override
   void initState() {
     super.initState();
+    PrivateFileService.authHeaders().then((headers) {
+      if (mounted) setState(() => _privateHeaders = headers);
+    });
     final isVideoType = widget.msg.attachment?.type == AttachmentType.video ||
         (widget.msg.attachment?.fileName != null &&
             (widget.msg.attachment!.fileName!.endsWith('.mp4') ||
@@ -557,6 +571,10 @@ class _FullScreenMediaViewerState extends State<_FullScreenMediaViewer> {
         ? DeviceStorage.getMediaFilePath(fileName)
         : fileUrl;
     final file = File(localPath);
+    final isPrivate = fileUrl.contains('/api/files/private/');
+    if (isPrivate) {
+      _privateHeaders = await PrivateFileService.authHeaders();
+    }
 
     final directFile = File(fileUrl);
     if (file.existsSync()) {
@@ -565,7 +583,10 @@ class _FullScreenMediaViewerState extends State<_FullScreenMediaViewer> {
       _videoController = VideoPlayerController.file(directFile);
     } else if (fileUrl.startsWith('http://') ||
         fileUrl.startsWith('https://')) {
-      _videoController = VideoPlayerController.networkUrl(Uri.parse(fileUrl));
+      _videoController = VideoPlayerController.networkUrl(
+        Uri.parse(fileUrl),
+        httpHeaders: isPrivate ? _privateHeaders : const {},
+      );
     }
 
     if (_videoController != null) {
@@ -688,6 +709,9 @@ class _FullScreenMediaViewerState extends State<_FullScreenMediaViewer> {
                       ? Image.file(file)
                       : CachedNetworkImage(
                           imageUrl: fileUrl,
+                          httpHeaders: fileUrl.contains('/api/files/private/')
+                              ? _privateHeaders
+                              : null,
                           placeholder: (_, __) => const Center(
                             child:
                                 CircularProgressIndicator(color: Colors.white),

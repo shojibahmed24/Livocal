@@ -86,6 +86,9 @@ class AppConfig {
 
   static String get fileUploadUrl => '$relayHttpBaseUrl/api/media/file';
 
+  static String get privateFileUploadUrl =>
+      '$relayHttpBaseUrl/api/files/upload';
+
   static String get changeUsernameUrl =>
       '$relayHttpBaseUrl/api/profile/username';
 

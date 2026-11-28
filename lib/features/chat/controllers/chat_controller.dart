@@ -585,6 +585,7 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
       final url = await ChatMediaUploadService.upload(
         attachment.file!,
         attachment.type,
+        peerId: message.receiverId,
       );
       if (attachment.uploadStatus != UploadStatus.uploading) return;
       await uploadCompleteHandler(url, message);

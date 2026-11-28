@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -24,8 +25,16 @@ class DownloadService {
       await file.parent.create(recursive: true);
 
       if (url.startsWith('http')) {
-        final response =
-            await http.get(Uri.parse(url)).timeout(const Duration(seconds: 90));
+        Map<String, String>? headers;
+        if (url.contains('/api/files/private/')) {
+          final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+          if (token != null) {
+            headers = {'Authorization': 'Bearer $token'};
+          }
+        }
+        final response = await http
+            .get(Uri.parse(url), headers: headers)
+            .timeout(const Duration(seconds: 90));
         if (response.statusCode != 200) {
           throw Exception('HTTP ${response.statusCode}');
         }
