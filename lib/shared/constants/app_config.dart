@@ -82,6 +82,8 @@ class AppConfig {
 
   static String get aiSummaryUrl => '$relayHttpBaseUrl/api/ai/summary';
 
+  static String get imageUploadUrl => '$relayHttpBaseUrl/api/media/image';
+
   static String get changeUsernameUrl =>
       '$relayHttpBaseUrl/api/profile/username';
 

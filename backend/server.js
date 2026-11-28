@@ -121,6 +121,17 @@ const OPENROUTER_FALLBACK_MODEL =
     process.env.OPENROUTER_FALLBACK_MODEL?.trim() ||
     'google/gemma-4-31b-it:free';
 
+// Public profile media (photo, cover, portfolio, case studies). Uploads are
+// proxied through the relay so the API secret never ships in the app.
+const CLOUDINARY_CLOUD_NAME =
+    process.env.CLOUDINARY_CLOUD_NAME?.trim() || '';
+const CLOUDINARY_API_KEY = process.env.CLOUDINARY_API_KEY?.trim() || '';
+const CLOUDINARY_API_SECRET = process.env.CLOUDINARY_API_SECRET?.trim() || '';
+const CLOUDINARY_READY = Boolean(
+  CLOUDINARY_CLOUD_NAME && CLOUDINARY_API_KEY && CLOUDINARY_API_SECRET
+);
+const MEDIA_FOLDERS = new Set(['profiles', 'cover', 'portfolio', 'cases']);
+
 // Metered TURN: when an API key is configured the relay fetches short-lived ICE
 // servers per request instead of shipping static credentials to every client.
 // Falls back to the static TURN_URL/TURN_SECRET setup when absent.
@@ -510,6 +521,8 @@ app.get('/health', (req, res) => {
       ? 'openrouter'
       : (GEMINI_API_KEY ? 'gemini' : 'fallback'),
     openrouterModel: OPENROUTER_MODEL,
+    imageUploadProvider: CLOUDINARY_READY ? 'cloudinary' : 'none',
+    imageUploadConfigured: CLOUDINARY_READY,
     appCheckEnforced: APP_CHECK_ENFORCE,
     publicBaseUrl: CANONICAL_ORIGIN,
     privacyRoute: true,
@@ -6298,6 +6311,75 @@ function fallbackSummary(input) {
   const base = `${role}${years}.${stack}${rate} I focus on clear communication and on-time delivery.`;
   return base.replace(/\s+/g, ' ').trim();
 }
+
+/**
+ * POST /api/media/image?folder=profiles|cover|portfolio|cases
+ * Body: raw image bytes. Auth required. The relay signs the Cloudinary upload
+ * so the API secret never ships in the app.
+ */
+app.post(
+  '/api/media/image',
+  authenticateRequest,
+  express.raw({
+    type: ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'],
+    limit: '6mb',
+  }),
+  async (req, res) => {
+    if (!CLOUDINARY_READY) {
+      return res.status(503).json({ error: 'storage_not_configured' });
+    }
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return res.status(400).json({ error: 'empty_image' });
+    }
+
+    const requested = String(req.query.folder || '');
+    const folder = MEDIA_FOLDERS.has(requested) ? requested : 'profiles';
+    const cloudFolder = `livocal/${folder}`;
+    const timestamp = Math.floor(Date.now() / 1000);
+    const signature = crypto
+      .createHash('sha1')
+      .update(
+        `folder=${cloudFolder}&timestamp=${timestamp}${CLOUDINARY_API_SECRET}`
+      )
+      .digest('hex');
+
+    const form = new FormData();
+    const mime = String(req.headers['content-type'] || 'image/jpeg');
+    form.append('file', new Blob([req.body], { type: mime }), 'upload');
+    form.append('api_key', CLOUDINARY_API_KEY);
+    form.append('timestamp', String(timestamp));
+    form.append('folder', cloudFolder);
+    form.append('signature', signature);
+
+    try {
+      const apiRes = await fetch(
+        `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`,
+        {
+          method: 'POST',
+          body: form,
+          signal: AbortSignal.timeout(60000),
+        }
+      );
+      const data = await apiRes.json().catch(() => ({}));
+      if (!apiRes.ok || !data.secure_url) {
+        console.error(
+          '[Media] Cloudinary',
+          apiRes.status,
+          data?.error?.message || ''
+        );
+        return res.status(502).json({ error: 'upload_failed' });
+      }
+      return res.json({
+        ok: true,
+        url: data.secure_url,
+        publicId: data.public_id || '',
+      });
+    } catch (err) {
+      console.error('[Media] upload error:', err.message);
+      return res.status(502).json({ error: 'upload_failed' });
+    }
+  }
+);
 
 /**
  * POST /api/call/review

@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:livocal/features/freelancer/models/freelancer_profile.dart';
 import 'package:livocal/features/freelancer/services/cv_pdf_service.dart';
 import 'package:livocal/features/freelancer/widgets/cover_image_field.dart';
+import 'package:livocal/shared/widgets/image_upload_button.dart';
 
 /// Phase A professional fields: cover, response time, socials, stats, CV.
 class ProfileProFields extends StatefulWidget {
@@ -241,41 +242,72 @@ class _ProfileProFieldsState extends State<ProfileProFields> {
     );
   }
 
-  /// Profile photo used by the public page and the CV. Uploads arrive with
-  /// storage support; until then a public image URL can be pasted here.
+  /// Profile photo used by the public page and the CV. Uploaded from the
+  /// phone; a public image URL is still accepted as a fallback.
   Widget _photoField(Color color) {
     final url = _c['avatarUrl']!.text.trim();
     final showPreview = url.startsWith('http') && !_photoFocus.hasFocus;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ClipOval(
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: showPreview
-                  ? Image.network(
-                      url,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _photoFallback(),
-                    )
-                  : _photoFallback(),
-            ),
+          Row(
+            children: [
+              ClipOval(
+                child: SizedBox(
+                  width: 56,
+                  height: 56,
+                  child: showPreview
+                      ? Image.network(
+                          url,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => _photoFallback(),
+                        )
+                      : _photoFallback(),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ImageUploadButton(
+                        folder: 'profiles',
+                        t: widget.t,
+                        onUploaded: (value) {
+                          _c['avatarUrl']!.text = value;
+                          _set('avatarUrl', value);
+                        },
+                      ),
+                    ),
+                    if (url.isNotEmpty)
+                      IconButton(
+                        onPressed: () {
+                          _c['avatarUrl']!.clear();
+                          _set('avatarUrl', '');
+                        },
+                        tooltip: widget.t('removeImage'),
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          size: 18,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _textField(
-              key: 'avatarUrl',
-              label: 'photoUrl',
-              color: color,
-              url: true,
-              action: TextInputAction.next,
-              hint: 'https://',
-              helper: widget.t('photoUrlHint'),
-              focusNode: _photoFocus,
-            ),
+          const SizedBox(height: 8),
+          _textField(
+            key: 'avatarUrl',
+            label: 'photoUrl',
+            color: color,
+            url: true,
+            action: TextInputAction.next,
+            hint: 'https://',
+            helper: widget.t('photoUrlHint'),
+            focusNode: _photoFocus,
           ),
         ],
       ),

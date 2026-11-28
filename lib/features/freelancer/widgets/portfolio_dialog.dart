@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'package:livocal/features/freelancer/services/profile_image_service.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
+import 'package:livocal/shared/widgets/image_upload_button.dart';
 
 /// Collects one portfolio item (image from phone + label + link).
 Future<Map<String, String>?> showPortfolioDialog(
@@ -31,7 +31,6 @@ class _PortfolioDialogState extends State<_PortfolioDialog> {
   late final TextEditingController _url =
       TextEditingController(text: widget.existing?['url'] ?? '');
   late String _imageUrl = widget.existing?['imageUrl'] ?? '';
-  bool _uploading = false;
 
   String get _lang => Localizations.localeOf(context).languageCode;
 
@@ -42,29 +41,6 @@ class _PortfolioDialogState extends State<_PortfolioDialog> {
     _title.dispose();
     _url.dispose();
     super.dispose();
-  }
-
-  Future<void> _pickImage() async {
-    if (_uploading) return;
-    try {
-      final picked = await ProfileImageService.pick();
-      if (picked == null) return;
-      setState(() => _uploading = true);
-      final url = await ProfileImageService.upload(
-        ownerUid: widget.ownerUid,
-        prefix: 'portfolio',
-        image: picked,
-      );
-      if (mounted) setState(() => _imageUrl = url);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${_t('imageUploadFailed')} ($e)')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _uploading = false);
-    }
   }
 
   @override
@@ -108,19 +84,10 @@ class _PortfolioDialogState extends State<_PortfolioDialog> {
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _uploading ? null : _pickImage,
-                icon: _uploading
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.photo_library_outlined, size: 16),
-                label: Text(
-                  _uploading ? _t('uploadingImage') : _t('chooseImage'),
-                  style: const TextStyle(fontSize: 11.5),
-                ),
+              child: ImageUploadButton(
+                folder: 'portfolio',
+                t: _t,
+                onUploaded: (url) => setState(() => _imageUrl = url),
               ),
             ),
           ],

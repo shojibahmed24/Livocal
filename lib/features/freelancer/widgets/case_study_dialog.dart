@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'package:livocal/features/freelancer/services/profile_image_service.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
+import 'package:livocal/shared/widgets/image_upload_button.dart';
 
 /// Collects one case study (with an uploaded image).
 Future<Map<String, String>?> showCaseStudyDialog(
@@ -18,7 +18,6 @@ Future<Map<String, String>?> showCaseStudyDialog(
   final url = TextEditingController(text: existing?['url'] ?? '');
   final tags = TextEditingController(text: existing?['tags'] ?? '');
   var imageUrl = existing?['imageUrl'] ?? '';
-  var uploading = false;
 
   return showDialog<Map<String, String>>(
     context: context,
@@ -33,28 +32,6 @@ Future<Map<String, String>?> showCaseStudyDialog(
               decoration: InputDecoration(isDense: true, labelText: t(key)),
             ),
           );
-        }
-
-        Future<void> pickImage() async {
-          try {
-            final picked = await ProfileImageService.pick();
-            if (picked == null) return;
-            setState(() => uploading = true);
-            final uploaded = await ProfileImageService.upload(
-              ownerUid: ownerUid,
-              prefix: 'case',
-              image: picked,
-            );
-            if (ctx.mounted) setState(() => imageUrl = uploaded);
-          } catch (e) {
-            if (ctx.mounted) {
-              ScaffoldMessenger.of(ctx).showSnackBar(
-                SnackBar(content: Text('${t('imageUploadFailed')} ($e)')),
-              );
-            }
-          } finally {
-            if (ctx.mounted) setState(() => uploading = false);
-          }
         }
 
         return AlertDialog(
@@ -84,19 +61,10 @@ Future<Map<String, String>?> showCaseStudyDialog(
                 const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: uploading ? null : pickImage,
-                    icon: uploading
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.photo_library_outlined, size: 16),
-                    label: Text(
-                      uploading ? t('uploadingImage') : t('chooseImage'),
-                      style: const TextStyle(fontSize: 11.5),
-                    ),
+                  child: ImageUploadButton(
+                    folder: 'cases',
+                    t: t,
+                    onUploaded: (value) => setState(() => imageUrl = value),
                   ),
                 ),
               ],
