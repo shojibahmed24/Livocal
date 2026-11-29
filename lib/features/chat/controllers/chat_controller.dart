@@ -752,12 +752,8 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
   Future<void> pickAudioFiles(
     BuildContext context,
   ) async {
-    final key = showLoading(context);
     try {
       List<File>? files = await pickFiles(type: FileType.audio);
-      if (context.mounted && key.currentContext != null) {
-        Navigator.pop(key.currentContext!);
-      }
       if (files == null || files.isEmpty) return;
 
       final attachmentsFuture = createAttachmentsFromFiles(files);
@@ -766,10 +762,6 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
       navigateToAttachmentSender(context, attachmentsFuture);
     } catch (e) {
       debugPrint('Error in pickAudioFiles: $e');
-    } finally {
-      if (context.mounted && key.currentContext != null) {
-        Navigator.pop(key.currentContext!);
-      }
     }
   }
 
@@ -777,12 +769,8 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
     BuildContext context, {
     bool returnAttachments = false,
   }) async {
-    final key = showLoading(context);
     try {
       List<File>? files = await pickFiles(type: FileType.any);
-      if (context.mounted && key.currentContext != null) {
-        Navigator.pop(key.currentContext!);
-      }
       if (files == null || files.isEmpty) return null;
 
       final attachmentsFuture = createAttachmentsFromFiles(
@@ -800,10 +788,6 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
     } catch (e) {
       debugPrint('Error in pickDocuments: $e');
       return null;
-    } finally {
-      if (context.mounted && key.currentContext != null) {
-        Navigator.pop(key.currentContext!);
-      }
     }
   }
 
