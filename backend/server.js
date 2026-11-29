@@ -53,6 +53,7 @@ import {
   renderCalls,
   renderDashboard,
   renderFreelancers,
+  renderNotifications,
   renderReceipts,
   renderSaved,
   renderSupport,
@@ -89,6 +90,11 @@ import {
   startBuyerCall,
   takeBuyerForGuestToken,
 } from './services/buyer/calls.js';
+import {
+  createBuyerNotification,
+  listBuyerNotifications,
+  markBuyerNotificationsRead,
+} from './services/buyer/notifications.js';
 import QRCode from 'qrcode';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -754,6 +760,21 @@ app.post('/admin/support/:id/reply', express.urlencoded({ extended: false, limit
       },
       { merge: true }
     );
+    const thread = snap.data() || {};
+    if (thread.buyerUid) {
+      try {
+        await createBuyerNotification(firestoreDb, {
+          buyerUid: thread.buyerUid,
+          type: 'support_reply',
+          titleKey: 'supportReplyTitle',
+          bodyKey: 'supportReplyBody',
+          params: { subject: thread.subject || 'Support' },
+          link: `/buyer/support/${encodeURIComponent(req.params.id)}`,
+        });
+      } catch (notifyErr) {
+        console.warn('[AdminSupport] notification failed:', notifyErr.message);
+      }
+    }
     logAdminAuthEvent(req, 'support_reply', 'success');
     return res.redirect(303, `/admin/support?thread=${encodeURIComponent(req.params.id)}`);
   } catch (err) {
@@ -2918,6 +2939,50 @@ app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
   }
 });
 
+// Host app calls this after confirming/cancelling a booking so the buyer
+// portal gets an in-app notification without needing a Firestore trigger.
+app.post('/api/buyer/booking-status', authenticateRequest, async (req, res) => {
+  if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
+  const bookingId = String(req.body?.bookingId || '').trim();
+  const status = String(req.body?.status || '').trim();
+  if (!bookingId || !['confirmed', 'cancelled'].includes(status)) {
+    return res.status(400).json({ error: 'invalid' });
+  }
+  try {
+    const ref = firestoreDb.collection('bookings').doc(bookingId);
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ error: 'not_found' });
+    const booking = snap.data() || {};
+    if (booking.hostUid !== req.user.uid) {
+      return res.status(403).json({ error: 'forbidden' });
+    }
+    if (!booking.buyerUid) {
+      return res.json({ ok: true, notified: false });
+    }
+    if (booking.lastNotifiedStatus === status) {
+      return res.json({ ok: true, notified: false, duplicate: true });
+    }
+    const confirmed = status === 'confirmed';
+    await createBuyerNotification(firestoreDb, {
+      buyerUid: booking.buyerUid,
+      type: confirmed ? 'booking_confirmed' : 'booking_cancelled',
+      titleKey: confirmed ? 'bookingConfirmedTitle' : 'bookingCancelledTitle',
+      bodyKey: confirmed ? 'bookingConfirmedBody' : 'bookingCancelledBody',
+      params: { host: booking.hostName || 'Freelancer' },
+      link: `/buyer/bookings/${encodeURIComponent(bookingId)}`,
+      dedupeKey: `booking_${bookingId}_${status}`,
+    });
+    await ref.set(
+      { lastNotifiedStatus: status, updatedAt: new Date().toISOString() },
+      { merge: true }
+    );
+    return res.json({ ok: true, notified: true });
+  } catch (err) {
+    console.error('[Buyer] booking notification error:', err.message);
+    return res.status(500).json({ error: 'failed' });
+  }
+});
+
 // ── Buyer web portal ───────────────────────────────────────────────────────
 function buyerPortalAvailable(res) {
   if (!BUYER_PORTAL_ENABLED) {
@@ -3322,6 +3387,32 @@ app.get('/buyer', requireBuyerPage, async (req, res) => {
     );
   } catch (err) {
     console.error('[Buyer] dashboard error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.get('/buyer/notifications', requireBuyerPage, async (req, res) => {
+  try {
+    const notifications = await listBuyerNotifications(
+      firestoreDb,
+      req.buyerProfile.uid
+    );
+    await markBuyerNotificationsRead(firestoreDb, req.buyerProfile.uid);
+    notifications.forEach((n) => {
+      n.read = true;
+    });
+    const csrf = buyerCsrfToken(req, res);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(
+      renderNotifications({
+        buyer: req.buyerProfile,
+        csrf,
+        notifications,
+        lang: req.buyerLang,
+      })
+    );
+  } catch (err) {
+    console.error('[Buyer] notifications error:', err.message);
     return res.status(500).send('error');
   }
 });
