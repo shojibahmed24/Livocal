@@ -72,6 +72,7 @@ export async function ensureBuyerProfile(
       timezone: timezone || 'Asia/Dhaka',
       phoneHash: normalized ? hashPhone(normalized) : '',
       phoneLast4: normalized ? phoneLast4(normalized) : '',
+      sessionVersion: 1,
       createdAt: now,
       lastLoginAt: now,
     };
@@ -81,6 +82,7 @@ export async function ensureBuyerProfile(
 
   const existing = snap.data() || {};
   const patch = { lastLoginAt: now };
+  if (!existing.sessionVersion) patch.sessionVersion = 1;
   if (normalized && !existing.phoneHash) {
     patch.phoneHash = hashPhone(normalized);
     patch.phoneLast4 = phoneLast4(normalized);
@@ -96,5 +98,9 @@ export async function resolveBuyer(req, firestore) {
   if (!session) return null;
   const profile = await getBuyerProfile(firestore, session.uid);
   if (!profile) return { uid: session.uid, profile: null };
+  const currentVersion = Number(profile.sessionVersion || 1);
+  if (currentVersion !== Number(session.version || 1)) {
+    return null;
+  }
   return { uid: session.uid, profile };
 }

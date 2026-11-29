@@ -2941,7 +2941,7 @@ app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
 
 // Host app calls this after confirming/cancelling a booking so the buyer
 // portal gets an in-app notification without needing a Firestore trigger.
-app.post('/api/buyer/booking-status', authenticateRequest, async (req, res) => {
+app.post('/api/buyer/booking-status', authenticateRequest, pushLimiter, async (req, res) => {
   if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
   const bookingId = String(req.body?.bookingId || '').trim();
   const status = String(req.body?.status || '').trim();
@@ -2995,6 +2995,21 @@ function buyerPortalAvailable(res) {
   }
   return true;
 }
+
+const buyerLoginSendLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'OTP_RATE_LIMIT', message: 'Too many code requests. Try again later.' },
+});
+const buyerLoginVerifyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'OTP_RATE_LIMIT', message: 'Too many verification attempts. Try again later.' },
+});
 
 function safeBuyerNext(value) {
   const next = String(value || '');
@@ -3280,7 +3295,7 @@ app.get('/buyer/login', (req, res) => {
   return sendBuyerLoginPage(req, res, { step: 'phone', next });
 });
 
-app.post('/buyer/login/send', async (req, res) => {
+app.post('/buyer/login/send', buyerLoginSendLimiter, async (req, res) => {
   if (!buyerPortalAvailable(res)) return;
   if (!verifyBuyerCsrf(req, req.body?.csrf)) {
     return sendBuyerLoginPage(req, res, {
@@ -3316,7 +3331,7 @@ app.post('/buyer/login/send', async (req, res) => {
   }
 });
 
-app.post('/buyer/login/verify', async (req, res) => {
+app.post('/buyer/login/verify', buyerLoginVerifyLimiter, async (req, res) => {
   if (!buyerPortalAvailable(res)) return;
   if (!authService) return res.status(503).send('unavailable');
   if (!verifyBuyerCsrf(req, req.body?.csrf)) {
@@ -3347,7 +3362,14 @@ app.post('/buyer/login/verify', async (req, res) => {
       timezone: String(req.body?.timezone || ''),
       language: String(req.body?.language || ''),
     });
-    setBuyerSessionCookie(req, res, createBuyerSession(verified.uid));
+    setBuyerSessionCookie(
+      req,
+      res,
+      createBuyerSession(
+        verified.uid,
+        profile?.sessionVersion || 1
+      )
+    );
     clearPendingLoginCookie(req, res);
     const next = safeBuyerNext(req.body?.next || pending.next);
     if (profile && !profile.displayName) {
@@ -3365,7 +3387,26 @@ app.post('/buyer/login/verify', async (req, res) => {
   }
 });
 
-app.post('/buyer/logout', (req, res) => {
+app.post('/buyer/logout', async (req, res) => {
+  try {
+    if (firestoreDb) {
+      const resolved = await resolveBuyer(req, firestoreDb);
+      if (resolved?.uid) {
+        const currentVersion = Number(
+          resolved.profile?.sessionVersion || 1
+        );
+        await firestoreDb
+          .collection('buyers')
+          .doc(resolved.uid)
+          .set(
+            { sessionVersion: currentVersion + 1 },
+            { merge: true }
+          );
+      }
+    }
+  } catch (err) {
+    console.warn('[Buyer] logout session revoke failed:', err.message);
+  }
   clearBuyerSessionCookie(req, res);
   clearPendingLoginCookie(req, res);
   return res.redirect(303, '/buyer/login');
