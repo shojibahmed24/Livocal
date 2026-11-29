@@ -4693,14 +4693,16 @@ app.get('/api/wallet/recipient-payment-settings', authenticateRequest, paymentSe
         const paymentSnap = await firestoreDb
           .collection('p2p_payments')
           .where('senderId', '==', callerUid)
-          .where('recipientId', '==', recipientId)
-          .limit(5)
+          .limit(20)
           .get();
         // Only an admin-verified payment proves a real relationship; a client
         // can create its own "pending" record for any recipient.
-        allowed = paymentSnap.docs.some(
-          (doc) => (doc.data() || {}).status === 'verified'
-        );
+        allowed = paymentSnap.docs.some((doc) => {
+          const data = doc.data() || {};
+          return (
+            data.recipientId === recipientId && data.status === 'verified'
+          );
+        });
       }
 
       if (!allowed) {
