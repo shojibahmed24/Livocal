@@ -47,14 +47,25 @@ Future<List<File>?> pickFiles({
       type: type,
       allowCompression: false,
       allowMultiple: true,
+      withData: true,
     );
 
     if (result == null) return null;
-    final validFiles = result.files
-        .where((f) => f.path != null && f.path!.isNotEmpty && File(f.path!).existsSync())
-        .map((f) => File(f.path!))
-        .toList();
-    return validFiles.isNotEmpty ? validFiles : null;
+    final files = <File>[];
+    for (final picked in result.files) {
+      final path = picked.path;
+      if (path != null && path.isNotEmpty && File(path).existsSync()) {
+        files.add(File(path));
+        continue;
+      }
+      final bytes = picked.bytes;
+      if (bytes == null || bytes.isEmpty) continue;
+      final safeName = picked.name.replaceAll(RegExp(r'[^\w.\- ]'), '_');
+      final temp = File('${Directory.systemTemp.path}/$safeName');
+      await temp.writeAsBytes(bytes, flush: true);
+      files.add(temp);
+    }
+    return files.isNotEmpty ? files : null;
   } catch (e) {
     debugPrint('pickFiles error: $e');
     return null;
