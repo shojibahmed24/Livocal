@@ -589,6 +589,7 @@ async function authenticateRequest(req, res, next) {
 
 let supabaseBucketCache = { at: 0, value: 'unknown', detail: '' };
 let supabaseBucketPromise = null;
+let supabaseCreateDetail = '';
 
 async function ensureSupabaseBucket() {
   if (!SUPABASE_READY) return false;
@@ -620,6 +621,7 @@ async function ensureSupabaseBucket() {
         });
         if (!create.ok && create.status !== 409) {
           const detail = await create.text().catch(() => '');
+          supabaseCreateDetail = `${create.status}:${detail.slice(0, 160)}`;
           console.error(
             '[Supabase] create bucket',
             create.status,
@@ -703,6 +705,7 @@ app.get('/health', async (req, res) => {
     privateFilesConfigured: SUPABASE_READY,
     supabaseBucket,
     supabaseBucketDetail: supabaseBucketCache.detail,
+    supabaseCreateDetail,
     supabaseUrlPath: (() => {
       try {
         return new URL(SUPABASE_URL).pathname;
