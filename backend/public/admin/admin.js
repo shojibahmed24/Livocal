@@ -48,7 +48,11 @@ let activeWalletsList = [];
       sessionStorage.removeItem('livocal_admin_secret');
       localStorage.removeItem('livocal_admin_secret');
       // Drop the HttpOnly session cookie as well.
-      fetch('/admin/logout', { method: 'POST' }).catch(() => {});
+      fetch('/admin/logout', { method: 'POST' })
+        .catch(() => {})
+        .finally(() => {
+          window.location.href = '/admin/login';
+        });
       const input = document.getElementById('adminSecretInput');
       if (input) input.value = '';
       const modalInput = document.getElementById('modalSecretInput');
