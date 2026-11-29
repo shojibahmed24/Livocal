@@ -139,6 +139,7 @@ const MEDIA_FOLDERS = new Set([
   'portfolio',
   'cases',
   'chat',
+  'status',
 ]);
 
 // Cheap abuse guard: a signed-in account may upload at most 100 files/day.
