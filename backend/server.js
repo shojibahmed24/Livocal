@@ -3508,7 +3508,11 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
     );
     // Server truth: duration comes from connectedAt, and the translation flag
     // comes from the call document, never from the request body.
-    const connectedAtMs = Number(callData?.connectedAt) || 0;
+    const rawConnectedAt = callData?.connectedAt;
+    const connectedAtMs =
+      typeof rawConnectedAt?.toMillis === 'function'
+        ? rawConnectedAt.toMillis()
+        : Number(rawConnectedAt) || 0;
     const serverDuration =
       connectedAtMs > 0
         ? Math.min(
