@@ -141,6 +141,30 @@ const MEDIA_FOLDERS = new Set([
   'chat',
 ]);
 
+// Cheap abuse guard: a signed-in account may upload at most 100 files/day.
+// In-memory on purpose; a restart resets it, but it stops a single client from
+// burning the Cloudinary/Supabase quota in a loop.
+const uploadUsage = new Map();
+const UPLOAD_DAILY_LIMIT = 100;
+function uploadQuotaGuard(req, res, next) {
+  const uid = req.user?.uid;
+  if (!uid) return res.status(401).json({ error: 'unauthorized' });
+  const day = new Date().toISOString().slice(0, 10);
+  let usage = uploadUsage.get(uid);
+  if (!usage || usage.day !== day) {
+    usage = { day, count: 0 };
+    uploadUsage.set(uid, usage);
+  }
+  if (usage.count >= UPLOAD_DAILY_LIMIT) {
+    return res.status(429).json({
+      error: 'UPLOAD_QUOTA_EXCEEDED',
+      message: 'Daily upload limit reached. Try again tomorrow.',
+    });
+  }
+  usage.count += 1;
+  return next();
+}
+
 // Private chat attachments live in a private Supabase Storage bucket and are
 // streamed only to authenticated participants.
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
@@ -291,9 +315,50 @@ app.use(helmet({
 // Admin Control Room Web Dashboard static files.
 // The dashboard was publicly readable (154 KB of admin UI); it now asks for the
 // admin secret via HTTP Basic before serving anything.
+// Simple in-memory brute-force lockout for the admin surface. Five failed
+// attempts from one IP in 15 minutes block further tries for 15 minutes.
+const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const ADMIN_LOGIN_MAX_FAILURES = 5;
+const adminLoginFailures = new Map();
+
+function adminLoginKey(req) {
+  return String(req.ip || req.headers['x-forwarded-for'] || 'unknown')
+    .split(',')[0]
+    .trim();
+}
+
+function adminLoginBlocked(req) {
+  const key = adminLoginKey(req);
+  const entry = adminLoginFailures.get(key);
+  if (!entry) return false;
+  if (Date.now() - entry.firstAt > ADMIN_LOGIN_WINDOW_MS) {
+    adminLoginFailures.delete(key);
+    return false;
+  }
+  return entry.count >= ADMIN_LOGIN_MAX_FAILURES;
+}
+
+function recordAdminLoginFailure(req) {
+  const key = adminLoginKey(req);
+  const now = Date.now();
+  const entry = adminLoginFailures.get(key);
+  if (!entry || now - entry.firstAt > ADMIN_LOGIN_WINDOW_MS) {
+    adminLoginFailures.set(key, { count: 1, firstAt: now });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearAdminLoginFailures(req) {
+  adminLoginFailures.delete(adminLoginKey(req));
+}
+
 function adminUiAuth(req, res, next) {
   const secret = process.env.ADMIN_SECRET;
   if (!secret) return res.status(404).end();
+  if (adminLoginBlocked(req)) {
+    return res.status(429).send('Too many failed attempts. Try again in 15 minutes.');
+  }
 
   const header = req.headers.authorization || '';
   if (header.startsWith('Basic ')) {
@@ -301,6 +366,7 @@ function adminUiAuth(req, res, next) {
     const separator = decoded.indexOf(':');
     const password = separator >= 0 ? decoded.slice(separator + 1) : decoded;
     if (password === secret) {
+      clearAdminLoginFailures(req);
       // Short-lived HttpOnly session so the dashboard's API calls are
       // authenticated without shipping the secret on every request.
       const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
@@ -312,6 +378,7 @@ function adminUiAuth(req, res, next) {
     }
   }
 
+  recordAdminLoginFailure(req);
   res.setHeader('WWW-Authenticate', 'Basic realm="Livocal Admin", charset="UTF-8"');
   return res.status(401).send('Authentication required');
 }
@@ -553,6 +620,12 @@ const contactsLimiter = makeUserLimiter({
   message: 'Contact matching limit reached. Try again later.',
 });
 
+const paymentSettingsLimiter = makeUserLimiter({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: 'Too many payment-detail requests. Please slow down.',
+});
+
 /**
  * Strict Zero-Trust Firebase ID Token Authentication Middleware.
  * No hardcoded secrets, no x-api-secret fallback, no environment bypass.
@@ -704,15 +777,8 @@ app.get('/health', async (req, res) => {
     privateFilesProvider: SUPABASE_READY ? 'supabase' : 'none',
     privateFilesConfigured: SUPABASE_READY,
     supabaseBucket,
-    supabaseBucketDetail: supabaseBucketCache.detail,
-    supabaseCreateDetail,
-    supabaseUrlPath: (() => {
-      try {
-        return new URL(SUPABASE_URL).pathname;
-      } catch (_) {
-        return '';
-      }
-    })(),
+    joinSecretConfigured: Boolean(JOIN_SECRET_ENV),
+    joinSecretMode: JOIN_SECRET_ENV ? 'env' : 'ephemeral',
     appCheckEnforced: APP_CHECK_ENFORCE,
     publicBaseUrl: CANONICAL_ORIGIN,
     privacyRoute: true,
@@ -1287,10 +1353,17 @@ app.get('/m/:slug', async (req, res) => {
   }
 });
 // ── Browser guest rooms (F7.1, voice only) ─────────────────────────────────
+// Dedicated secret only. Never reuse ADMIN_SECRET, and never ship a known
+// default: an ephemeral secret is safer (links expire on restart) than a
+// predictable one that lets anyone mint a host token.
+const JOIN_SECRET_ENV = process.env.JOIN_SECRET?.trim() || '';
 const JOIN_SECRET =
-  process.env.JOIN_SECRET?.trim() ||
-  process.env.ADMIN_SECRET?.trim() ||
-  'livocal-join-dev';
+  JOIN_SECRET_ENV || crypto.randomBytes(32).toString('base64url');
+if (!JOIN_SECRET_ENV) {
+  console.warn(
+    '[GuestRoom] JOIN_SECRET is not configured; using an ephemeral secret. Guest links stop working after a restart.'
+  );
+}
 const joinRooms = new Map();
 
 function signJoinToken(roomId, role, ttlSeconds = 7200) {
@@ -1321,7 +1394,7 @@ function verifyJoinToken(token) {
 
 const JOIN_ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 
-function memoryRoom(roomId, hostName, expires) {
+function memoryRoom(roomId, hostName, expires, slug, hostUid) {
   let room = joinRooms.get(roomId);
   if (!room) {
     room = {
@@ -1329,8 +1402,13 @@ function memoryRoom(roomId, hostName, expires) {
       guest: null,
       hostName: hostName || 'Livocal',
       expires: expires || Date.now() + JOIN_ROOM_TTL_MS,
+      slug: slug || '',
+      hostUid: hostUid || '',
     };
     joinRooms.set(roomId, room);
+  } else {
+    if (slug) room.slug = slug;
+    if (hostUid) room.hostUid = hostUid;
   }
   return room;
 }
@@ -1339,7 +1417,7 @@ function memoryRoom(roomId, hostName, expires) {
  * Reuses the host's live room when it is still open so a browser reload or a
  * relay restart does not invalidate the guest link that was already shared.
  */
-async function getOrCreateJoinRoom(slug, hostName) {
+async function getOrCreateJoinRoom(slug, hostName, hostUid) {
   const name = hostName || 'Livocal';
   const now = Date.now();
   if (firestoreDb) {
@@ -1356,14 +1434,28 @@ async function getOrCreateJoinRoom(slug, hostName) {
           ? data.expiresAt.toMillis()
           : Number(data.expiresAt) || 0;
         if (exp > now && (!best || exp > best.expires)) {
-          best = { roomId: doc.id, exp, hostName: data.hostName || name };
+          best = {
+            roomId: doc.id,
+            exp,
+            hostName: data.hostName || name,
+            hostUid: data.hostUid || hostUid || '',
+          };
         }
       });
       if (best) {
-        memoryRoom(best.roomId, best.hostName, best.exp);
+        if (!best.hostUid && hostUid) {
+          best.hostUid = hostUid;
+          firestoreDb
+            .collection('join_rooms')
+            .doc(best.roomId)
+            .set({ hostUid }, { merge: true })
+            .catch(() => {});
+        }
+        memoryRoom(best.roomId, best.hostName, best.exp, slug, best.hostUid);
         return {
           roomId: best.roomId,
           hostName: best.hostName,
+          hostUid: best.hostUid,
           expires: best.exp,
         };
       }
@@ -1376,19 +1468,20 @@ async function getOrCreateJoinRoom(slug, hostName) {
           slug,
           roomId,
           hostName: name,
+          hostUid: hostUid || '',
           createdAt: FieldValue.serverTimestamp(),
           expiresAt: Timestamp.fromMillis(expires),
         });
-      memoryRoom(roomId, name, expires);
-      return { roomId, hostName: name, expires };
+      memoryRoom(roomId, name, expires, slug, hostUid);
+      return { roomId, hostName: name, hostUid: hostUid || '', expires };
     } catch (err) {
       console.warn('[GuestRoom] registry unavailable:', err.message);
     }
   }
   const roomId = crypto.randomBytes(9).toString('hex');
   const expires = now + JOIN_ROOM_TTL_MS;
-  memoryRoom(roomId, name, expires);
-  return { roomId, hostName: name, expires };
+  memoryRoom(roomId, name, expires, slug, hostUid);
+  return { roomId, hostName: name, hostUid: hostUid || '', expires };
 }
 
 async function loadJoinRoom(roomId) {
@@ -1403,7 +1496,7 @@ async function loadJoinRoom(roomId) {
       ? data.expiresAt.toMillis()
       : Number(data.expiresAt) || 0;
     if (exp < Date.now()) return null;
-    return memoryRoom(roomId, data.hostName, exp);
+    return memoryRoom(roomId, data.hostName, exp, data.slug, data.hostUid);
   } catch (err) {
     console.warn('[GuestRoom] room load failed:', err.message);
     return null;
@@ -1704,9 +1797,24 @@ app.get('/room/:slug', async (req, res) => {
     if (!host) return res.status(404).send('Not found');
     const room = await getOrCreateJoinRoom(
       req.params.slug,
-      host.profile.displayName || 'Livocal'
+      host.profile.displayName || 'Livocal',
+      host.uid
     );
-    const hostToken = signJoinToken(room.roomId, 'host');
+
+    // The host page listens to the buyer's microphone. Only the profile owner
+    // may open it, proven by the short-lived token minted by the authenticated
+    // room API below.
+    const hostInfo = verifyJoinToken(String(req.query.t || ''));
+    if (
+      !hostInfo ||
+      hostInfo.role !== 'host' ||
+      hostInfo.roomId !== room.roomId
+    ) {
+      return res
+        .status(403)
+        .send('This host link is invalid or has expired. Open the guest room from the Livocal app.');
+    }
+
     const guestToken = signJoinToken(room.roomId, 'guest');
     const guestUrl = `${publicOrigin(req)}/join/${guestToken}`;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -1715,7 +1823,7 @@ app.get('/room/:slug', async (req, res) => {
       renderRoomPage({
         role: 'host',
         roomId: room.roomId,
-        token: hostToken,
+        token: String(req.query.t),
         peerName: room.hostName || 'Livocal',
         guestUrl,
       })
@@ -1726,17 +1834,22 @@ app.get('/room/:slug', async (req, res) => {
   }
 });
 
-// Mobile host screen: same room as the browser page, so the link works for
-// both the in-app WebView host and a desktop browser host.
-app.get('/api/public/room/:slug', apiLimiter, async (req, res) => {
+// Authenticated host-room API: owns the guest link and never leaks a host
+// token to anyone except the freelancer who owns the profile.
+app.get('/api/room/:slug', apiLimiter, authenticateRequest, async (req, res) => {
   if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
   try {
     const host = await loadHostBySlug(req.params.slug);
     if (!host) return res.status(404).json({ error: 'not_found' });
+    if (host.uid !== req.user.uid) {
+      return res.status(403).json({ error: 'not_room_owner' });
+    }
     const room = await getOrCreateJoinRoom(
       req.params.slug,
-      host.profile.displayName || 'Livocal'
+      host.profile.displayName || 'Livocal',
+      host.uid
     );
+    const hostToken = signJoinToken(room.roomId, 'host', 15 * 60);
     const guestToken = signJoinToken(room.roomId, 'guest');
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
@@ -1744,7 +1857,7 @@ app.get('/api/public/room/:slug', apiLimiter, async (req, res) => {
       hostName: room.hostName || 'Livocal',
       hostUrl: `${publicOrigin(req)}/room/${encodeURIComponent(
         req.params.slug
-      )}`,
+      )}?t=${encodeURIComponent(hostToken)}`,
       guestUrl: `${publicOrigin(req)}/join/${guestToken}`,
       expiresAt: new Date(room.expires).toISOString(),
     });
@@ -1752,6 +1865,34 @@ app.get('/api/public/room/:slug', apiLimiter, async (req, res) => {
     console.error('[GuestRoom] room api error:', err.message);
     return res.status(500).json({ error: 'failed' });
   }
+});
+
+// Old unauthenticated endpoint: closing it prevents host-token disclosure to
+// anyone who knows a public profile slug.
+app.get('/api/public/room/:slug', apiLimiter, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.status(410).json({
+    error: 'host_auth_required',
+    message: 'Open the guest room from the Livocal app.',
+  });
+});
+
+// Host declined the browser call: tell the waiting guest immediately.
+app.post('/api/room/decline', apiLimiter, (req, res) => {
+  const info = verifyJoinToken(String(req.body?.token || ''));
+  if (!info || info.role !== 'host') {
+    return res.status(403).json({ error: 'invalid_host_token' });
+  }
+  const room = joinRooms.get(info.roomId);
+  if (room?.guest && room.guest.readyState === WebSocket.OPEN) {
+    room.guest.send(
+      JSON.stringify({
+        type: 'host-declined',
+        message: 'Host is unavailable right now. Send a message or book a time.',
+      })
+    );
+  }
+  return res.json({ ok: true });
 });
 
 app.get('/join/:token', async (req, res) => {
@@ -2705,7 +2846,9 @@ app.post(
         return res.status(404).json({ error: 'Target user has no registered FCM push token' });
       }
 
-      // High Priority Data Message for waking up Android / CallKit (silent if recipient muted caller)
+      // Data-only, high-priority message: the Flutter background isolate must
+      // run to show CallKit. Adding an android.notification block lets the OS
+      // draw the notification itself and can skip the background handler.
       const message = {
         token,
         data: {
@@ -2719,16 +2862,16 @@ app.post(
         },
         android: {
           priority: 'high',
-          ...(isMutedByRecipient
-            ? {}
-            : {
-                notification: {
-                  channelId: 'livocal_messages',
-                  priority: 'high',
-                  defaultSound: true,
-                  defaultVibrateTimings: true,
-                },
-              }),
+          ttl: 45000,
+        },
+        apns: {
+          headers: {
+            'apns-priority': '10',
+            'apns-push-type': 'background',
+          },
+          payload: {
+            aps: { 'content-available': 1 },
+          },
         },
       };
 
@@ -3326,11 +3469,12 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
 
   const cleanCallId = callId.trim();
 
+  let callData = null;
   // Participant Authorization Guard (Strict Fail-Closed)
   try {
     const callSnap = await firestoreDb.collection('calls').doc(cleanCallId).get();
     if (callSnap.exists) {
-      const callData = callSnap.data() || {};
+      callData = callSnap.data() || {};
       if (callData.callerId !== callerUid && callData.calleeId !== callerUid) {
         return res.status(403).json({ error: 'Forbidden: You are not a participant in this call session' });
       }
@@ -3354,11 +3498,35 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
 
   try {
     const summaryRef = firestoreDb.collection('call_summaries').doc(cleanCallId);
-    let finalBilledMinutes = totalMinutesBilled || 0;
+    const clientMinutes = Math.min(
+      24 * 60,
+      Math.max(0, Number(totalMinutesBilled) || 0)
+    );
+    const clientDuration = Math.min(
+      24 * 60 * 60,
+      Math.max(0, Number(totalDurationSeconds) || 0)
+    );
+    // Server truth: duration comes from connectedAt, and the translation flag
+    // comes from the call document, never from the request body.
+    const connectedAtMs = Number(callData?.connectedAt) || 0;
+    const serverDuration =
+      connectedAtMs > 0
+        ? Math.min(
+            24 * 60 * 60,
+            Math.max(0, Math.floor((Date.now() - connectedAtMs) / 1000))
+          )
+        : 0;
+    const durationSeconds = Math.max(clientDuration, serverDuration);
+    const translatedCall =
+      callData != null
+        ? callData.translationEnabled === true ||
+          callData.isTranslatedCall === true
+        : !!isTranslatedCall;
+    let finalBilledMinutes = clientMinutes;
 
     // Strict Reconciliation: Charge remaining unbilled seconds rounded up
-    if (isTranslatedCall && (totalDurationSeconds || 0) > 0) {
-      const expectedMinutes = Math.ceil(totalDurationSeconds / 60);
+    if (translatedCall && durationSeconds > 0) {
+      const expectedMinutes = Math.ceil(durationSeconds / 60);
       if (finalBilledMinutes < expectedMinutes) {
         const unbilled = expectedMinutes - finalBilledMinutes;
         const walletRef = firestoreDb.collection('users').doc(callerUid).collection('wallet').doc('current');
@@ -3399,7 +3567,7 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
               callId: callId || 'unknown',
               callerId: callerUid,
               isTranslatedCall: true,
-              durationSeconds: totalDurationSeconds,
+              durationSeconds,
               minuteIndex: (data.totalMinutesUsed || 0) + (unbilled - toDeduct),
               deductedAtEnd: unbilled,
               timestamp: now.toISOString(),
@@ -3413,16 +3581,16 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
       }
     }
 
-    const geminiCostUsd = isTranslatedCall ? finalBilledMinutes * 0.035 : 0;
-    const retailBdt = isTranslatedCall ? finalBilledMinutes * 20.0 : 0;
-    const netProfitBdt = isTranslatedCall ? retailBdt - (geminiCostUsd * 120.0) : 0;
+    const geminiCostUsd = translatedCall ? finalBilledMinutes * 0.035 : 0;
+    const retailBdt = translatedCall ? finalBilledMinutes * 20.0 : 0;
+    const netProfitBdt = translatedCall ? retailBdt - (geminiCostUsd * 120.0) : 0;
 
     await summaryRef.set({
       callId,
       callerId: callerUid,
-      totalDurationSeconds: totalDurationSeconds || 0,
+      totalDurationSeconds: durationSeconds,
       totalMinutesBilled: finalBilledMinutes,
-      isTranslatedCall: !!isTranslatedCall,
+      isTranslatedCall: translatedCall,
       geminiCostUsd,
       retailBdt,
       netProfitBdt,
@@ -3562,9 +3730,14 @@ const logAdminAction = (req) => {
 };
 
 const authenticateAdmin = async (req, res, next) => {
+  if (adminLoginBlocked(req)) {
+    return res.status(429).json({ error: 'Too many failed admin attempts. Try again in 15 minutes.' });
+  }
+
   const providedSecret = req.headers['x-admin-secret'];
 
   if (providedSecret && safeCompareSecrets(providedSecret, effectiveAdminSecret)) {
+    clearAdminLoginFailures(req);
     logAdminAction(req);
     return next();
   }
@@ -3572,6 +3745,7 @@ const authenticateAdmin = async (req, res, next) => {
   // Browser session established by the /admin Basic-auth gate.
   const sessionCookie = readCookie(req, ADMIN_SESSION_COOKIE);
   if (sessionCookie && safeCompareSecrets(sessionCookie, adminSessionToken())) {
+    clearAdminLoginFailures(req);
     logAdminAction(req);
     return next();
   }
@@ -3582,6 +3756,7 @@ const authenticateAdmin = async (req, res, next) => {
     try {
       const decoded = await authService.verifyIdToken(token);
       if (decoded.admin === true || decoded.uid === process.env.SUPER_ADMIN_UID) {
+        clearAdminLoginFailures(req);
         req.adminUser = decoded;
         logAdminAction(req);
         return next();
@@ -3591,6 +3766,7 @@ const authenticateAdmin = async (req, res, next) => {
     }
   }
 
+  recordAdminLoginFailure(req);
   return res.status(403).json({ error: 'Forbidden: Valid Admin credentials or x-admin-secret header required' });
 };
 
@@ -4478,7 +4654,7 @@ app.post('/api/admin/deposit-gateways', authenticateAdmin, async (req, res) => {
 });
 
 // Fetch recipient's payment receiving accounts for P2P transfers
-app.get('/api/wallet/recipient-payment-settings', authenticateRequest, async (req, res) => {
+app.get('/api/wallet/recipient-payment-settings', authenticateRequest, paymentSettingsLimiter, async (req, res) => {
   const recipientId = (req.query.recipientId || req.query.userId || '').trim();
   if (!recipientId) {
     return res.status(400).json({ error: 'recipientId is required' });
@@ -4488,7 +4664,45 @@ app.get('/api/wallet/recipient-payment-settings', authenticateRequest, async (re
     return res.status(503).json({ error: 'Database service unavailable' });
   }
 
+  const callerUid = req.user.uid;
+
   try {
+    // Payment handles are personal data. A stranger who knows a UID must not
+    // be able to collect bKash/Nagad/crypto addresses in bulk. Allow full
+    // details only when the recipient already contacted the caller (a reply
+    // exists in the caller's inbox) or a payment record already links them.
+    if (recipientId !== callerUid) {
+      let allowed = false;
+
+      const inbox = firestoreDb
+        .collection('chats')
+        .doc(callerUid)
+        .collection('messages');
+      const replySnap = await inbox
+        .where('senderId', '==', recipientId)
+        .limit(1)
+        .get();
+      allowed = !replySnap.empty;
+
+      if (!allowed) {
+        const paymentSnap = await firestoreDb
+          .collection('p2p_payments')
+          .where('senderId', '==', callerUid)
+          .where('recipientId', '==', recipientId)
+          .limit(1)
+          .get();
+        allowed = !paymentSnap.empty;
+      }
+
+      if (!allowed) {
+        return res.status(403).json({
+          error: 'PAYMENT_CONTEXT_REQUIRED',
+          message:
+            'Payment details are available after this person replies to your message or after a previous payment.',
+        });
+      }
+    }
+
     const userDocRef = firestoreDb.collection('users').doc(recipientId);
     const [userDoc, walletSettingsDoc] = await Promise.all([
       userDocRef.get(),
@@ -6593,6 +6807,7 @@ function fallbackSummary(input) {
 app.post(
   '/api/media/image',
   authenticateRequest,
+  uploadQuotaGuard,
   express.raw({
     type: ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'],
     limit: '6mb',
@@ -6662,6 +6877,7 @@ app.post(
 app.post(
   '/api/media/file',
   authenticateRequest,
+  uploadQuotaGuard,
   express.raw({ type: () => true, limit: '25mb' }),
   async (req, res) => {
     if (!CLOUDINARY_READY) {
@@ -6744,6 +6960,7 @@ app.post(
 app.post(
   '/api/files/upload',
   authenticateRequest,
+  uploadQuotaGuard,
   express.raw({ type: () => true, limit: '25mb' }),
   async (req, res) => {
     if (!SUPABASE_READY) {
@@ -7113,6 +7330,53 @@ app.post(
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws/live-call' });
 
+/**
+ * Wakes the freelancer's phone when a browser buyer joins their guest room.
+ * This is a data-only, high-priority push so the background isolate can show
+ * CallKit even when the app is backgrounded or killed.
+ */
+async function sendRoomIncomingCallPush(room) {
+  if (!firestoreDb || !messagingService || !room?.hostUid) return;
+  try {
+    const tokenDoc = await firestoreDb
+      .collection('fcmTokens')
+      .doc(room.hostUid)
+      .get();
+    const token = tokenDoc.exists ? tokenDoc.data().token : '';
+    if (!token) {
+      console.warn(`[GuestRoom] host ${room.hostUid} has no FCM token`);
+      return;
+    }
+    const hostToken = signJoinToken(room.roomId, 'host', 15 * 60);
+    const guestToken = signJoinToken(room.roomId, 'guest');
+    const slug = encodeURIComponent(room.slug || '');
+    const roomUrl = slug
+      ? `${CANONICAL_ORIGIN}/room/${slug}?t=${encodeURIComponent(hostToken)}`
+      : '';
+    const guestUrl = `${CANONICAL_ORIGIN}/join/${guestToken}`;
+    await messagingService.send({
+      token,
+      data: {
+        type: 'ROOM_INCOMING_CALL',
+        callId: `room_${room.roomId}`,
+        roomId: String(room.roomId),
+        roomUrl,
+        guestUrl,
+        hostName: String(room.hostName || 'Livocal'),
+        guestName: 'Browser guest',
+        timestamp: String(Date.now()),
+      },
+      android: {
+        priority: 'high',
+        ttl: 45000,
+      },
+    });
+    console.log(`[GuestRoom] rang host ${room.hostUid} for room ${room.roomId}`);
+  } catch (err) {
+    console.warn('[GuestRoom] host ring failed:', err.message);
+  }
+}
+
 // Browser guest-room signaling (F7.1)
 const roomWss = new WebSocketServer({ server, path: '/ws/room' });
 roomWss.on('connection', async (socket, request) => {
@@ -7144,6 +7408,13 @@ roomWss.on('connection', async (socket, request) => {
           type: role === 'guest' ? 'peer-joined' : 'host-ready',
         })
       );
+    }
+
+    // Buyer joined: ring the freelancer's phone like a normal incoming call.
+    // Ring even when the host WebView still holds a socket in the background,
+    // otherwise a backgrounded app would never alert the freelancer.
+    if (role === 'guest') {
+      sendRoomIncomingCallPush(room).catch(() => {});
     }
 
     socket.on('message', (data) => {
@@ -8331,20 +8602,45 @@ wss.on('connection', (clientWs, req) => {
       },
       onPartial: () => {},
       onError: (err) => {
-        console.warn(`[${clientId}] Azure error:`, err.code, err.message);
+        const raw = String(err?.message || 'Translation error');
+        const capacity = /concurren|quota|too many|429/i.test(raw);
+        const code = capacity
+          ? 'TRANSLATION_CAPACITY'
+          : err?.code || 'TRANSLATION_ERROR';
+        const message = capacity
+          ? 'Translation capacity is full. The call continues with direct voice; upgrade Azure Speech to S0 for two-way translation.'
+          : raw;
+        console.warn(`[${clientId}] Azure error:`, code, raw);
         if (clientWs.readyState !== WebSocket.OPEN) return;
         clientWs.send(
           JSON.stringify({
             type: 'error',
-            code: err.code,
-            message: err.message,
+            code,
+            message,
           })
         );
       },
       onClosed: () => {},
     });
 
-    await azureSession.start();
+    try {
+      await azureSession.start();
+    } catch (err) {
+      const raw = String(err?.message || 'Translation start failed');
+      const capacity = /concurren|quota|too many|429/i.test(raw);
+      console.warn(`[${clientId}] Azure start failed:`, raw);
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(
+          JSON.stringify({
+            type: 'error',
+            code: capacity ? 'TRANSLATION_CAPACITY' : 'TRANSLATION_START_FAILED',
+            message: capacity
+              ? 'Translation capacity is full. The call continues with direct voice; upgrade Azure Speech to S0 for two-way translation.'
+              : raw,
+          })
+        );
+      }
+    }
   }
 
   async function initGeminiSession() {
