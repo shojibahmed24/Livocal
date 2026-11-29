@@ -52,6 +52,13 @@ function money(amount, currency) {
   })}`.trim();
 }
 
+function duration(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+}
+
 function badge(status) {
   const value = String(status || 'pending').toLowerCase();
   return `<span class="badge badge-${esc(value)}">${esc(value)}</span>`;
@@ -79,6 +86,7 @@ function layout({ title, buyer, csrf, active = '', body, message = '', lang = 'e
     ['/buyer/freelancers', 'freelancers', 'freelancers'],
     ['/buyer/saved', 'saved', 'saved'],
     ['/buyer/bookings', 'bookings', 'bookings'],
+    ['/buyer/calls', 'callsHistory', 'calls'],
     ['/buyer/receipts', 'receipts', 'receipts'],
     ['/buyer/support', 'support', 'support'],
     ['/buyer/profile', 'profile', 'profile'],
@@ -386,6 +394,22 @@ export function renderBookingDetail({ buyer, csrf, booking, lang = 'en' }) {
     </div>
   </section>`;
   return layout({ title: t(lang, 'bookingDetails'), buyer, csrf, active: 'bookings', body, lang });
+}
+
+export function renderCalls({ buyer, csrf, calls = [], lang = 'en' }) {
+  const rows = calls.length
+    ? calls
+        .map(
+          (c) => `<div class="list-row">
+            <div><strong>${esc(c.label)}</strong>
+              <span class="muted">${esc(c.source === 'browser' ? t(lang, 'browserCall') : t(lang, 'appCall'))} · ${fmtDate(c.startedAt, lang)}</span></div>
+            <div class="row-actions"><span>${duration(c.durationSeconds)}</span>${badge(c.status)}</div>
+          </div>`
+        )
+        .join('')
+    : `<p class="empty">${esc(t(lang, 'noCalls'))}</p>`;
+  const body = `<section class="card">${rows}</section>`;
+  return layout({ title: t(lang, 'callsHistory'), buyer, csrf, active: 'calls', body, lang });
 }
 
 export function renderReceipts({ buyer, csrf, receipts = [], lang = 'en' }) {
