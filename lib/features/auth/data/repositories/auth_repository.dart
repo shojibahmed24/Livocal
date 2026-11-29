@@ -1,8 +1,14 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:livocal/features/auth/domain/repositories/auth_repository.dart';
+import 'package:livocal/shared/constants/app_config.dart';
+import 'package:livocal/shared/services/app_check_service.dart';
+import 'package:livocal/shared/utils/shared_pref.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 
 final authRepositoryProvider = Provider((ref) {
@@ -15,44 +21,67 @@ final authRepositoryProvider = Provider((ref) {
 class FirebaseAuthRepository implements AuthenticationRepository {
   final FirebaseAuth auth;
   final FirebaseFirestore firestore;
+  final http.Client client;
 
-  const FirebaseAuthRepository({
+  FirebaseAuthRepository({
     required this.auth,
     required this.firestore,
-  });
+    http.Client? client,
+  }) : client = client ?? http.Client();
+
+  /// E.164-ish normalizer; the relay normalizes again before sending.
+  String _normalizePhone(String raw) {
+    var digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.startsWith('00')) digits = digits.substring(2);
+    if (digits.length == 11 && digits.startsWith('0')) {
+      digits = '880${digits.substring(1)}';
+    }
+    return '+$digits';
+  }
+
+  Map<String, dynamic> _body(http.Response response) {
+    try {
+      final decoded = jsonDecode(response.body);
+      return decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+    } catch (_) {
+      return <String, dynamic>{};
+    }
+  }
 
   @override
   Future<bool> verifyOtp(
     String verificationID,
     String smsCode,
   ) async {
-    final preExistingUid = auth.currentUser?.uid;
+    final phone = _normalizePhone(verificationID);
     try {
-      debugPrint('[AuthRepository] verifyOtp starting: verificationId=${verificationID.length > 8 ? '${verificationID.substring(0, 6)}...' : 'present'}, smsCode=******');
-      PhoneAuthCredential credential = PhoneAuthProvider.credential(
-        verificationId: verificationID,
-        smsCode: smsCode,
-      );
+      final response = await client
+          .post(
+            Uri.parse(AppConfig.otpVerifyUrl),
+            headers: await AppCheckService.withAppCheck({
+              'Content-Type': 'application/json',
+            }),
+            body: jsonEncode({'phone': phone, 'code': smsCode}),
+          )
+          .timeout(const Duration(seconds: 20));
 
-      final userCred = await auth.signInWithCredential(credential);
-      debugPrint('[AuthRepository] verifyOtp success: uid=${userCred.user?.uid}');
-      return userCred.user != null;
-    } on FirebaseAuthException catch (e, st) {
-      // Explicit Firebase Auth failure (e.g. invalid-verification-code, session-expired, invalid-credential).
-      // NEVER allow fallback or return true on auth failures - prevents backdoor in re-auth / change-number.
-      debugPrint('[AuthRepository] verifyOtp FirebaseAuthException: [${e.code}] ${e.message}\n$st');
-      return false;
-    } on TypeError catch (e, st) {
-      debugPrint('[AuthRepository] verifyOtp TypeError (Pigeon decode mismatch): $e\n$st');
-      // Only treat as authenticated if native auth genuinely signed in a NEW user/session during this call
-      final activeUser = auth.currentUser;
-      if (activeUser != null && (preExistingUid == null || activeUser.uid != preExistingUid)) {
-        debugPrint('[AuthRepository] User authenticated successfully despite Pigeon decode error: uid=${activeUser.uid}');
-        return true;
+      final data = _body(response);
+      if (response.statusCode == 200 && data['token'] is String) {
+        final cred = await auth.signInWithCustomToken(data['token'] as String);
+        SharedPref.instance
+            .setBool('otp_is_new_user', data['isNewUser'] == true);
+        SharedPref.instance.setString('otp_phone_e164', phone);
+        debugPrint(
+            '[AuthRepository] OTP verified via relay: uid=${cred.user?.uid}');
+        return cred.user != null;
       }
+
+      debugPrint(
+          '[AuthRepository] OTP verify rejected: status=${response.statusCode} '
+          'code=${data['error']}');
       return false;
     } catch (e, st) {
-      debugPrint('[AuthRepository] verifyOtp unexpected error: $e\n$st');
+      debugPrint('[AuthRepository] verifyOtp error: $e\n$st');
       return false;
     }
   }
@@ -64,68 +93,53 @@ class FirebaseAuthRepository implements AuthenticationRepository {
     String phoneNumber,
     void Function(String code) onCodeSent,
   ) async {
+    final phone = _normalizePhone(phoneNumber);
     try {
       debugPrint(
-          '[AuthRepository] signInWithPhone starting for: ${phoneNumber.length > 4 ? '***${phoneNumber.substring(phoneNumber.length - 4)}' : '***'}');
-      await auth.verifyPhoneNumber(
-        phoneNumber: phoneNumber,
-        timeout: const Duration(seconds: 60),
-        verificationCompleted: (PhoneAuthCredential credential) async {
-          debugPrint(
-              '[AuthRepository] Silent auto-verification completed via Play Integrity: smsCode=******');
-          try {
-            await auth.signInWithCredential(credential);
-          } catch (e) {
-            debugPrint('[AuthRepository] Auto sign-in error: $e');
-          }
-        },
-        verificationFailed: (FirebaseAuthException e) {
-          debugPrint('[AuthRepository] verificationFailed: code=${e.code}, message=${e.message}');
-          if (context.mounted) {
-            Navigator.pop(context);
-            String message = e.message ?? 'Verification failed';
-            if (e.code == 'quota-exceeded') {
-              message =
-                  'Daily SMS quota exceeded. Add test numbers in Firebase Console.';
-            } else if (e.code == 'app-not-authorized') {
-              message =
-                  'SHA-1 / SHA-256 fingerprint missing in Firebase Project Settings.';
-            } else if (e.code == 'invalid-phone-number') {
-              message =
-                  'Invalid phone number format. Please include country code (e.g. +880).';
-            }
-            showSnackBar(
-              context: context,
-              content: message,
-              type: SnacBarType.error,
-            );
-          }
-        },
-        codeSent: (String verificationId, int? resendToken) {
-          debugPrint(
-              '[AuthRepository] codeSent! verificationId=${verificationId.length > 8 ? '${verificationId.substring(0, 6)}...' : 'present'}, resendToken=${resendToken != null ? 'present' : 'null'}');
-          onCodeSent(verificationId);
-          if (context.mounted) {
-            Navigator.pop(context);
-            showSnackBar(
-              context: context,
-              content: "6-Digit SMS Code Sent!",
-              type: SnacBarType.info,
-            );
-          }
-        },
-        codeAutoRetrievalTimeout: (String verificationId) {
-          debugPrint(
-              '[AuthRepository] Code auto retrieval timed out: ${verificationId.length > 8 ? '${verificationId.substring(0, 6)}...' : 'present'}');
-        },
-      );
-    } catch (e) {
-      debugPrint('[AuthRepository] AuthRepository.verifyPhoneNumber catch: $e');
+          '[AuthRepository] OTP send for: ${phone.length > 4 ? '***${phone.substring(phone.length - 4)}' : '***'}');
+      final response = await client
+          .post(
+            Uri.parse(AppConfig.otpSendUrl),
+            headers: await AppCheckService.withAppCheck({
+              'Content-Type': 'application/json',
+            }),
+            body: jsonEncode({'phone': phone}),
+          )
+          .timeout(const Duration(seconds: 25));
+
+      final data = _body(response);
+      if (response.statusCode == 200 && data['ok'] == true) {
+        onCodeSent(phone);
+        if (context.mounted) {
+          Navigator.pop(context);
+          showSnackBar(
+            context: context,
+            content: "6-Digit SMS Code Sent!",
+            type: SnacBarType.info,
+          );
+        }
+        return;
+      }
+
+      final message = (data['message'] ?? 'Could not send the code.').toString();
+      debugPrint(
+          '[AuthRepository] OTP send rejected: status=${response.statusCode} '
+          'code=${data['error']}');
       if (context.mounted) {
         Navigator.pop(context);
         showSnackBar(
           context: context,
-          content: "Failed to send SMS: $e",
+          content: message,
+          type: SnacBarType.error,
+        );
+      }
+    } catch (e, st) {
+      debugPrint('[AuthRepository] signInWithPhone error: $e\n$st');
+      if (context.mounted) {
+        Navigator.pop(context);
+        showSnackBar(
+          context: context,
+          content: 'Failed to send SMS. Please try again.',
           type: SnacBarType.error,
         );
       }

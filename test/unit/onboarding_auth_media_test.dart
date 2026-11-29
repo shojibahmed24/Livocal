@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:livocal/features/auth/controllers/login_controller.dart';
 import 'package:livocal/features/auth/data/repositories/auth_repository.dart';
@@ -66,122 +70,102 @@ void main() {
     });
   });
 
-  group('FirebaseAuthRepository.verifyOtp Real Implementation Tests', () {
-    test(
-        'Scenario 1: Re-auth user with stale session entering WRONG OTP strictly returns false',
-        () async {
-      final fakeAuth = FakeFirebaseAuth(
-        currentUser: FakeUser('existing_stale_uid_123'),
-        onSignInWithCredential: (_) => throw FirebaseAuthException(
-          code: 'invalid-verification-code',
-          message: 'The verification code from SMS/TOTP is invalid.',
-        ),
-      );
-
-      final repo = FirebaseAuthRepository(
-        auth: fakeAuth,
-        firestore: FakeFirebaseFirestore(),
-      );
-
-      final result = await repo.verifyOtp('test_verification_id_1', '000000');
-      expect(result, isFalse,
-          reason:
-              'FirebaseAuthException must return false even if currentUser is non-null');
-    });
-
-    test('Scenario 2: Fresh user login entering wrong OTP returns false',
-        () async {
-      final fakeAuth = FakeFirebaseAuth(
-        currentUser: null,
-        onSignInWithCredential: (_) => throw FirebaseAuthException(
-          code: 'invalid-verification-code',
-          message: 'Invalid OTP',
-        ),
-      );
-
-      final repo = FirebaseAuthRepository(
-        auth: fakeAuth,
-        firestore: FakeFirebaseFirestore(),
-      );
-
-      final result = await repo.verifyOtp('test_verification_id_2', '999999');
-      expect(result, isFalse);
-    });
-
-    test(
-        'Scenario 3: Generic Exception (e.g. network failure) returns false and does not fall back',
-        () async {
-      final fakeAuth = FakeFirebaseAuth(
-        currentUser: FakeUser('existing_stale_uid_123'),
-        onSignInWithCredential: (_) => throw Exception('Network unreachable'),
-      );
-
-      final repo = FirebaseAuthRepository(
-        auth: fakeAuth,
-        firestore: FakeFirebaseFirestore(),
-      );
-
-      final result = await repo.verifyOtp('test_verification_id_3', '123456');
-      expect(result, isFalse);
-    });
-
-    test(
-        'Scenario 4: Genuine new session established on native side despite Pigeon TypeError returns true',
-        () async {
-      final fakeAuth = FakeFirebaseAuth(
-        currentUser: null, // preExistingUid is null
-      );
-      fakeAuth.onSignInWithCredential = (_) {
-        // Native signs in new user, but Pigeon throws TypeError on decode
-        fakeAuth.currentUser = FakeUser('new_firebase_user_789');
-        throw TypeError();
+  group('FirebaseAuthRepository relay OTP tests', () {
+    test('successful verify signs in with the custom token', () async {
+      final fakeAuth = FakeFirebaseAuth();
+      fakeAuth.onSignInWithCustomToken = (token) async {
+        expect(token, 'custom-token');
+        final user = FakeUser('verified_uid_1');
+        fakeAuth.currentUser = user;
+        return FakeUserCredential(user: user);
       };
 
-      final repo = FirebaseAuthRepository(
-        auth: fakeAuth,
-        firestore: FakeFirebaseFirestore(),
-      );
-
-      final result = await repo.verifyOtp('test_verification_id_4', '123456');
-      expect(result, isTrue,
-          reason:
-              'Genuine new native session with Pigeon decode mismatch should be accepted');
-    });
-
-    test(
-        'Scenario 5: Stale session with Pigeon TypeError where native did NOT sign in a new user returns false',
-        () async {
-      final fakeAuth = FakeFirebaseAuth(
-        currentUser: FakeUser('existing_user_123'),
-        onSignInWithCredential: (_) => throw TypeError(),
-      );
+      http.Request? captured;
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response(
+          jsonEncode({
+            'ok': true,
+            'token': 'custom-token',
+            'uid': 'verified_uid_1',
+            'isNewUser': false,
+          }),
+          200,
+        );
+      });
 
       final repo = FirebaseAuthRepository(
         auth: fakeAuth,
         firestore: FakeFirebaseFirestore(),
+        client: client,
       );
 
-      final result = await repo.verifyOtp('test_verification_id_5', '123456');
-      expect(result, isFalse,
-          reason: 'Stale user session with Pigeon TypeError must return false');
-    });
-
-    test('Scenario 6: Clean successful OTP verification returns true',
-        () async {
-      final newUser = FakeUser('verified_uid_555');
-      final fakeAuth = FakeFirebaseAuth(
-        currentUser: null,
-        onSignInWithCredential: (_) =>
-            Future.value(FakeUserCredential(user: newUser)),
-      );
-
-      final repo = FirebaseAuthRepository(
-        auth: fakeAuth,
-        firestore: FakeFirebaseFirestore(),
-      );
-
-      final result = await repo.verifyOtp('test_verification_id_6', '123456');
+      final result = await repo.verifyOtp('01712345678', '123456');
       expect(result, isTrue);
+      expect(captured?.url.path, '/api/auth/otp/verify');
+      final body = jsonDecode(captured!.body) as Map<String, dynamic>;
+      expect(body['phone'], '+8801712345678');
+      expect(body['code'], '123456');
+      expect(SharedPref.instance.getBool('otp_is_new_user'), isFalse);
+    });
+
+    test('rejected code returns false and does not sign in', () async {
+      final fakeAuth = FakeFirebaseAuth();
+      var signedIn = false;
+      fakeAuth.onSignInWithCustomToken = (_) async {
+        signedIn = true;
+        return FakeUserCredential(user: FakeUser('unexpected'));
+      };
+
+      final client = MockClient((_) async {
+        return http.Response(
+          jsonEncode({'error': 'OTP_INVALID', 'message': 'Invalid code'}),
+          400,
+        );
+      });
+
+      final repo = FirebaseAuthRepository(
+        auth: fakeAuth,
+        firestore: FakeFirebaseFirestore(),
+        client: client,
+      );
+
+      final result = await repo.verifyOtp('+14155552671', '000000');
+      expect(result, isFalse);
+      expect(signedIn, isFalse);
+    });
+
+    test('network failure returns false', () async {
+      final client = MockClient((_) async {
+        throw Exception('network down');
+      });
+      final repo = FirebaseAuthRepository(
+        auth: FakeFirebaseAuth(),
+        firestore: FakeFirebaseFirestore(),
+        client: client,
+      );
+
+      expect(await repo.verifyOtp('+14155552671', '123456'), isFalse);
+    });
+
+    test('custom-token sign-in failure returns false', () async {
+      final fakeAuth = FakeFirebaseAuth();
+      fakeAuth.onSignInWithCustomToken = (_) async {
+        throw FirebaseAuthException(code: 'invalid-custom-token');
+      };
+      final client = MockClient((_) async {
+        return http.Response(
+          jsonEncode({'ok': true, 'token': 'bad-token', 'isNewUser': true}),
+          200,
+        );
+      });
+      final repo = FirebaseAuthRepository(
+        auth: fakeAuth,
+        firestore: FakeFirebaseFirestore(),
+        client: client,
+      );
+
+      expect(await repo.verifyOtp('01712345678', '123456'), isFalse);
     });
   });
 }
@@ -201,9 +185,9 @@ class FakeUserCredential extends Fake implements UserCredential {
 class FakeFirebaseAuth extends Fake implements FirebaseAuth {
   User? _currentUser;
   Future<UserCredential> Function(AuthCredential)? onSignInWithCredential;
+  Future<UserCredential> Function(String)? onSignInWithCustomToken;
 
-  FakeFirebaseAuth({User? currentUser, this.onSignInWithCredential})
-      : _currentUser = currentUser;
+  FakeFirebaseAuth({User? currentUser}) : _currentUser = currentUser;
 
   @override
   User? get currentUser => _currentUser;
@@ -214,6 +198,14 @@ class FakeFirebaseAuth extends Fake implements FirebaseAuth {
   Future<UserCredential> signInWithCredential(AuthCredential credential) {
     if (onSignInWithCredential != null) {
       return onSignInWithCredential!(credential);
+    }
+    return Future.value(FakeUserCredential(user: _currentUser));
+  }
+
+  @override
+  Future<UserCredential> signInWithCustomToken(String token) {
+    if (onSignInWithCustomToken != null) {
+      return onSignInWithCustomToken!(token);
     }
     return Future.value(FakeUserCredential(user: _currentUser));
   }

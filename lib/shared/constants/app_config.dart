@@ -57,6 +57,10 @@ class AppConfig {
   }
 
   /// Specific REST endpoints
+  static String get otpSendUrl => '$relayHttpBaseUrl/api/auth/otp/send';
+
+  static String get otpVerifyUrl => '$relayHttpBaseUrl/api/auth/otp/verify';
+
   static String get callNotifyIncomingUrl =>
       '$relayHttpBaseUrl/api/call/notify-incoming';
 
