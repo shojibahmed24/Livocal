@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -13,17 +14,29 @@ import 'package:livocal/shared/constants/app_config.dart';
 ///
 /// The relay page (`/room/<handle>`) does the WebRTC work; the app only shows
 /// it and exposes the same guest link so it can be sent from the phone without
-/// opening a desktop browser.
+/// opening a desktop browser. The host page is owner-only: the room API
+/// returns a short-lived signed host URL for the signed-in freelancer.
 class GuestCallScreen extends StatefulWidget {
+  /// Room currently open as host, so an accepted CallKit ring does not push a
+  /// second WebView into the same room.
+  static String? activeRoomId;
+
   final String handle;
   final String displayName;
   final String Function(String key) t;
+
+  /// Set when the screen is opened from a CallKit "browser guest is calling"
+  /// notification; skips the room API round-trip.
+  final String? hostUrlOverride;
+  final String? guestUrlOverride;
 
   const GuestCallScreen({
     super.key,
     required this.handle,
     required this.displayName,
     required this.t,
+    this.hostUrlOverride,
+    this.guestUrlOverride,
   });
 
   @override
@@ -39,11 +52,20 @@ class _GuestCallScreenState extends State<GuestCallScreen> {
   @override
   void initState() {
     super.initState();
+    GuestCallScreen.activeRoomId = widget.handle;
     _prepare();
   }
 
+  @override
+  void dispose() {
+    if (GuestCallScreen.activeRoomId == widget.handle) {
+      GuestCallScreen.activeRoomId = null;
+    }
+    super.dispose();
+  }
+
   String get _apiUrl =>
-      '${AppConfig.relayHttpBaseUrl}/api/public/room/'
+      '${AppConfig.relayHttpBaseUrl}/api/room/'
       '${Uri.encodeComponent(widget.handle)}';
 
   Future<void> _prepare() async {
@@ -52,15 +74,29 @@ class _GuestCallScreenState extends State<GuestCallScreen> {
       _error = null;
     });
     try {
-      final response =
-          await http.get(Uri.parse(_apiUrl)).timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) {
-        throw Exception('room ${response.statusCode}');
+      var hostUrl = widget.hostUrlOverride ?? '';
+      var guestUrl = widget.guestUrlOverride ?? '';
+
+      if (hostUrl.isEmpty) {
+        final user = FirebaseAuth.instance.currentUser;
+        final idToken = await user?.getIdToken();
+        final response = await http.get(
+          Uri.parse(_apiUrl),
+          headers: {
+            if (idToken != null) 'Authorization': 'Bearer $idToken',
+          },
+        ).timeout(const Duration(seconds: 20));
+        if (response.statusCode == 403) {
+          throw Exception('not_room_owner');
+        }
+        if (response.statusCode != 200) {
+          throw Exception('room ${response.statusCode}');
+        }
+        final data = jsonDecode(response.body);
+        final map = data is Map ? data : const <String, dynamic>{};
+        hostUrl = (map['hostUrl'] ?? '').toString();
+        guestUrl = (map['guestUrl'] ?? '').toString();
       }
-      final data = jsonDecode(response.body);
-      final map = data is Map ? data : const <String, dynamic>{};
-      final hostUrl = (map['hostUrl'] ?? '').toString();
-      final guestUrl = (map['guestUrl'] ?? '').toString();
       if (hostUrl.isEmpty) throw Exception('no host url');
 
       final controller = WebViewController()

@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
 import 'package:livocal/features/auth/views/auth_complete.dart';
 
@@ -84,8 +86,9 @@ class UserDetailsController extends StateNotifier<File?> {
   void onNextBtnPressed(
     BuildContext context,
     WidgetRef ref,
-    Phone phone,
-  ) async {
+    Phone phone, {
+    String accountType = 'freelancer',
+  }) async {
     bool internetConnActive = await isConnected();
 
     final username = ref
@@ -126,13 +129,33 @@ class UserDetailsController extends StateNotifier<File?> {
       context: context,
       barrierDismissible: false,
       content: FutureBuilder<User>(
-        future: authController.saveUserData(
-          context,
-          ref,
-          username,
-          phone,
-          state,
-        ),
+        future: authController
+            .saveUserData(
+              context,
+              ref,
+              username,
+              phone,
+              state,
+            )
+            .then((user) async {
+          try {
+            String timezone = 'UTC';
+            try {
+              final info = await FlutterTimezone.getLocalTimezone();
+              timezone = info.identifier;
+            } catch (_) {}
+            await FirebaseFirestore.instance
+                .collection('users')
+                .doc(user.id)
+                .set({
+              'accountType': accountType,
+              'timezone': timezone,
+            }, SetOptions(merge: true));
+          } catch (e) {
+            debugPrint('[UserDetails] accountType save error: $e');
+          }
+          return user;
+        }),
         builder: (context, snapshot) {
           String? text;
           Widget? widget;

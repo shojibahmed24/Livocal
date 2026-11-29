@@ -137,6 +137,10 @@ export function renderRoomPage({
           try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch (e) {}
         } else if (msg.type === 'peer-left') {
           setStatus('Other side left');
+        } else if (msg.type === 'host-declined') {
+          fail(msg.message || 'Host is unavailable right now.');
+          hangup();
+          setStatus('Not answered');
         } else if (msg.type === 'full') {
           fail('This room already has two people.');
         }

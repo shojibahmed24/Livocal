@@ -43,6 +43,7 @@ class _UserProfileCreationPageState
   bool isKeyboardVisible = false;
   late final StreamSubscription<bool> _keyboardSubscription;
   final _focusNode = FocusNode();
+  String _accountType = 'freelancer';
 
   @override
   void initState() {
@@ -206,6 +207,23 @@ class _UserProfileCreationPageState
     _focusNode.dispose();
     _keyboardSubscription.cancel();
     super.dispose();
+  }
+
+  Widget _accountTypeChip(String value, String label) {
+    final selected = _accountType == value;
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          color: selected ? Colors.white : null,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+        ),
+      ),
+      selected: selected,
+      selectedColor: AppColors.primary,
+      onSelected: (_) => setState(() => _accountType = value),
+    );
   }
 
   @override
@@ -423,6 +441,29 @@ class _UserProfileCreationPageState
                 ),
                 const SizedBox(height: 24.0),
                 Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'How will you use Livocal? (আপনি কীভাবে ব্যবহার করবেন?)',
+                        style: TextStyle(fontSize: 11, color: Colors.grey),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _accountTypeChip('freelancer', 'I offer services'),
+                          _accountTypeChip('buyer', 'I hire freelancers'),
+                          _accountTypeChip('both', 'Both'),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24.0),
+                Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 80,
                     vertical: 20,
@@ -430,7 +471,12 @@ class _UserProfileCreationPageState
                   child: GreenElevatedButton(
                     onPressed: () => ref
                         .read(userDetailsControllerProvider.notifier)
-                        .onNextBtnPressed(context, ref, widget.phone),
+                        .onNextBtnPressed(
+                          context,
+                          ref,
+                          widget.phone,
+                          accountType: _accountType,
+                        ),
                     text: 'Next',
                   ),
                 ),
