@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "test:admin": "node scripts/test_admin_auth.js",
     "deploy:rules": "node scripts/deploy_firestore_config.cjs",
     "deploy:firestore": "node scripts/deploy_firestore_config.cjs",
     "deploy:render": "node scripts/trigger_render_deploy.js",
@@ -32,6 +33,7 @@
     "google-auth-library": "^9.15.1",
     "helmet": "^8.3.0",
     "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
+    "qrcode": "^1.5.4",
     "ws": "^8.23.0",
     "zod": "^4.6.7"
   }

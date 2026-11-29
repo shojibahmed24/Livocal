@@ -18,6 +18,33 @@ import {
   sendOtp,
   verifyOtp,
 } from './services/otp/index.js';
+import {
+  ADMIN_CSRF_COOKIE,
+  ADMIN_SESSION_CONFIGURED,
+  ADMIN_SESSION_COOKIE,
+  clearAdminSessionCookie,
+  createAdminSession,
+  createCsrfToken,
+  readCookie,
+  setAdminSessionCookie,
+  setCsrfCookie,
+  verifyAdminSession,
+  verifyCsrf,
+} from './services/admin/session.js';
+import {
+  base32Decode,
+  buildOtpAuthUri,
+  verifyTotpCode,
+} from './services/admin/totp.js';
+import {
+  consumeRecoveryCode,
+  generateRecoveryCodes,
+  recoveryStatus,
+  storeRecoveryCodes,
+} from './services/admin/recovery.js';
+import { renderAdminLogin } from './pages/admin_login.js';
+import { renderAdminSecurity } from './pages/admin_security.js';
+import QRCode from 'qrcode';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import crypto from 'crypto';
@@ -319,11 +346,22 @@ app.use(helmet({
   contentSecurityPolicy: false,
 }));
 
-// Admin Control Room Web Dashboard static files.
-// The dashboard was publicly readable (154 KB of admin UI); it now asks for the
-// admin secret via HTTP Basic before serving anything.
-// Simple in-memory brute-force lockout for the admin surface. Five failed
-// attempts from one IP in 15 minutes block further tries for 15 minutes.
+// ── Admin authentication (password + optional TOTP) ───────────────────────
+const ADMIN_TOTP_SECRET = process.env.ADMIN_TOTP_SECRET?.trim() || '';
+const ADMIN_TOTP_ENABLED = Boolean(ADMIN_TOTP_SECRET);
+const ADMIN_TOTP_ISSUER =
+  process.env.ADMIN_TOTP_ISSUER?.trim() || 'Livocal';
+const ADMIN_TOTP_ACCOUNT =
+  process.env.ADMIN_TOTP_ACCOUNT?.trim() || 'admin';
+
+if (ADMIN_TOTP_ENABLED && !base32Decode(ADMIN_TOTP_SECRET)) {
+  console.error(
+    '[AdminTOTP] ADMIN_TOTP_SECRET is not valid base32; admin login will fail until it is fixed.'
+  );
+}
+
+// Five failed attempts from one IP in 15 minutes block further tries for
+// 15 minutes. Password and TOTP failures share the same counter.
 const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const ADMIN_LOGIN_MAX_FAILURES = 5;
 const adminLoginFailures = new Map();
@@ -360,42 +398,252 @@ function clearAdminLoginFailures(req) {
   adminLoginFailures.delete(adminLoginKey(req));
 }
 
+function currentAdminSession(req) {
+  return verifyAdminSession(readCookie(req, ADMIN_SESSION_COOKIE));
+}
+
+function logAdminAuthEvent(req, event, result) {
+  if (!firestoreDb) return;
+  try {
+    firestoreDb
+      .collection('admin_audit')
+      .add({
+        event,
+        result,
+        method: req.method,
+        path: String(req.originalUrl || req.url || '').split('?')[0],
+        ip: req.ip || '',
+        at: new Date().toISOString(),
+        atMs: Date.now(),
+        ua: String(req.headers['user-agent'] || '').slice(0, 180),
+      })
+      .catch(() => {});
+  } catch (_) {}
+}
+
+function loginCsrf(req, res) {
+  const existing = readCookie(req, ADMIN_CSRF_COOKIE);
+  if (existing) return existing;
+  const token = createCsrfToken();
+  setCsrfCookie(req, res, token);
+  return token;
+}
+
+function sendAdminLoginPage(req, res, { status = 200, error = '' } = {}) {
+  const csrfToken = loginCsrf(req, res);
+  res.setHeader('Cache-Control', 'no-store');
+  return res
+    .status(status)
+    .type('html')
+    .send(
+      renderAdminLogin({
+        csrfToken,
+        totpEnabled: ADMIN_TOTP_ENABLED,
+        error,
+      })
+    );
+}
+
+async function sendAdminSecurityPage(
+  req,
+  res,
+  { newCodes = null, message = '', status = 200 } = {}
+) {
+  const session = currentAdminSession(req);
+  if (!session) return res.redirect('/admin/login');
+  let qrDataUrl = '';
+  let otpauthUri = '';
+  if (ADMIN_TOTP_ENABLED) {
+    otpauthUri = buildOtpAuthUri({
+      secret: ADMIN_TOTP_SECRET,
+      issuer: ADMIN_TOTP_ISSUER,
+      account: ADMIN_TOTP_ACCOUNT,
+    });
+    try {
+      qrDataUrl = await QRCode.toDataURL(otpauthUri, {
+        margin: 1,
+        width: 420,
+        color: { dark: '#04070d', light: '#ffffff' },
+      });
+    } catch (err) {
+      console.warn('[AdminSecurity] QR generation failed:', err.message);
+    }
+  }
+  const csrfToken = loginCsrf(req, res);
+  const recovery = await recoveryStatus(firestoreDb);
+  res.setHeader('Cache-Control', 'no-store');
+  return res
+    .status(status)
+    .type('html')
+    .send(
+      renderAdminSecurity({
+        csrfToken,
+        totpEnabled: ADMIN_TOTP_ENABLED,
+        qrDataUrl,
+        otpauthUri,
+        recovery,
+        newCodes,
+        message,
+      })
+    );
+}
+
 function adminUiAuth(req, res, next) {
   const secret = process.env.ADMIN_SECRET;
   if (!secret) return res.status(404).end();
+
+  if (currentAdminSession(req)) return next();
+
   if (adminLoginBlocked(req)) {
-    return res.status(429).send('Too many failed attempts. Try again in 15 minutes.');
+    return res
+      .status(429)
+      .send('Too many failed attempts. Try again in 15 minutes.');
   }
 
-  const header = req.headers.authorization || '';
-  if (header.startsWith('Basic ')) {
-    const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
-    const separator = decoded.indexOf(':');
-    const password = separator >= 0 ? decoded.slice(separator + 1) : decoded;
-    if (safeCompareSecrets(password, secret)) {
-      clearAdminLoginFailures(req);
-      // Short-lived HttpOnly session so the dashboard's API calls are
-      // authenticated without shipping the secret on every request.
-      const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
-      res.setHeader(
-        'Set-Cookie',
-        `${ADMIN_SESSION_COOKIE}=${adminSessionToken()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${secure ? '; Secure' : ''}`,
-      );
-      return next();
+  // Legacy password-only mode: Basic auth is still accepted while TOTP is
+  // not configured. Once TOTP is enabled, only the login page can create a
+  // session.
+  if (!ADMIN_TOTP_ENABLED) {
+    const header = req.headers.authorization || '';
+    if (header.startsWith('Basic ')) {
+      const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
+      const separator = decoded.indexOf(':');
+      const password = separator >= 0 ? decoded.slice(separator + 1) : decoded;
+      if (safeCompareSecrets(password, secret)) {
+        clearAdminLoginFailures(req);
+        setAdminSessionCookie(req, res, createAdminSession('admin'));
+        return next();
+      }
+      recordAdminLoginFailure(req);
     }
   }
 
-  recordAdminLoginFailure(req);
-  res.setHeader('WWW-Authenticate', 'Basic realm="Livocal Admin", charset="UTF-8"');
-  return res.status(401).send('Authentication required');
+  const accept = String(req.headers.accept || '');
+  if (accept.includes('text/html')) {
+    return res.redirect('/admin/login');
+  }
+  return res.status(401).json({ error: 'admin_auth_required' });
 }
-app.post('/admin/logout', (req, res) => {
-  res.setHeader(
-    'Set-Cookie',
-    `${ADMIN_SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`,
-  );
-  res.json({ ok: true });
+
+app.get('/admin/login', (req, res) => {
+  if (!process.env.ADMIN_SECRET) return res.status(404).end();
+  if (currentAdminSession(req)) return res.redirect('/admin');
+  return sendAdminLoginPage(req, res);
 });
+
+app.post(
+  '/admin/login',
+  express.urlencoded({ extended: false, limit: '16kb' }),
+  async (req, res) => {
+    const secret = process.env.ADMIN_SECRET;
+    if (!secret) return res.status(404).end();
+    if (adminLoginBlocked(req)) {
+      return sendAdminLoginPage(req, res, {
+        status: 429,
+        error: 'Too many failed attempts. Try again in 15 minutes.',
+      });
+    }
+    if (!verifyCsrf(req, req.body?.csrf)) {
+      return sendAdminLoginPage(req, res, {
+        status: 400,
+        error: 'Session expired. Reload the page and try again.',
+      });
+    }
+
+    const password = String(req.body?.password || '');
+    if (!safeCompareSecrets(password, secret)) {
+      recordAdminLoginFailure(req);
+      logAdminAuthEvent(req, 'login', 'bad_password');
+      return sendAdminLoginPage(req, res, {
+        status: 401,
+        error: 'Invalid password or authentication code.',
+      });
+    }
+
+    let recoveryUsed = false;
+    if (ADMIN_TOTP_ENABLED) {
+      const code = String(req.body?.code || '').trim();
+      let ok = verifyTotpCode(ADMIN_TOTP_SECRET, code);
+      if (!ok && firestoreDb) {
+        ok = await consumeRecoveryCode(firestoreDb, code);
+        recoveryUsed = ok;
+      }
+      if (!ok) {
+        recordAdminLoginFailure(req);
+        logAdminAuthEvent(req, 'login', 'bad_totp');
+        return sendAdminLoginPage(req, res, {
+          status: 401,
+          error: 'Invalid password or authentication code.',
+        });
+      }
+    }
+
+    clearAdminLoginFailures(req);
+    setAdminSessionCookie(req, res, createAdminSession('admin'));
+    logAdminAuthEvent(
+      req,
+      'login',
+      recoveryUsed ? 'recovery_code' : 'success'
+    );
+    return res.redirect(
+      303,
+      recoveryUsed ? '/admin/security?recovery_used=1' : '/admin'
+    );
+  }
+);
+
+app.post('/admin/logout', (req, res) => {
+  clearAdminSessionCookie(req, res);
+  const accept = String(req.headers.accept || '');
+  if (accept.includes('text/html')) return res.redirect(303, '/admin/login');
+  return res.json({ ok: true });
+});
+
+app.get('/admin/security', async (req, res) => {
+  if (!process.env.ADMIN_SECRET) return res.status(404).end();
+  const recoveryUsed =
+    String(req.query.recovery_used || '') === '1'
+      ? 'Recovery code used. Generate a fresh set now.'
+      : '';
+  return sendAdminSecurityPage(req, res, { message: recoveryUsed });
+});
+
+app.post(
+  '/admin/security/recovery',
+  express.urlencoded({ extended: false, limit: '8kb' }),
+  async (req, res) => {
+    const session = currentAdminSession(req);
+    if (!session) return res.redirect('/admin/login');
+    if (!verifyCsrf(req, req.body?.csrf)) {
+      return sendAdminSecurityPage(req, res, {
+        status: 400,
+        message: 'Session expired. Reload and try again.',
+      });
+    }
+    if (!firestoreDb) {
+      return sendAdminSecurityPage(req, res, {
+        status: 503,
+        message: 'Firestore is unavailable; recovery codes were not saved.',
+      });
+    }
+    const codes = generateRecoveryCodes();
+    try {
+      await storeRecoveryCodes(firestoreDb, codes);
+      logAdminAuthEvent(req, 'recovery_codes', 'generated');
+      return sendAdminSecurityPage(req, res, {
+        newCodes: codes,
+        message: 'New recovery codes generated. Save them now.',
+      });
+    } catch (err) {
+      console.error('[AdminSecurity] recovery save failed:', err.message);
+      return sendAdminSecurityPage(req, res, {
+        status: 500,
+        message: 'Could not save recovery codes. Try again.',
+      });
+    }
+  }
+);
+
 app.use('/admin', adminUiAuth, express.static(path.join(__dirname, 'public/admin')));
 
 // Secure CORS configuration: Restrict origins, allow mobile apps without Origin header
@@ -803,6 +1051,8 @@ app.get('/health', async (req, res) => {
     joinSecretConfigured: Boolean(JOIN_SECRET_ENV),
     joinSecretMode: JOIN_SECRET_ENV ? 'env' : 'ephemeral',
     otp: otpStatus(),
+    adminTotpEnabled: ADMIN_TOTP_ENABLED,
+    adminSessionConfigured: ADMIN_SESSION_CONFIGURED,
     appCheckEnforced: APP_CHECK_ENFORCE,
     publicBaseUrl: CANONICAL_ORIGIN,
     privacyRoute: true,
@@ -3770,27 +4020,6 @@ const safeCompareSecrets = (provided, target) => {
   return crypto.timingSafeEqual(providedBuf, targetBuf);
 };
 
-const ADMIN_SESSION_COOKIE = 'livocal_admin_session';
-const adminSessionToken = () => {
-  const secret = process.env.ADMIN_SECRET || '';
-  if (!secret) return '';
-  return crypto
-    .createHmac('sha256', secret)
-    .update('livocal-admin-session-v1')
-    .digest('hex');
-};
-const readCookie = (req, name) => {
-  const raw = req.headers.cookie || '';
-  for (const part of raw.split(';')) {
-    const idx = part.indexOf('=');
-    if (idx < 0) continue;
-    if (part.slice(0, idx).trim() === name) {
-      return part.slice(idx + 1).trim();
-    }
-  }
-  return '';
-};
-
 // Admin Authorization Middleware (Strict: Headers only, No query params, Timing-safe)
 const logAdminAction = (req) => {
   if (!firestoreDb) return;
@@ -3812,21 +4041,32 @@ const logAdminAction = (req) => {
 };
 
 const authenticateAdmin = async (req, res, next) => {
-  if (adminLoginBlocked(req)) {
-    return res.status(429).json({ error: 'Too many failed admin attempts. Try again in 15 minutes.' });
-  }
-
-  const providedSecret = req.headers['x-admin-secret'];
-
-  if (providedSecret && safeCompareSecrets(providedSecret, effectiveAdminSecret)) {
+  // Browser session created by /admin/login (password + TOTP). A valid
+  // session must keep working even if another client on the same IP triggered
+  // the lockout.
+  const sessionCookie = readCookie(req, ADMIN_SESSION_COOKIE);
+  if (sessionCookie && verifyAdminSession(sessionCookie)) {
     clearAdminLoginFailures(req);
     logAdminAction(req);
     return next();
   }
 
-  // Browser session established by the /admin Basic-auth gate.
-  const sessionCookie = readCookie(req, ADMIN_SESSION_COOKIE);
-  if (sessionCookie && safeCompareSecrets(sessionCookie, adminSessionToken())) {
+  if (adminLoginBlocked(req)) {
+    return res.status(429).json({ error: 'Too many failed admin attempts. Try again in 15 minutes.' });
+  }
+
+  const providedSecret = req.headers['x-admin-secret'];
+  if (providedSecret && safeCompareSecrets(providedSecret, effectiveAdminSecret)) {
+    if (ADMIN_TOTP_ENABLED) {
+      const providedTotp = String(req.headers['x-admin-totp'] || '').trim();
+      if (!verifyTotpCode(ADMIN_TOTP_SECRET, providedTotp)) {
+        recordAdminLoginFailure(req);
+        return res.status(403).json({
+          error: 'admin_totp_required',
+          message: 'A valid x-admin-totp header is required.',
+        });
+      }
+    }
     clearAdminLoginFailures(req);
     logAdminAction(req);
     return next();
