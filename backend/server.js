@@ -365,7 +365,7 @@ function adminUiAuth(req, res, next) {
     const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
     const separator = decoded.indexOf(':');
     const password = separator >= 0 ? decoded.slice(separator + 1) : decoded;
-    if (password === secret) {
+    if (safeCompareSecrets(password, secret)) {
       clearAdminLoginFailures(req);
       // Short-lived HttpOnly session so the dashboard's API calls are
       // authenticated without shipping the secret on every request.
