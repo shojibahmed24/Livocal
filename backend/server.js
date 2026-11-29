@@ -50,6 +50,7 @@ import {
   renderBookings,
   renderBuyerLogin,
   renderBuyerProfile,
+  renderCalls,
   renderDashboard,
   renderFreelancers,
   renderReceipts,
@@ -80,6 +81,14 @@ import {
   normalizeBuyerPhone,
   resolveBuyer,
 } from './services/buyer/identity.js';
+import {
+  cleanupExpiredBuyerLinks,
+  endBuyerCall,
+  linkBuyerToGuestToken,
+  listBuyerCalls,
+  startBuyerCall,
+  takeBuyerForGuestToken,
+} from './services/buyer/calls.js';
 import QRCode from 'qrcode';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -2362,6 +2371,18 @@ app.get('/call/:slug', apiLimiter, async (req, res) => {
       host.uid
     );
     const guestToken = signJoinToken(room.roomId, 'guest');
+    try {
+      const resolved = await resolveBuyer(req, firestoreDb);
+      if (resolved?.profile) {
+        await linkBuyerToGuestToken({
+          firestore: firestoreDb,
+          token: guestToken,
+          buyerUid: resolved.profile.uid || resolved.profile.id,
+          buyerName: resolved.profile.displayName || '',
+          roomId: room.roomId,
+        });
+      }
+    } catch (_) {}
     return res.redirect(302, `/join/${guestToken}`);
   } catch (err) {
     console.error('[GuestRoom] call entry error:', err.message);
@@ -3484,6 +3505,25 @@ app.post('/buyer/bookings/:id/cancel', requireBuyerPage, async (req, res) => {
     return res.redirect(303, `/buyer/bookings/${encodeURIComponent(req.params.id)}`);
   } catch (err) {
     console.error('[Buyer] cancel error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.get('/buyer/calls', requireBuyerPage, async (req, res) => {
+  try {
+    const calls = await listBuyerCalls(firestoreDb, req.buyerProfile.uid);
+    const csrf = buyerCsrfToken(req, res);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(
+      renderCalls({
+        buyer: req.buyerProfile,
+        csrf,
+        calls,
+        lang: req.buyerLang,
+      })
+    );
+  } catch (err) {
+    console.error('[Buyer] calls error:', err.message);
     return res.status(500).send('error');
   }
 });
@@ -8621,7 +8661,7 @@ async function sendRoomIncomingCallPush(room) {
         roomUrl,
         guestUrl,
         hostName: String(room.hostName || 'Livocal'),
-        guestName: 'Browser guest',
+        guestName: String(room.buyerName || 'Browser guest'),
         timestamp: String(Date.now()),
       },
       android: {
@@ -8640,7 +8680,8 @@ const roomWss = new WebSocketServer({ server, path: '/ws/room' });
 roomWss.on('connection', async (socket, request) => {
   try {
     const url = new URL(request.url || '', 'http://localhost');
-    const info = verifyJoinToken(url.searchParams.get('token'));
+    const token = url.searchParams.get('token');
+    const info = verifyJoinToken(token);
     if (!info) {
       socket.close(4001, 'invalid');
       return;
@@ -8658,6 +8699,32 @@ roomWss.on('connection', async (socket, request) => {
       return;
     }
     room[role] = socket;
+
+    if (role === 'guest') {
+      room.buyerUid = '';
+      room.buyerName = '';
+      room.buyerCallId = null;
+      try {
+        const buyerLink = await takeBuyerForGuestToken({
+          firestore: firestoreDb,
+          token,
+        });
+        if (buyerLink?.buyerUid) {
+          room.buyerUid = buyerLink.buyerUid;
+          room.buyerName = buyerLink.buyerName || '';
+          room.buyerCallId = await startBuyerCall({
+            firestore: firestoreDb,
+            buyerUid: buyerLink.buyerUid,
+            buyerName: buyerLink.buyerName,
+            hostUid: room.hostUid,
+            hostName: room.hostName,
+            roomId: room.roomId,
+          });
+        }
+      } catch (buyerErr) {
+        console.warn('[GuestRoom] buyer call link failed:', buyerErr.message);
+      }
+    }
 
     const other = role === 'host' ? room.guest : room.host;
     if (other && other.readyState === WebSocket.OPEN) {
@@ -8684,6 +8751,10 @@ roomWss.on('connection', async (socket, request) => {
 
     socket.on('close', () => {
       if (room[role] === socket) room[role] = null;
+      if (role === 'guest' && room.buyerCallId) {
+        endBuyerCall({ firestore: firestoreDb, callId: room.buyerCallId });
+        room.buyerCallId = null;
+      }
       const target = role === 'host' ? room.guest : room.host;
       if (target && target.readyState === WebSocket.OPEN) {
         target.send(JSON.stringify({ type: 'peer-left' }));
@@ -10161,6 +10232,7 @@ async function autoRunPaymentPiiMigrationOnBoot() {
 // but a periodic sweep keeps abandoned requests from accumulating.
 setInterval(() => {
   cleanupExpiredOtps(firestoreDb).catch(() => {});
+  cleanupExpiredBuyerLinks(firestoreDb).catch(() => {});
 }, 10 * 60 * 1000).unref();
 
 server.listen(PORT, '0.0.0.0', () => {
