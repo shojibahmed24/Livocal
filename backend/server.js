@@ -12,6 +12,12 @@ import { renderAppHub } from './pages/app_page.js';
 import { renderDeleteAccountPage } from './pages/legal_page.js';
 import { renderLanding } from './pages/landing_page.js';
 import { activeProvider, AzureTranslationSession, azurePairSupported } from './services/translation/index.js';
+import {
+  cleanupExpiredOtps,
+  otpStatus,
+  sendOtp,
+  verifyOtp,
+} from './services/otp/index.js';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import crypto from 'crypto';
@@ -627,6 +633,22 @@ const paymentSettingsLimiter = makeUserLimiter({
   message: 'Too many payment-detail requests. Please slow down.',
 });
 
+// OTP endpoints are public (the app is not signed in yet), so limit by IP.
+const otpSendLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'OTP_RATE_LIMIT', message: 'Too many code requests. Try again later.' },
+});
+const otpVerifyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'OTP_RATE_LIMIT', message: 'Too many verification attempts. Try again later.' },
+});
+
 /**
  * Strict Zero-Trust Firebase ID Token Authentication Middleware.
  * No hardcoded secrets, no x-api-secret fallback, no environment bypass.
@@ -780,11 +802,66 @@ app.get('/health', async (req, res) => {
     supabaseBucket,
     joinSecretConfigured: Boolean(JOIN_SECRET_ENV),
     joinSecretMode: JOIN_SECRET_ENV ? 'env' : 'ephemeral',
+    otp: otpStatus(),
     appCheckEnforced: APP_CHECK_ENFORCE,
     publicBaseUrl: CANONICAL_ORIGIN,
     privacyRoute: true,
     timestamp: new Date().toISOString(),
   });
+});
+
+// ── Phone OTP (Twilio global / SMS Bangladesh local) ───────────────────────
+function sendOtpError(res, err) {
+  const status = Number(err?.status) || 500;
+  const body = {
+    error: err?.code || 'OTP_ERROR',
+    message:
+      status >= 500
+        ? 'OTP service is temporarily unavailable.'
+        : err?.message || 'OTP request failed.',
+  };
+  if (err?.retryAfter) body.retryAfter = err.retryAfter;
+  if (status >= 500) {
+    console.error('[OTP] request failed:', err?.code || 'UNKNOWN', err?.message);
+  }
+  return res.status(status).json(body);
+}
+
+app.post('/api/auth/otp/send', otpSendLimiter, async (req, res) => {
+  if (!firestoreDb) {
+    return res.status(503).json({ error: 'OTP_UNAVAILABLE' });
+  }
+  const phone = String(req.body?.phone || '');
+  try {
+    const result = await sendOtp({ firestore: firestoreDb, phone });
+    return res.json({ ok: true, expiresIn: result.expiresIn });
+  } catch (err) {
+    return sendOtpError(res, err);
+  }
+});
+
+app.post('/api/auth/otp/verify', otpVerifyLimiter, async (req, res) => {
+  if (!firestoreDb || !authService) {
+    return res.status(503).json({ error: 'OTP_UNAVAILABLE' });
+  }
+  const phone = String(req.body?.phone || '');
+  const code = String(req.body?.code || '');
+  try {
+    const result = await verifyOtp({
+      firestore: firestoreDb,
+      auth: authService,
+      phone,
+      code,
+    });
+    return res.json({
+      ok: true,
+      token: result.token,
+      uid: result.uid,
+      isNewUser: result.isNewUser,
+    });
+  } catch (err) {
+    return sendOtpError(res, err);
+  }
 });
 
 // Legacy service descriptor, now on /api (the root is the landing page).
@@ -8909,6 +8986,12 @@ async function autoRunPaymentPiiMigrationOnBoot() {
     console.warn('[Migration] Note: Payment PII migration boot check skipped or error:', err.message);
   }
 }
+
+// Housekeeping: OTP documents expire after 5 minutes and are deleted on use,
+// but a periodic sweep keeps abandoned requests from accumulating.
+setInterval(() => {
+  cleanupExpiredOtps(firestoreDb).catch(() => {});
+}, 10 * 60 * 1000).unref();
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log('===============================================================');
