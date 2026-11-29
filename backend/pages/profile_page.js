@@ -208,7 +208,16 @@ function nextAvailability(days) {
   )}</strong>, ${esc(time)}–${esc(end)}</div>`;
 }
 
-export function renderProfilePage({ profile, username, days, reviews, origin }) {
+export function renderProfilePage({
+  profile,
+  username,
+  days,
+  reviews,
+  origin,
+  hostUid = '',
+  buyer = null,
+  csrf = '',
+}) {
   const p = profile || {};
   const name = p.displayName || 'Freelancer';
   const headline = p.headline || 'Freelancer on Livocal';
@@ -424,6 +433,7 @@ export function renderProfilePage({ profile, username, days, reviews, origin }) 
   }
   .pill.neutral { color: var(--muted); background: var(--card-2); border-color: var(--border); }
   .cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; align-items: center; }
+  .inline-save { display: inline; margin: 0; }
   .stats { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 14px; }
   .stat { display: flex; flex-direction: column; }
   .stat strong { font-size: 18px; color: var(--text); letter-spacing: -0.3px; }
@@ -553,9 +563,21 @@ export function renderProfilePage({ profile, username, days, reviews, origin }) 
       ${stats ? `<div class="stats">${stats}</div>` : ''}
       <div class="cta-row">
         <a class="btn btn-primary" href="${bookingUrl}">Book a call</a>
+        <a class="btn btn-ghost" href="/call/${esc(username)}">Call in browser</a>
+        ${
+          buyer
+            ? `<form method="POST" action="/buyer/saved" class="inline-save">
+                 <input type="hidden" name="csrf" value="${esc(csrf)}">
+                 <input type="hidden" name="hostUid" value="${esc(hostUid || profile.id || '')}">
+                 <input type="hidden" name="slug" value="${esc(username)}">
+                 <input type="hidden" name="action" value="save">
+                 <input type="hidden" name="redirect" value="/u/${esc(username)}">
+                 <button class="btn btn-ghost" type="submit">Save to my list</button>
+               </form>`
+            : `<a class="btn btn-ghost" href="/buyer/login?next=${encodeURIComponent(`/u/${username}`)}">Save to my list</a>`
+        }
         <button class="btn btn-ghost" id="shareBtn" type="button">Share profile</button>
         <a class="btn btn-ghost" href="/m/${esc(username)}">Message</a>
-        <a class="btn btn-ghost" href="/room/${esc(username)}">Guest call</a>
         <a class="btn btn-ghost" href="/cv/${esc(username)}">View CV</a>
         ${socials}
       </div>

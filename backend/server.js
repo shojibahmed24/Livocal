@@ -44,6 +44,39 @@ import {
 } from './services/admin/recovery.js';
 import { renderAdminLogin } from './pages/admin_login.js';
 import { renderAdminSecurity } from './pages/admin_security.js';
+import { renderAdminSupport } from './pages/admin_support.js';
+import {
+  renderBookingDetail,
+  renderBookings,
+  renderBuyerLogin,
+  renderBuyerProfile,
+  renderDashboard,
+  renderFreelancers,
+  renderReceipts,
+  renderSaved,
+  renderSupport,
+  renderSupportThread,
+} from './pages/buyer_pages.js';
+import {
+  BUYER_PENDING_COOKIE,
+  BUYER_SESSION_CONFIGURED,
+  buyerCsrfToken,
+  clearBuyerSessionCookie,
+  clearPendingLoginCookie,
+  createBuyerSession,
+  createPendingLogin,
+  readCookie as readBuyerCookie,
+  readPendingLogin,
+  setBuyerSessionCookie,
+  setPendingLoginCookie,
+  verifyCsrf as verifyBuyerCsrf,
+} from './services/buyer/session.js';
+import {
+  ensureBuyerProfile,
+  hashPhone,
+  normalizeBuyerPhone,
+  resolveBuyer,
+} from './services/buyer/identity.js';
 import QRCode from 'qrcode';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -354,6 +387,9 @@ const ADMIN_TOTP_ISSUER =
 const ADMIN_TOTP_ACCOUNT =
   process.env.ADMIN_TOTP_ACCOUNT?.trim() || 'admin';
 
+// Buyer web portal. Disable with BUYER_PORTAL_ENABLED=false during rollout.
+const BUYER_PORTAL_ENABLED = process.env.BUYER_PORTAL_ENABLED !== 'false';
+
 if (ADMIN_TOTP_ENABLED && !base32Decode(ADMIN_TOTP_SECRET)) {
   console.error(
     '[AdminTOTP] ADMIN_TOTP_SECRET is not valid base32; admin login will fail until it is fixed.'
@@ -644,6 +680,93 @@ app.post(
   }
 );
 
+app.get('/admin/support', async (req, res) => {
+  if (!process.env.ADMIN_SECRET) return res.status(404).end();
+  if (!currentAdminSession(req)) return res.redirect('/admin/login');
+  if (!firestoreDb) return res.status(503).send('unavailable');
+  try {
+    const snap = await firestoreDb.collection('support_threads').limit(100).get();
+    const threads = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+    threads.sort((a, b) => {
+      const am = Date.parse(a.lastMessageAt || a.createdAt) || 0;
+      const bm = Date.parse(b.lastMessageAt || b.createdAt) || 0;
+      return bm - am;
+    });
+    const selectedId = String(req.query.thread || '');
+    let selected = null;
+    let messages = [];
+    if (selectedId) {
+      const threadSnap = await firestoreDb
+        .collection('support_threads')
+        .doc(selectedId)
+        .get();
+      if (threadSnap.exists) {
+        selected = { id: threadSnap.id, ...(threadSnap.data() || {}) };
+        const msgSnap = await threadSnap.ref.collection('messages').limit(200).get();
+        messages = msgSnap.docs
+          .map((doc) => ({ id: doc.id, ...(doc.data() || {}) }))
+          .sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0));
+      }
+    }
+    const csrf = loginCsrf(req, res);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(
+      renderAdminSupport({ threads, selected, messages, csrf })
+    );
+  } catch (err) {
+    console.error('[AdminSupport] list error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.post('/admin/support/:id/reply', express.urlencoded({ extended: false, limit: '16kb' }), async (req, res) => {
+  if (!currentAdminSession(req)) return res.redirect('/admin/login');
+  if (!firestoreDb) return res.status(503).send('unavailable');
+  if (!verifyCsrf(req, req.body?.csrf)) return res.status(400).send('Session expired');
+  const body = String(req.body?.message || '').trim().slice(0, 4000);
+  if (!body) return res.status(400).send('Message required');
+  try {
+    const ref = firestoreDb.collection('support_threads').doc(String(req.params.id));
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).send('Not found');
+    await ref.collection('messages').add({
+      senderUid: 'admin',
+      senderRole: 'admin',
+      body,
+      createdAt: new Date().toISOString(),
+    });
+    await ref.set(
+      {
+        status: 'waiting_buyer',
+        lastMessageAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+    logAdminAuthEvent(req, 'support_reply', 'success');
+    return res.redirect(303, `/admin/support?thread=${encodeURIComponent(req.params.id)}`);
+  } catch (err) {
+    console.error('[AdminSupport] reply error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.post('/admin/support/:id/resolve', express.urlencoded({ extended: false, limit: '8kb' }), async (req, res) => {
+  if (!currentAdminSession(req)) return res.redirect('/admin/login');
+  if (!firestoreDb) return res.status(503).send('unavailable');
+  if (!verifyCsrf(req, req.body?.csrf)) return res.status(400).send('Session expired');
+  try {
+    await firestoreDb
+      .collection('support_threads')
+      .doc(String(req.params.id))
+      .set({ status: 'resolved', updatedAt: new Date().toISOString() }, { merge: true });
+    logAdminAuthEvent(req, 'support_resolve', 'success');
+    return res.redirect(303, `/admin/support?thread=${encodeURIComponent(req.params.id)}`);
+  } catch (err) {
+    console.error('[AdminSupport] resolve error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
 app.use('/admin', adminUiAuth, express.static(path.join(__dirname, 'public/admin')));
 
 // Secure CORS configuration: Restrict origins, allow mobile apps without Origin header
@@ -717,6 +840,7 @@ app.use(cors({
 }));
 
 app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: false, limit: '64kb' }));
 
 // Input Validation Schemas with Zod
 const CallNotifySchema = z.object({
@@ -1053,6 +1177,8 @@ app.get('/health', async (req, res) => {
     otp: otpStatus(),
     adminTotpEnabled: ADMIN_TOTP_ENABLED,
     adminSessionConfigured: ADMIN_SESSION_CONFIGURED,
+    buyerPortalEnabled: BUYER_PORTAL_ENABLED,
+    buyerSessionConfigured: BUYER_SESSION_CONFIGURED,
     appCheckEnforced: APP_CHECK_ENFORCE,
     publicBaseUrl: CANONICAL_ORIGIN,
     privacyRoute: true,
@@ -2138,9 +2264,8 @@ app.get('/room/:slug', async (req, res) => {
       hostInfo.role !== 'host' ||
       hostInfo.roomId !== room.roomId
     ) {
-      return res
-        .status(403)
-        .send('This host link is invalid or has expired. Open the guest room from the Livocal app.');
+      // A public `/room/<slug>` link is a guest entry, not a host entry.
+      return res.redirect(302, `/call/${encodeURIComponent(req.params.slug)}`);
     }
 
     const guestToken = signJoinToken(room.roomId, 'guest');
@@ -2223,6 +2348,24 @@ app.post('/api/room/decline', apiLimiter, (req, res) => {
   return res.json({ ok: true });
 });
 
+app.get('/call/:slug', apiLimiter, async (req, res) => {
+  if (!firestoreDb) return res.status(503).send('unavailable');
+  try {
+    const host = await loadHostBySlug(req.params.slug);
+    if (!host) return res.status(404).send('Not found');
+    const room = await getOrCreateJoinRoom(
+      req.params.slug,
+      host.profile.displayName || 'Livocal',
+      host.uid
+    );
+    const guestToken = signJoinToken(room.roomId, 'guest');
+    return res.redirect(302, `/join/${guestToken}`);
+  } catch (err) {
+    console.error('[GuestRoom] call entry error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
 app.get('/join/:token', async (req, res) => {
   const info = verifyJoinToken(req.params.token);
   if (!info || info.role !== 'guest') return res.status(404).send('Room not found');
@@ -2284,8 +2427,21 @@ app.get('/u/:slug', async (req, res) => {
       loadRecentReviews(uid).catch(() => []),
     ]);
 
+    let buyerProfile = null;
+    let buyerCsrf = '';
+    try {
+      const resolved = await resolveBuyer(req, firestoreDb);
+      if (resolved?.profile) {
+        buyerProfile = resolved.profile;
+        buyerCsrf = buyerCsrfToken(req, res);
+      }
+    } catch (_) {}
+
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.setHeader(
+      'Cache-Control',
+      buyerProfile ? 'private, no-store' : 'public, max-age=60'
+    );
     return res.send(
       renderProfilePage({
         profile,
@@ -2293,6 +2449,9 @@ app.get('/u/:slug', async (req, res) => {
         days,
         reviews,
         origin: publicOrigin(req),
+        hostUid: uid,
+        buyer: buyerProfile,
+        csrf: buyerCsrf,
       })
     );
   } catch (err) {
@@ -2675,6 +2834,13 @@ app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
       );
     if (conflict) return res.status(409).json({ error: 'slot_taken' });
 
+    const buyer = await resolveBuyer(req, firestoreDb);
+    const buyerProfile = buyer?.profile || null;
+    const guestPhone = normalizeBuyerPhone(guestContact);
+    const buyerPhoneHash =
+      buyerProfile?.phoneHash ||
+      (guestPhone ? hashPhone(guestPhone) : '');
+
     const created = await firestoreDb.collection('bookings').add({
       hostUid: host.uid,
       guestName,
@@ -2683,7 +2849,14 @@ app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
       startAt: startAt.toISOString(),
       endAt: endAt.toISOString(),
       status: 'pending',
+      buyerUid: buyerProfile?.uid || buyerProfile?.id || buyer?.uid || '',
+      buyerName: buyerProfile?.displayName || guestName,
+      buyerPhoneHash,
+      hostName: host.profile.displayName || 'Freelancer',
+      hostSlug: host.slug || '',
+      source: buyerProfile ? 'web' : 'guest',
       createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     });
 
     try {
@@ -2718,6 +2891,731 @@ app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
   } catch (err) {
     console.error('[Booking] create error:', err.message);
     return res.status(500).json({ error: 'failed' });
+  }
+});
+
+// ── Buyer web portal ───────────────────────────────────────────────────────
+function buyerPortalAvailable(res) {
+  if (!BUYER_PORTAL_ENABLED) {
+    res.status(404).send('Not found');
+    return false;
+  }
+  if (!firestoreDb) {
+    res.status(503).send('unavailable');
+    return false;
+  }
+  return true;
+}
+
+function safeBuyerNext(value) {
+  const next = String(value || '');
+  if (
+    next.startsWith('/') &&
+    !next.startsWith('//') &&
+    !next.startsWith('/api') &&
+    !next.startsWith('/admin')
+  ) {
+    return next;
+  }
+  return '/buyer';
+}
+
+function dateValue(value) {
+  if (!value) return 0;
+  if (typeof value.toMillis === 'function') return value.toMillis();
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function dateIso(value) {
+  const ms = dateValue(value);
+  return ms ? new Date(ms).toISOString() : '';
+}
+
+async function buyerPageProfile(req) {
+  const resolved = await resolveBuyer(req, firestoreDb);
+  return resolved?.profile || null;
+}
+
+async function requireBuyerPage(req, res, next) {
+  try {
+    if (!buyerPortalAvailable(res)) return;
+    const profile = await buyerPageProfile(req);
+    if (!profile) {
+      const nextUrl = encodeURIComponent(req.originalUrl || '/buyer');
+      return res.redirect(`/buyer/login?next=${nextUrl}`);
+    }
+    req.buyerProfile = profile;
+    return next();
+  } catch (err) {
+    console.error('[Buyer] page auth error:', err.message);
+    return res.status(500).send('error');
+  }
+}
+
+function sendBuyerLoginPage(req, res, options = {}) {
+  const csrf = buyerCsrfToken(req, res);
+  res.setHeader('Cache-Control', 'no-store');
+  return res
+    .status(options.status || 200)
+    .type('html')
+    .send(
+      renderBuyerLogin({
+        csrf,
+        step: options.step || 'phone',
+        phone: options.phone || '',
+        next: options.next || '',
+        error: options.error || '',
+      })
+    );
+}
+
+async function hostSnapshot(hostUid) {
+  try {
+    const snap = await firestoreDb.collection('profiles').doc(hostUid).get();
+    if (!snap.exists) return { hostName: 'Freelancer', hostSlug: '' };
+    const p = snap.data() || {};
+    return {
+      hostName: p.displayName || 'Freelancer',
+      hostSlug: p.slug || p.username || '',
+    };
+  } catch (_) {
+    return { hostName: 'Freelancer', hostSlug: '' };
+  }
+}
+
+async function hydrateBookings(rows) {
+  const cache = new Map();
+  const out = [];
+  for (const row of rows) {
+    const booking = { ...row };
+    if (booking.hostUid) {
+      if (!cache.has(booking.hostUid)) {
+        cache.set(booking.hostUid, await hostSnapshot(booking.hostUid));
+      }
+      const host = cache.get(booking.hostUid);
+      booking.hostName = booking.hostName || host.hostName;
+      booking.hostSlug = booking.hostSlug || host.hostSlug;
+    }
+    out.push(booking);
+  }
+  return out;
+}
+
+async function listBuyerBookings(uid) {
+  const snap = await firestoreDb
+    .collection('bookings')
+    .where('buyerUid', '==', uid)
+    .limit(100)
+    .get();
+  const rows = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+  rows.sort((a, b) => dateValue(b.startAt) - dateValue(a.startAt));
+  return hydrateBookings(rows);
+}
+
+async function claimBuyerBookings(profile) {
+  if (!profile?.phoneHash) return 0;
+  const snap = await firestoreDb
+    .collection('bookings')
+    .where('buyerPhoneHash', '==', profile.phoneHash)
+    .limit(50)
+    .get();
+  const batch = firestoreDb.batch();
+  let claimed = 0;
+  snap.docs.forEach((doc) => {
+    const row = doc.data() || {};
+    if (!row.buyerUid || row.buyerUid === profile.uid) {
+      batch.set(
+        doc.ref,
+        {
+          buyerUid: profile.uid,
+          buyerName: profile.displayName || '',
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+      claimed += 1;
+    }
+  });
+  if (claimed > 0) await batch.commit();
+  return claimed;
+}
+
+async function listSavedFreelancers(uid) {
+  const snap = await firestoreDb
+    .collection('buyers')
+    .doc(uid)
+    .collection('saved_freelancers')
+    .limit(100)
+    .get();
+  const rows = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+  rows.sort((a, b) => dateValue(b.savedAt) - dateValue(a.savedAt));
+  return rows;
+}
+
+async function listBuyerReceipts(uid) {
+  const rows = [];
+  try {
+    const requests = await firestoreDb
+      .collection('payment_requests')
+      .where('userId', '==', uid)
+      .limit(100)
+      .get();
+    requests.docs.forEach((doc) => {
+      const r = doc.data() || {};
+      rows.push({
+        id: `req_${doc.id}`,
+        createdAt: dateIso(r.createdAt),
+        label: `Minute pack: ${r.packName || r.packId || 'Minutes'}`,
+        reference: doc.id,
+        amount: r.amount,
+        currency: r.currency || 'BDT',
+        status: r.status || 'pending',
+      });
+    });
+  } catch (_) {}
+
+  try {
+    const sent = await firestoreDb
+      .collection('p2p_payments')
+      .where('senderId', '==', uid)
+      .limit(100)
+      .get();
+    sent.docs.forEach((doc) => {
+      const r = doc.data() || {};
+      rows.push({
+        id: `p2p_s_${doc.id}`,
+        createdAt: dateIso(r.createdAt),
+        label: `Payment sent to ${r.recipientName || 'freelancer'}`,
+        reference: doc.id,
+        amount: r.amount,
+        currency: r.currency || 'BDT',
+        status: r.status || 'pending',
+      });
+    });
+  } catch (_) {}
+
+  try {
+    const received = await firestoreDb
+      .collection('p2p_payments')
+      .where('recipientId', '==', uid)
+      .limit(100)
+      .get();
+    received.docs.forEach((doc) => {
+      const r = doc.data() || {};
+      rows.push({
+        id: `p2p_r_${doc.id}`,
+        createdAt: dateIso(r.createdAt),
+        label: `Payment received from ${r.senderName || 'client'}`,
+        reference: doc.id,
+        amount: r.amount,
+        currency: r.currency || 'BDT',
+        status: r.status || 'pending',
+      });
+    });
+  } catch (_) {}
+
+  rows.sort((a, b) => dateValue(b.createdAt) - dateValue(a.createdAt));
+  return rows;
+}
+
+async function listSupportThreads(uid) {
+  const snap = await firestoreDb
+    .collection('support_threads')
+    .where('buyerUid', '==', uid)
+    .limit(100)
+    .get();
+  const rows = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+  rows.sort(
+    (a, b) =>
+      dateValue(b.lastMessageAt || b.createdAt) -
+      dateValue(a.lastMessageAt || a.createdAt)
+  );
+  return rows;
+}
+
+async function supportThreadMessages(threadId) {
+  const snap = await firestoreDb
+    .collection('support_threads')
+    .doc(threadId)
+    .collection('messages')
+    .limit(200)
+    .get();
+  const rows = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+  rows.sort((a, b) => dateValue(a.createdAt) - dateValue(b.createdAt));
+  return rows;
+}
+
+app.use(
+  '/buyer-assets',
+  express.static(path.join(__dirname, 'public', 'buyer'), { maxAge: '7d' })
+);
+
+app.get('/buyer/login', (req, res) => {
+  if (!BUYER_PORTAL_ENABLED) return res.status(404).send('Not found');
+  const pending = readPendingLogin(readBuyerCookie(req, BUYER_PENDING_COOKIE));
+  const next = safeBuyerNext(req.query.next || pending?.next || '');
+  if (pending) {
+    return sendBuyerLoginPage(req, res, {
+      step: 'code',
+      phone: pending.phone,
+      next,
+    });
+  }
+  return sendBuyerLoginPage(req, res, { step: 'phone', next });
+});
+
+app.post('/buyer/login/send', async (req, res) => {
+  if (!buyerPortalAvailable(res)) return;
+  if (!verifyBuyerCsrf(req, req.body?.csrf)) {
+    return sendBuyerLoginPage(req, res, {
+      status: 400,
+      error: 'Session expired. Reload and try again.',
+      next: safeBuyerNext(req.body?.next),
+    });
+  }
+  const phone = normalizeBuyerPhone(req.body?.phone);
+  const next = safeBuyerNext(req.body?.next);
+  if (!phone) {
+    return sendBuyerLoginPage(req, res, {
+      status: 400,
+      error: 'Enter a valid phone number with the country code.',
+      next,
+    });
+  }
+  try {
+    await sendOtp({ firestore: firestoreDb, phone });
+    setPendingLoginCookie(
+      req,
+      res,
+      createPendingLogin(phone, next)
+    );
+    return res.redirect(303, '/buyer/login');
+  } catch (err) {
+    return sendBuyerLoginPage(req, res, {
+      status: err.status || 500,
+      error: err.message || 'Could not send the code. Try again.',
+      phone,
+      next,
+    });
+  }
+});
+
+app.post('/buyer/login/verify', async (req, res) => {
+  if (!buyerPortalAvailable(res)) return;
+  if (!authService) return res.status(503).send('unavailable');
+  if (!verifyBuyerCsrf(req, req.body?.csrf)) {
+    return sendBuyerLoginPage(req, res, {
+      status: 400,
+      error: 'Session expired. Reload and try again.',
+      step: 'code',
+      next: safeBuyerNext(req.body?.next),
+    });
+  }
+  const pending = readPendingLogin(
+    readBuyerCookie(req, BUYER_PENDING_COOKIE)
+  );
+  if (!pending) {
+    return res.redirect(303, '/buyer/login');
+  }
+  const code = String(req.body?.code || '').trim();
+  try {
+    const verified = await verifyOtp({
+      firestore: firestoreDb,
+      auth: authService,
+      phone: pending.phone,
+      code,
+    });
+    const profile = await ensureBuyerProfile(firestoreDb, {
+      uid: verified.uid,
+      phone: pending.phone,
+      timezone: String(req.body?.timezone || ''),
+      language: String(req.body?.language || ''),
+    });
+    setBuyerSessionCookie(req, res, createBuyerSession(verified.uid));
+    clearPendingLoginCookie(req, res);
+    const next = safeBuyerNext(req.body?.next || pending.next);
+    if (profile && !profile.displayName) {
+      return res.redirect(303, '/buyer/profile');
+    }
+    return res.redirect(303, next);
+  } catch (err) {
+    return sendBuyerLoginPage(req, res, {
+      status: err.status || 400,
+      step: 'code',
+      phone: pending.phone,
+      next: safeBuyerNext(req.body?.next || pending.next),
+      error: err.message || 'Invalid or expired code.',
+    });
+  }
+});
+
+app.post('/buyer/logout', (req, res) => {
+  clearBuyerSessionCookie(req, res);
+  clearPendingLoginCookie(req, res);
+  return res.redirect(303, '/buyer/login');
+});
+
+app.get('/buyer', requireBuyerPage, async (req, res) => {
+  try {
+    const buyer = req.buyerProfile;
+    await claimBuyerBookings(buyer);
+    const [bookings, saved, receipts] = await Promise.all([
+      listBuyerBookings(buyer.uid),
+      listSavedFreelancers(buyer.uid),
+      listBuyerReceipts(buyer.uid),
+    ]);
+    const csrf = buyerCsrfToken(req, res);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(
+      renderDashboard({ buyer, csrf, bookings, saved, receipts })
+    );
+  } catch (err) {
+    console.error('[Buyer] dashboard error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.get('/buyer/freelancers', requireBuyerPage, async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const snap = await firestoreDb
+      .collection('profiles')
+      .where('published', '==', true)
+      .limit(60)
+      .get();
+    let profiles = snap.docs.map((doc) => ({
+      id: doc.id,
+      ...(doc.data() || {}),
+    }));
+    if (q) {
+      profiles = profiles.filter((p) => {
+        const haystack = [
+          p.displayName,
+          p.headline,
+          p.bio,
+          ...(Array.isArray(p.skills) ? p.skills : []),
+        ]
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(q);
+      });
+    }
+    const csrf = buyerCsrfToken(req, res);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(
+      renderFreelancers({
+        buyer: req.buyerProfile,
+        csrf,
+        profiles,
+        q: req.query.q || '',
+      })
+    );
+  } catch (err) {
+    console.error('[Buyer] freelancers error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.get('/buyer/saved', requireBuyerPage, async (req, res) => {
+  try {
+    const saved = await listSavedFreelancers(req.buyerProfile.uid);
+    const csrf = buyerCsrfToken(req, res);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(
+      renderSaved({ buyer: req.buyerProfile, csrf, saved })
+    );
+  } catch (err) {
+    console.error('[Buyer] saved error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.post('/buyer/saved', requireBuyerPage, async (req, res) => {
+  if (!verifyBuyerCsrf(req, req.body?.csrf)) {
+    return res.status(400).send('Session expired');
+  }
+  const hostUid = String(req.body?.hostUid || '').trim();
+  const slug = String(req.body?.slug || '').trim();
+  const action = String(req.body?.action || 'save');
+  const redirect = safeBuyerNext(req.body?.redirect || '/buyer/saved');
+  if (!hostUid) return res.redirect(303, redirect);
+  try {
+    const ref = firestoreDb
+      .collection('buyers')
+      .doc(req.buyerProfile.uid)
+      .collection('saved_freelancers')
+      .doc(hostUid);
+    if (action === 'remove') {
+      await ref.delete();
+    } else {
+      const snap = await firestoreDb.collection('profiles').doc(hostUid).get();
+      if (!snap.exists) return res.status(404).send('Not found');
+      const p = snap.data() || {};
+      if (p.published !== true) return res.status(404).send('Not found');
+      await ref.set({
+        hostUid,
+        slug: p.slug || slug,
+        displayName: p.displayName || '',
+        headline: p.headline || '',
+        avatarUrl: p.avatarUrl || '',
+        savedAt: new Date().toISOString(),
+      });
+    }
+    return res.redirect(303, redirect);
+  } catch (err) {
+    console.error('[Buyer] saved action error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.get('/buyer/bookings', requireBuyerPage, async (req, res) => {
+  try {
+    await claimBuyerBookings(req.buyerProfile);
+    const bookings = await listBuyerBookings(req.buyerProfile.uid);
+    const csrf = buyerCsrfToken(req, res);
+    const message =
+      String(req.query.claimed || '') === '1'
+        ? 'Guest bookings matched to your phone were claimed.'
+        : '';
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(
+      renderBookings({ buyer: req.buyerProfile, csrf, bookings, message })
+    );
+  } catch (err) {
+    console.error('[Buyer] bookings error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.post('/buyer/bookings/claim', requireBuyerPage, async (req, res) => {
+  if (!verifyBuyerCsrf(req, req.body?.csrf)) {
+    return res.status(400).send('Session expired');
+  }
+  try {
+    await claimBuyerBookings(req.buyerProfile);
+    return res.redirect(303, '/buyer/bookings?claimed=1');
+  } catch (err) {
+    console.error('[Buyer] claim error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.get('/buyer/bookings/:id', requireBuyerPage, async (req, res) => {
+  try {
+    const snap = await firestoreDb
+      .collection('bookings')
+      .doc(String(req.params.id))
+      .get();
+    if (!snap.exists) return res.status(404).send('Not found');
+    const booking = { id: snap.id, ...(snap.data() || {}) };
+    if (booking.buyerUid !== req.buyerProfile.uid) {
+      return res.status(404).send('Not found');
+    }
+    const [hydrated] = await hydrateBookings([booking]);
+    const csrf = buyerCsrfToken(req, res);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(
+      renderBookingDetail({
+        buyer: req.buyerProfile,
+        csrf,
+        booking: hydrated,
+      })
+    );
+  } catch (err) {
+    console.error('[Buyer] booking detail error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.post('/buyer/bookings/:id/cancel', requireBuyerPage, async (req, res) => {
+  if (!verifyBuyerCsrf(req, req.body?.csrf)) {
+    return res.status(400).send('Session expired');
+  }
+  try {
+    const ref = firestoreDb.collection('bookings').doc(String(req.params.id));
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).send('Not found');
+    const booking = snap.data() || {};
+    if (booking.buyerUid !== req.buyerProfile.uid) {
+      return res.status(404).send('Not found');
+    }
+    if (booking.status !== 'cancelled') {
+      await ref.set(
+        {
+          status: 'cancelled',
+          cancelledBy: 'buyer',
+          cancelledAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+    }
+    return res.redirect(303, `/buyer/bookings/${encodeURIComponent(req.params.id)}`);
+  } catch (err) {
+    console.error('[Buyer] cancel error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.get('/buyer/receipts', requireBuyerPage, async (req, res) => {
+  try {
+    const receipts = await listBuyerReceipts(req.buyerProfile.uid);
+    const csrf = buyerCsrfToken(req, res);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(
+      renderReceipts({ buyer: req.buyerProfile, csrf, receipts })
+    );
+  } catch (err) {
+    console.error('[Buyer] receipts error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.get('/buyer/support', requireBuyerPage, async (req, res) => {
+  try {
+    const threads = await listSupportThreads(req.buyerProfile.uid);
+    const csrf = buyerCsrfToken(req, res);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(
+      renderSupport({ buyer: req.buyerProfile, csrf, threads })
+    );
+  } catch (err) {
+    console.error('[Buyer] support error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.post('/buyer/support', requireBuyerPage, async (req, res) => {
+  if (!verifyBuyerCsrf(req, req.body?.csrf)) {
+    return res.status(400).send('Session expired');
+  }
+  const subject = String(req.body?.subject || '').trim().slice(0, 120);
+  const category = String(req.body?.category || 'other').trim().slice(0, 30);
+  const message = String(req.body?.message || '').trim().slice(0, 4000);
+  if (!subject || !message) {
+    return res.status(400).send('Subject and message are required');
+  }
+  try {
+    const threadRef = await firestoreDb.collection('support_threads').add({
+      buyerUid: req.buyerProfile.uid,
+      buyerName: req.buyerProfile.displayName || '',
+      subject,
+      category,
+      status: 'waiting_admin',
+      createdAt: new Date().toISOString(),
+      lastMessageAt: new Date().toISOString(),
+    });
+    await threadRef.collection('messages').add({
+      senderUid: req.buyerProfile.uid,
+      senderRole: 'buyer',
+      body: message,
+      createdAt: new Date().toISOString(),
+    });
+    return res.redirect(303, `/buyer/support/${threadRef.id}`);
+  } catch (err) {
+    console.error('[Buyer] support create error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.get('/buyer/support/:id', requireBuyerPage, async (req, res) => {
+  try {
+    const ref = firestoreDb.collection('support_threads').doc(String(req.params.id));
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).send('Not found');
+    const thread = { id: snap.id, ...(snap.data() || {}) };
+    if (thread.buyerUid !== req.buyerProfile.uid) {
+      return res.status(404).send('Not found');
+    }
+    const messages = await supportThreadMessages(thread.id);
+    const csrf = buyerCsrfToken(req, res);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(
+      renderSupportThread({
+        buyer: req.buyerProfile,
+        csrf,
+        thread,
+        messages,
+      })
+    );
+  } catch (err) {
+    console.error('[Buyer] support thread error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.post('/buyer/support/:id/messages', requireBuyerPage, async (req, res) => {
+  if (!verifyBuyerCsrf(req, req.body?.csrf)) {
+    return res.status(400).send('Session expired');
+  }
+  const body = String(req.body?.message || '').trim().slice(0, 4000);
+  if (!body) return res.status(400).send('Message is required');
+  try {
+    const ref = firestoreDb.collection('support_threads').doc(String(req.params.id));
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).send('Not found');
+    const thread = snap.data() || {};
+    if (thread.buyerUid !== req.buyerProfile.uid) {
+      return res.status(404).send('Not found');
+    }
+    if (thread.status === 'resolved') {
+      return res.status(400).send('This thread is resolved');
+    }
+    await ref.collection('messages').add({
+      senderUid: req.buyerProfile.uid,
+      senderRole: 'buyer',
+      body,
+      createdAt: new Date().toISOString(),
+    });
+    await ref.set(
+      {
+        status: 'waiting_admin',
+        lastMessageAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+    return res.redirect(303, `/buyer/support/${encodeURIComponent(req.params.id)}`);
+  } catch (err) {
+    console.error('[Buyer] support reply error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.get('/buyer/profile', requireBuyerPage, async (req, res) => {
+  const csrf = buyerCsrfToken(req, res);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.type('html').send(
+    renderBuyerProfile({ buyer: req.buyerProfile, csrf })
+  );
+});
+
+app.post('/buyer/profile', requireBuyerPage, async (req, res) => {
+  if (!verifyBuyerCsrf(req, req.body?.csrf)) {
+    return res.status(400).send('Session expired');
+  }
+  const displayName = String(req.body?.displayName || '').trim().slice(0, 80);
+  const language = String(req.body?.language || 'bn').trim().slice(0, 8);
+  const timezone = String(req.body?.timezone || '').trim().slice(0, 64);
+  if (!displayName) {
+    return res.status(400).send('Display name is required');
+  }
+  try {
+    await firestoreDb
+      .collection('buyers')
+      .doc(req.buyerProfile.uid)
+      .set(
+        {
+          displayName,
+          language: language === 'en' ? 'en' : 'bn',
+          timezone: timezone || 'Asia/Dhaka',
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+    return res.redirect(303, '/buyer/profile');
+  } catch (err) {
+    console.error('[Buyer] profile update error:', err.message);
+    return res.status(500).send('error');
   }
 });
 
@@ -9259,3 +10157,4 @@ server.listen(PORT, '0.0.0.0', () => {
       });
   }
 });
+
