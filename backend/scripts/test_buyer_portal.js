@@ -24,8 +24,10 @@ function test(name, fn) {
 }
 
 test('buyer session verifies, rejects tamper and expiry', () => {
-  const token = createBuyerSession('buyer_uid_1');
-  assert.equal(verifyBuyerSession(token)?.uid, 'buyer_uid_1');
+  const token = createBuyerSession('buyer_uid_1', 2);
+  const session = verifyBuyerSession(token);
+  assert.equal(session?.uid, 'buyer_uid_1');
+  assert.equal(session?.version, 2);
   assert.equal(verifyBuyerSession(`${token}x`), null);
   const realNow = Date.now;
   Date.now = () => realNow() + 10 * 24 * 60 * 60 * 1000;

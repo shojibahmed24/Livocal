@@ -56,24 +56,33 @@ export function readCookie(req, name) {
   return '';
 }
 
-export function createBuyerSession(uid) {
+export function createBuyerSession(uid, version = 1) {
   const exp = Date.now() + sessionDays() * 24 * 60 * 60 * 1000;
   const nonce = crypto.randomBytes(12).toString('base64url');
-  const payload = `${SESSION_VERSION}.${exp}.${nonce}.${uid}`;
+  const payload = `${SESSION_VERSION}.${exp}.${nonce}.${uid}.${Number(version) || 1}`;
   return `${payload}.${hmac(payload)}`;
 }
 
 export function verifyBuyerSession(token) {
   const parts = String(token || '').split('.');
-  if (parts.length !== 5) return null;
-  const [version, expRaw, nonce, uid, sig] = parts;
+  if (parts.length !== 6) return null;
+  const [version, expRaw, nonce, uid, sessionVersion, sig] = parts;
   if (version !== SESSION_VERSION) return null;
   const exp = Number(expRaw);
   if (!Number.isFinite(exp) || exp < Date.now()) return null;
-  if (!timingSafe(sig, hmac(`${version}.${expRaw}.${nonce}.${uid}`))) {
+  if (
+    !timingSafe(
+      sig,
+      hmac(`${version}.${expRaw}.${nonce}.${uid}.${sessionVersion}`)
+    )
+  ) {
     return null;
   }
-  return { uid, exp };
+  return {
+    uid,
+    exp,
+    version: Number(sessionVersion) || 1,
+  };
 }
 
 export function setBuyerSessionCookie(req, res, token) {
