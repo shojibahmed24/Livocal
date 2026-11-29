@@ -45,6 +45,11 @@ h2 { font-size: 15px; }
   padding: 7px 10px; border-radius: 8px; color: var(--muted); font-size: 12px; white-space: nowrap;
 }
 .nav-link:hover, .nav-link.active { background: #0c1a29; color: var(--text); text-decoration: none; }
+.nav-badge {
+  display: inline-grid; place-items: center; min-width: 17px; height: 17px;
+  padding: 0 4px; margin-inline-start: 5px; border-radius: 999px;
+  background: var(--green); color: #04130d; font-size: 10px; font-weight: 800;
+}
 .logout { margin-left: 0; }
 .top-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .lang-select {

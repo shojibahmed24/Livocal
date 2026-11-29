@@ -94,7 +94,11 @@ function layout({ title, buyer, csrf, active = '', body, message = '', lang = 'e
   ]
     .map(
       ([href, label, key]) =>
-        `<a class="nav-link${active === key ? ' active' : ''}" href="${href}">${esc(t(lang, label))}</a>`
+        `<a class="nav-link${active === key ? ' active' : ''}" href="${href}">${esc(t(lang, label))}${
+          key === 'notifications' && Number(buyer?.unreadNotifications || 0) > 0
+            ? `<span class="nav-badge">${Number(buyer.unreadNotifications)}</span>`
+            : ''
+        }</a>`
     )
     .join('');
 

@@ -92,6 +92,7 @@ import {
 } from './services/buyer/calls.js';
 import {
   createBuyerNotification,
+  countUnreadBuyerNotifications,
   listBuyerNotifications,
   markBuyerNotificationsRead,
 } from './services/buyer/notifications.js';
@@ -2381,7 +2382,15 @@ app.post('/api/room/decline', apiLimiter, (req, res) => {
   return res.json({ ok: true });
 });
 
-app.get('/call/:slug', apiLimiter, async (req, res) => {
+const guestCallEntryLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'RATE_LIMIT', message: 'Too many call attempts. Try again shortly.' },
+});
+
+app.get('/call/:slug', guestCallEntryLimiter, apiLimiter, async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   try {
     const host = await loadHostBySlug(req.params.slug);
@@ -3074,6 +3083,14 @@ async function requireBuyerPage(req, res, next) {
     }
     req.buyerProfile = profile;
     req.buyerLang = resolveBuyerLanguage(req, res, profile);
+    try {
+      profile.unreadNotifications = await countUnreadBuyerNotifications(
+        firestoreDb,
+        profile.uid || profile.id
+      );
+    } catch (_) {
+      profile.unreadNotifications = 0;
+    }
     return next();
   } catch (err) {
     console.error('[Buyer] page auth error:', err.message);
@@ -3439,6 +3456,7 @@ app.get('/buyer/notifications', requireBuyerPage, async (req, res) => {
       req.buyerProfile.uid
     );
     await markBuyerNotificationsRead(firestoreDb, req.buyerProfile.uid);
+    req.buyerProfile.unreadNotifications = 0;
     notifications.forEach((n) => {
       n.read = true;
     });
