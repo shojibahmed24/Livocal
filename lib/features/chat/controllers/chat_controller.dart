@@ -23,6 +23,7 @@ import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/text_safe.dart';
 import 'package:livocal/shared/utils/attachment_utils.dart';
 import 'package:livocal/shared/utils/storage_paths.dart';
+import 'package:livocal/shared/utils/navigator_key.dart';
 import 'package:livocal/shared/widgets/camera.dart';
 
 import '../../../shared/repositories/download_service.dart';
@@ -736,7 +737,7 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
         return await attachmentsFuture;
       }
 
-      if (!mounted || !context.mounted) return null;
+      if (!mounted) return null;
       navigateToAttachmentSender(context, attachmentsFuture);
       return null;
     } catch (e) {
@@ -758,7 +759,7 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
 
       final attachmentsFuture = createAttachmentsFromFiles(files);
 
-      if (!mounted || !context.mounted) return;
+      if (!mounted) return;
       navigateToAttachmentSender(context, attachmentsFuture);
     } catch (e) {
       debugPrint('Error in pickAudioFiles: $e');
@@ -771,6 +772,11 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
   }) async {
     try {
       List<File>? files = await pickFiles(type: FileType.any);
+      debugPrint('[pickDocuments] files=${files?.length}');
+      debugPrint(
+        '[pickDocuments] mounted=$mounted ctx=${context.mounted} '
+        'return=$returnAttachments',
+      );
       if (files == null || files.isEmpty) return null;
 
       final attachmentsFuture = createAttachmentsFromFiles(
@@ -782,7 +788,7 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
         return await attachmentsFuture;
       }
 
-      if (!mounted || !context.mounted) return null;
+      if (!mounted) return null;
       navigateToAttachmentSender(context, attachmentsFuture);
       return null;
     } catch (e) {
@@ -843,12 +849,15 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
     BuildContext context,
     Future<List<Attachment>> attachments,
   ) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => AttachmentMessageSender(
-          attachmentsFuture: attachments,
-        ),
+    final route = MaterialPageRoute(
+      builder: (_) => AttachmentMessageSender(
+        attachmentsFuture: attachments,
       ),
     );
+    // The bottom sheet context can be deactivated while the system file picker
+    // is open; use the root navigator when possible so the sender still opens.
+    final nav = appNavigatorKey.currentState;
+    if (nav == null) return;
+    nav.push(route);
   }
 }

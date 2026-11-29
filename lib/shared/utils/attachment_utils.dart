@@ -50,7 +50,14 @@ Future<List<File>?> pickFiles({
       withData: true,
     );
 
-    if (result == null) return null;
+    if (result == null) {
+      debugPrint('[pickFiles] result=null');
+      return null;
+    }
+    debugPrint(
+      '[pickFiles] count=${result.files.length} '
+      '${result.files.map((f) => '${f.name}|path=${f.path}|bytes=${f.bytes?.length}').join(', ')}',
+    );
     final files = <File>[];
     for (final picked in result.files) {
       final path = picked.path;
