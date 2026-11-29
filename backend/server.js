@@ -4693,9 +4693,13 @@ app.get('/api/wallet/recipient-payment-settings', authenticateRequest, paymentSe
           .collection('p2p_payments')
           .where('senderId', '==', callerUid)
           .where('recipientId', '==', recipientId)
-          .limit(1)
+          .limit(5)
           .get();
-        allowed = !paymentSnap.empty;
+        // Only an admin-verified payment proves a real relationship; a client
+        // can create its own "pending" record for any recipient.
+        allowed = paymentSnap.docs.some(
+          (doc) => (doc.data() || {}).status === 'verified'
+        );
       }
 
       if (!allowed) {
