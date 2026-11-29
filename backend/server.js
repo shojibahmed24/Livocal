@@ -58,6 +58,7 @@ import {
   renderSupportThread,
 } from './pages/buyer_pages.js';
 import {
+  BUYER_LANG_COOKIE,
   BUYER_PENDING_COOKIE,
   BUYER_SESSION_CONFIGURED,
   buyerCsrfToken,
@@ -67,10 +68,12 @@ import {
   createPendingLogin,
   readCookie as readBuyerCookie,
   readPendingLogin,
+  setBuyerLangCookie,
   setBuyerSessionCookie,
   setPendingLoginCookie,
   verifyCsrf as verifyBuyerCsrf,
 } from './services/buyer/session.js';
+import { buyerLang } from './services/buyer/i18n.js';
 import {
   ensureBuyerProfile,
   hashPhone,
@@ -2920,6 +2923,29 @@ function safeBuyerNext(value) {
   return '/buyer';
 }
 
+function resolveBuyerLanguage(req, res, profile = null) {
+  const queryLang = String(req.query.lang || '').toLowerCase().slice(0, 2);
+  if (queryLang && buyerLang(queryLang) === queryLang) {
+    setBuyerLangCookie(req, res, queryLang);
+    return queryLang;
+  }
+  if (profile?.language && buyerLang(profile.language) === profile.language) {
+    return profile.language;
+  }
+  const cookieLang = String(
+    readBuyerCookie(req, BUYER_LANG_COOKIE) || ''
+  ).toLowerCase().slice(0, 2);
+  if (cookieLang && buyerLang(cookieLang) === cookieLang) {
+    return cookieLang;
+  }
+  const accept = String(req.headers['accept-language'] || '').toLowerCase();
+  for (const part of accept.split(',')) {
+    const code = part.split(';')[0].trim().slice(0, 2);
+    if (code && buyerLang(code) === code) return code;
+  }
+  return 'en';
+}
+
 function dateValue(value) {
   if (!value) return 0;
   if (typeof value.toMillis === 'function') return value.toMillis();
@@ -2946,6 +2972,7 @@ async function requireBuyerPage(req, res, next) {
       return res.redirect(`/buyer/login?next=${nextUrl}`);
     }
     req.buyerProfile = profile;
+    req.buyerLang = resolveBuyerLanguage(req, res, profile);
     return next();
   } catch (err) {
     console.error('[Buyer] page auth error:', err.message);
@@ -2955,6 +2982,7 @@ async function requireBuyerPage(req, res, next) {
 
 function sendBuyerLoginPage(req, res, options = {}) {
   const csrf = buyerCsrfToken(req, res);
+  const lang = options.lang || resolveBuyerLanguage(req, res);
   res.setHeader('Cache-Control', 'no-store');
   return res
     .status(options.status || 200)
@@ -2966,6 +2994,7 @@ function sendBuyerLoginPage(req, res, options = {}) {
         phone: options.phone || '',
         next: options.next || '',
         error: options.error || '',
+        lang,
       })
     );
 }
@@ -3268,7 +3297,7 @@ app.get('/buyer', requireBuyerPage, async (req, res) => {
     const csrf = buyerCsrfToken(req, res);
     res.setHeader('Cache-Control', 'no-store');
     return res.type('html').send(
-      renderDashboard({ buyer, csrf, bookings, saved, receipts })
+      renderDashboard({ buyer, csrf, bookings, saved, receipts, lang: req.buyerLang })
     );
   } catch (err) {
     console.error('[Buyer] dashboard error:', err.message);
@@ -3309,6 +3338,7 @@ app.get('/buyer/freelancers', requireBuyerPage, async (req, res) => {
         csrf,
         profiles,
         q: req.query.q || '',
+        lang: req.buyerLang,
       })
     );
   } catch (err) {
@@ -3323,7 +3353,7 @@ app.get('/buyer/saved', requireBuyerPage, async (req, res) => {
     const csrf = buyerCsrfToken(req, res);
     res.setHeader('Cache-Control', 'no-store');
     return res.type('html').send(
-      renderSaved({ buyer: req.buyerProfile, csrf, saved })
+      renderSaved({ buyer: req.buyerProfile, csrf, saved, lang: req.buyerLang })
     );
   } catch (err) {
     console.error('[Buyer] saved error:', err.message);
@@ -3380,7 +3410,7 @@ app.get('/buyer/bookings', requireBuyerPage, async (req, res) => {
         : '';
     res.setHeader('Cache-Control', 'no-store');
     return res.type('html').send(
-      renderBookings({ buyer: req.buyerProfile, csrf, bookings, message })
+      renderBookings({ buyer: req.buyerProfile, csrf, bookings, message, lang: req.buyerLang })
     );
   } catch (err) {
     console.error('[Buyer] bookings error:', err.message);
@@ -3420,6 +3450,7 @@ app.get('/buyer/bookings/:id', requireBuyerPage, async (req, res) => {
         buyer: req.buyerProfile,
         csrf,
         booking: hydrated,
+        lang: req.buyerLang,
       })
     );
   } catch (err) {
@@ -3463,7 +3494,7 @@ app.get('/buyer/receipts', requireBuyerPage, async (req, res) => {
     const csrf = buyerCsrfToken(req, res);
     res.setHeader('Cache-Control', 'no-store');
     return res.type('html').send(
-      renderReceipts({ buyer: req.buyerProfile, csrf, receipts })
+      renderReceipts({ buyer: req.buyerProfile, csrf, receipts, lang: req.buyerLang })
     );
   } catch (err) {
     console.error('[Buyer] receipts error:', err.message);
@@ -3477,7 +3508,7 @@ app.get('/buyer/support', requireBuyerPage, async (req, res) => {
     const csrf = buyerCsrfToken(req, res);
     res.setHeader('Cache-Control', 'no-store');
     return res.type('html').send(
-      renderSupport({ buyer: req.buyerProfile, csrf, threads })
+      renderSupport({ buyer: req.buyerProfile, csrf, threads, lang: req.buyerLang })
     );
   } catch (err) {
     console.error('[Buyer] support error:', err.message);
@@ -3536,6 +3567,7 @@ app.get('/buyer/support/:id', requireBuyerPage, async (req, res) => {
         csrf,
         thread,
         messages,
+        lang: req.buyerLang,
       })
     );
   } catch (err) {
@@ -3585,7 +3617,7 @@ app.get('/buyer/profile', requireBuyerPage, async (req, res) => {
   const csrf = buyerCsrfToken(req, res);
   res.setHeader('Cache-Control', 'no-store');
   return res.type('html').send(
-    renderBuyerProfile({ buyer: req.buyerProfile, csrf })
+    renderBuyerProfile({ buyer: req.buyerProfile, csrf, lang: req.buyerLang })
   );
 });
 
@@ -3594,7 +3626,7 @@ app.post('/buyer/profile', requireBuyerPage, async (req, res) => {
     return res.status(400).send('Session expired');
   }
   const displayName = String(req.body?.displayName || '').trim().slice(0, 80);
-  const language = String(req.body?.language || 'bn').trim().slice(0, 8);
+  const language = buyerLang(String(req.body?.language || 'bn'));
   const timezone = String(req.body?.timezone || '').trim().slice(0, 64);
   if (!displayName) {
     return res.status(400).send('Display name is required');
@@ -3606,7 +3638,7 @@ app.post('/buyer/profile', requireBuyerPage, async (req, res) => {
       .set(
         {
           displayName,
-          language: language === 'en' ? 'en' : 'bn',
+          language,
           timezone: timezone || 'Asia/Dhaka',
           updatedAt: new Date().toISOString(),
         },

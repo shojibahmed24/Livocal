@@ -3,6 +3,7 @@ import crypto from 'crypto';
 export const BUYER_SESSION_COOKIE = 'livocal_buyer_session';
 export const BUYER_PENDING_COOKIE = 'livocal_buyer_pending';
 export const BUYER_CSRF_COOKIE = 'livocal_buyer_csrf';
+export const BUYER_LANG_COOKIE = 'livocal_buyer_lang';
 
 const SESSION_VERSION = 'v1';
 const SESSION_SECRET_ENV =
@@ -161,5 +162,12 @@ export function buyerCsrfToken(req, res) {
   const token = createCsrfToken();
   setCsrfCookie(req, res, token);
   return token;
+}
+
+export function setBuyerLangCookie(req, res, lang) {
+  res.append(
+    'Set-Cookie',
+    `${BUYER_LANG_COOKIE}=${encodeURIComponent(lang)}; Path=/; SameSite=Lax; Max-Age=31536000${cookieSecure(req) ? '; Secure' : ''}`
+  );
 }
 
