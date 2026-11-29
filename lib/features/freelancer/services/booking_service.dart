@@ -1,10 +1,15 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:isar/isar.dart';
 
 import 'package:livocal/features/freelancer/models/booking.dart';
 import 'package:livocal/features/freelancer/services/crm_service.dart';
 import 'package:livocal/features/freelancer/services/reminder_service.dart';
+import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 
 /// Host-side booking list with confirm / reschedule / cancel.
@@ -122,8 +127,35 @@ class BookingService {
       });
       booking.synced = true;
       await IsarDb.isar.writeTxn(() => IsarDb.isar.bookings.put(booking));
+      if (booking.status == 'confirmed' || booking.status == 'cancelled') {
+        _notifyBuyer(booking);
+      }
     } catch (e) {
       debugPrint('[BookingService] push failed: $e');
+    }
+  }
+
+  /// Fire-and-forget: tells the relay so the buyer's web dashboard gets an
+  /// in-app notification. A failed notification must never block the booking.
+  static Future<void> _notifyBuyer(Booking booking) async {
+    try {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null || token.isEmpty) return;
+      await http
+          .post(
+            Uri.parse(AppConfig.buyerBookingStatusUrl),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'bookingId': booking.remoteId,
+              'status': booking.status,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+    } catch (e) {
+      debugPrint('[BookingService] buyer notification failed: $e');
     }
   }
 

@@ -61,6 +61,9 @@ class AppConfig {
 
   static String get otpVerifyUrl => '$relayHttpBaseUrl/api/auth/otp/verify';
 
+  static String get buyerBookingStatusUrl =>
+      '$relayHttpBaseUrl/api/buyer/booking-status';
+
   static String get callNotifyIncomingUrl =>
       '$relayHttpBaseUrl/api/call/notify-incoming';
 

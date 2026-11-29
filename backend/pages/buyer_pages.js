@@ -83,6 +83,7 @@ function langSelect(lang) {
 function layout({ title, buyer, csrf, active = '', body, message = '', lang = 'en' }) {
   const nav = [
     ['/buyer', 'dashboard', 'dashboard'],
+    ['/buyer/notifications', 'notifications', 'notifications'],
     ['/buyer/freelancers', 'freelancers', 'freelancers'],
     ['/buyer/saved', 'saved', 'saved'],
     ['/buyer/bookings', 'bookings', 'bookings'],
@@ -394,6 +395,32 @@ export function renderBookingDetail({ buyer, csrf, booking, lang = 'en' }) {
     </div>
   </section>`;
   return layout({ title: t(lang, 'bookingDetails'), buyer, csrf, active: 'bookings', body, lang });
+}
+
+export function renderNotifications({ buyer, csrf, notifications = [], lang = 'en' }) {
+  const rows = notifications.length
+    ? notifications
+        .map((n) => {
+          const params = n.params || {};
+          const title = t(lang, n.titleKey || 'notifications', params);
+          const body = t(lang, n.bodyKey || 'noNotifications', params);
+          return `<a class="list-row notification${n.read ? '' : ' unread'}" href="${esc(n.link || '/buyer')}">
+            <div><strong>${esc(title)}</strong><span class="muted">${esc(body)}</span>
+              <span class="muted">${fmtDate(n.createdAt, lang)}</span></div>
+            ${n.read ? '' : '<span class="dot"></span>'}
+          </a>`;
+        })
+        .join('')
+    : `<p class="empty">${esc(t(lang, 'noNotifications'))}</p>`;
+  const body = `<section class="card">${rows}</section>`;
+  return layout({
+    title: t(lang, 'notifications'),
+    buyer,
+    csrf,
+    active: 'notifications',
+    body,
+    lang,
+  });
 }
 
 export function renderCalls({ buyer, csrf, calls = [], lang = 'en' }) {

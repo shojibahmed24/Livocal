@@ -59,6 +59,8 @@ h2 { font-size: 15px; }
 }
 .mini-card:hover { border-color: #2c4a64; text-decoration: none; }
 .mini-card .muted { display: block; }
+.notification.unread { border-color: rgba(24,201,139,.35); background: rgba(24,201,139,.05); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: 0 0 auto; }
 .page { max-width: 1060px; margin: 0 auto; padding: 26px 18px 60px; }
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; margin-bottom: 18px; }
 .page-head p { margin: 4px 0 0; }
