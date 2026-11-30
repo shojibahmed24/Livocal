@@ -75,7 +75,9 @@ import {
   setPendingLoginCookie,
   verifyCsrf as verifyBuyerCsrf,
 } from './services/buyer/session.js';
-import { buyerLang } from './services/buyer/i18n.js';
+import { buyerLang, buyerT } from './services/buyer/i18n.js';
+import { zonedWallTimeToUtc } from './services/buyer/timezone.js';
+import { validateReschedule } from './services/buyer/reschedule.js';
 import {
   ensureBuyerProfile,
   hashPhone,
@@ -2954,7 +2956,13 @@ app.post('/api/buyer/booking-status', authenticateRequest, pushLimiter, async (r
   if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
   const bookingId = String(req.body?.bookingId || '').trim();
   const status = String(req.body?.status || '').trim();
-  if (!bookingId || !['confirmed', 'cancelled'].includes(status)) {
+  const allowedStatuses = [
+    'confirmed',
+    'cancelled',
+    'rescheduled',
+    'reschedule_declined',
+  ];
+  if (!bookingId || !allowedStatuses.includes(status)) {
     return res.status(400).json({ error: 'invalid' });
   }
   try {
@@ -2971,12 +2979,33 @@ app.post('/api/buyer/booking-status', authenticateRequest, pushLimiter, async (r
     if (booking.lastNotifiedStatus === status) {
       return res.json({ ok: true, notified: false, duplicate: true });
     }
-    const confirmed = status === 'confirmed';
+    const kind = {
+      confirmed: [
+        'booking_confirmed',
+        'bookingConfirmedTitle',
+        'bookingConfirmedBody',
+      ],
+      cancelled: [
+        'booking_cancelled',
+        'bookingCancelledTitle',
+        'bookingCancelledBody',
+      ],
+      rescheduled: [
+        'booking_rescheduled',
+        'rescheduleApprovedTitle',
+        'rescheduleApprovedBody',
+      ],
+      reschedule_declined: [
+        'reschedule_declined',
+        'rescheduleDeclinedTitle',
+        'rescheduleDeclinedBody',
+      ],
+    }[status];
     await createBuyerNotification(firestoreDb, {
       buyerUid: booking.buyerUid,
-      type: confirmed ? 'booking_confirmed' : 'booking_cancelled',
-      titleKey: confirmed ? 'bookingConfirmedTitle' : 'bookingCancelledTitle',
-      bodyKey: confirmed ? 'bookingConfirmedBody' : 'bookingCancelledBody',
+      type: kind[0],
+      titleKey: kind[1],
+      bodyKey: kind[2],
       params: { host: booking.hostName || 'Freelancer' },
       link: `/buyer/bookings/${encodeURIComponent(bookingId)}`,
       dedupeKey: `booking_${bookingId}_${status}`,
@@ -3018,6 +3047,13 @@ const buyerLoginVerifyLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'OTP_RATE_LIMIT', message: 'Too many verification attempts. Try again later.' },
+});
+const buyerRescheduleLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'RATE_LIMIT', message: 'Too many reschedule requests. Try again later.' },
 });
 
 function safeBuyerNext(value) {
@@ -3615,12 +3651,22 @@ app.get('/buyer/bookings/:id', requireBuyerPage, async (req, res) => {
     }
     const [hydrated] = await hydrateBookings([booking]);
     const csrf = buyerCsrfToken(req, res);
+    const errorKey = String(req.query.error || '');
+    const message =
+      String(req.query.rescheduled || '') === '1'
+        ? buyerT(req.buyerLang, 'rescheduleRequestSent')
+        : String(req.query.reschedule_cancelled || '') === '1'
+          ? buyerT(req.buyerLang, 'rescheduleRequestCancelled')
+          : errorKey
+            ? buyerT(req.buyerLang, errorKey)
+            : '';
     res.setHeader('Cache-Control', 'no-store');
     return res.type('html').send(
       renderBookingDetail({
         buyer: req.buyerProfile,
         csrf,
         booking: hydrated,
+        message,
         lang: req.buyerLang,
       })
     );
@@ -3658,6 +3704,147 @@ app.post('/buyer/bookings/:id/cancel', requireBuyerPage, async (req, res) => {
     return res.status(500).send('error');
   }
 });
+
+function buyerRescheduleErrorKey(reason) {
+  return (
+    {
+      invalid_time: 'rescheduleInvalidTime',
+      too_soon: 'rescheduleTooSoon',
+      slot_taken: 'slotTaken',
+      cancelled: 'bookingCancelled',
+      pending: 'reschedulePending',
+      duration: 'rescheduleInvalidTime',
+    }[reason] || 'rescheduleInvalidTime'
+  );
+}
+
+app.post(
+  '/buyer/bookings/:id/reschedule',
+  requireBuyerPage,
+  buyerRescheduleLimiter,
+  async (req, res) => {
+    if (!verifyBuyerCsrf(req, req.body?.csrf)) {
+      return res.status(400).send('Session expired');
+    }
+    try {
+      const ref = firestoreDb
+        .collection('bookings')
+        .doc(String(req.params.id));
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).send('Not found');
+      const booking = { id: snap.id, ...(snap.data() || {}) };
+      if (booking.buyerUid !== req.buyerProfile.uid) {
+        return res.status(404).send('Not found');
+      }
+
+      const timezone = req.buyerProfile.timezone || 'Asia/Dhaka';
+      const start = zonedWallTimeToUtc(
+        req.body?.newDate,
+        req.body?.newTime,
+        timezone
+      );
+      const originalStart =
+        booking.startAt?.toMillis?.() ?? new Date(booking.startAt).getTime();
+      const originalEnd =
+        booking.endAt?.toMillis?.() ?? new Date(booking.endAt).getTime();
+      const duration =
+        Math.max(0, originalEnd - originalStart) || 60 * 60 * 1000;
+      const end = start ? new Date(start.getTime() + duration) : null;
+
+      let conflicts = [];
+      if (booking.hostUid) {
+        const conflictSnap = await firestoreDb
+          .collection('bookings')
+          .where('hostUid', '==', booking.hostUid)
+          .limit(100)
+          .get();
+        conflicts = conflictSnap.docs.map((doc) => ({
+          id: doc.id,
+          ...(doc.data() || {}),
+        }));
+      }
+
+      const check = validateReschedule({
+        booking,
+        requestedStartAt: start,
+        requestedEndAt: end,
+        conflicts,
+      });
+      if (!check.ok) {
+        return res.redirect(
+          303,
+          `/buyer/bookings/${encodeURIComponent(
+            booking.id
+          )}?error=${buyerRescheduleErrorKey(check.reason)}`
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      await ref.set(
+        {
+          rescheduleStatus: 'pending',
+          requestedStartAt: start.toISOString(),
+          requestedEndAt: end.toISOString(),
+          rescheduleNote: String(req.body?.note || '').trim().slice(0, 300),
+          rescheduleRequestedAt: nowIso,
+          rescheduleRequestedBy: 'buyer',
+          updatedAt: nowIso,
+        },
+        { merge: true }
+      );
+      return res.redirect(
+        303,
+        `/buyer/bookings/${encodeURIComponent(booking.id)}?rescheduled=1`
+      );
+    } catch (err) {
+      console.error('[Buyer] reschedule error:', err.message);
+      return res.status(500).send('error');
+    }
+  }
+);
+
+app.post(
+  '/buyer/bookings/:id/reschedule/cancel',
+  requireBuyerPage,
+  buyerRescheduleLimiter,
+  async (req, res) => {
+    if (!verifyBuyerCsrf(req, req.body?.csrf)) {
+      return res.status(400).send('Session expired');
+    }
+    try {
+      const ref = firestoreDb
+        .collection('bookings')
+        .doc(String(req.params.id));
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).send('Not found');
+      const booking = snap.data() || {};
+      if (booking.buyerUid !== req.buyerProfile.uid) {
+        return res.status(404).send('Not found');
+      }
+      if (booking.rescheduleStatus === 'pending') {
+        const nowIso = new Date().toISOString();
+        await ref.set(
+          {
+            rescheduleStatus: 'withdrawn',
+            rescheduleResolvedAt: nowIso,
+            rescheduleResolvedBy: 'buyer',
+            updatedAt: nowIso,
+          },
+          { merge: true }
+        );
+      }
+      return res.redirect(
+        303,
+        `/buyer/bookings/${encodeURIComponent(
+          req.params.id
+        )}?reschedule_cancelled=1`
+      );
+    } catch (err) {
+      console.error('[Buyer] reschedule cancel error:', err.message);
+      return res.status(500).send('error');
+    }
+  }
+);
 
 app.get('/buyer/calls', requireBuyerPage, async (req, res) => {
   try {

@@ -30,7 +30,17 @@ function localeFor(lang) {
   }[buyerLang(lang)] || 'en-GB';
 }
 
-function fmtDate(value, lang = 'en') {
+function safeTimeZone(tz) {
+  const zone = String(tz || '').trim() || 'Asia/Dhaka';
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone }).format(new Date());
+    return zone;
+  } catch (_) {
+    return 'Asia/Dhaka';
+  }
+}
+
+function fmtDate(value, lang = 'en', tz = 'Asia/Dhaka') {
   if (!value) return '';
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return esc(value);
@@ -40,8 +50,9 @@ function fmtDate(value, lang = 'en') {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    timeZone: 'UTC',
-  }) + ' UTC';
+    timeZone: safeTimeZone(tz),
+    timeZoneName: 'short',
+  });
 }
 
 function money(amount, currency) {
@@ -215,7 +226,7 @@ export function renderDashboard({ buyer, csrf, bookings = [], saved = [], receip
         .map(
           (b) => `<a class="list-row" href="/buyer/bookings/${esc(b.id)}">
             <div><strong>${esc(b.hostName || t(lang, 'freelancers'))}</strong>
-              <span class="muted">${fmtDate(b.startAt, lang)}</span></div>
+              <span class="muted">${fmtDate(b.startAt, lang, buyer?.timezone)}</span></div>
             ${badge(b.status)}
           </a>`
         )
@@ -239,7 +250,7 @@ export function renderDashboard({ buyer, csrf, bookings = [], saved = [], receip
         .slice(0, 4)
         .map(
           (r) => `<div class="list-row"><div><strong>${esc(r.label)}</strong>
-            <span class="muted">${fmtDate(r.createdAt, lang)}</span></div>
+            <span class="muted">${fmtDate(r.createdAt, lang, buyer?.timezone)}</span></div>
             <span>${money(r.amount, r.currency)}</span></div>`
         )
         .join('')}</div>`
@@ -344,7 +355,12 @@ export function renderBookings({ buyer, csrf, bookings = [], message = '', lang 
         .map(
           (b) => `<div class="list-row">
             <a href="/buyer/bookings/${esc(b.id)}"><strong>${esc(b.hostName || t(lang, 'freelancers'))}</strong>
-              <span class="muted">${fmtDate(b.startAt, lang)} → ${fmtDate(b.endAt, lang)}</span></a>
+              <span class="muted">${fmtDate(b.startAt, lang, buyer?.timezone)} → ${fmtDate(b.endAt, lang, buyer?.timezone)}</span>
+              ${
+                b.rescheduleStatus === 'pending' && b.requestedStartAt
+                  ? `<span class="muted">${esc(t(lang, 'reschedulePending'))}: ${fmtDate(b.requestedStartAt, lang, buyer?.timezone)}</span>`
+                  : ''
+              }</a>
             <div class="row-actions">${badge(b.status)}
               ${
                 b.status !== 'cancelled'
@@ -372,15 +388,55 @@ export function renderBookings({ buyer, csrf, bookings = [], message = '', lang 
   return layout({ title: t(lang, 'bookings'), buyer, csrf, active: 'bookings', body, message, lang });
 }
 
-export function renderBookingDetail({ buyer, csrf, booking, lang = 'en' }) {
+export function renderBookingDetail({
+  buyer,
+  csrf,
+  booking,
+  message = '',
+  lang = 'en',
+}) {
+  const timezone = safeTimeZone(buyer?.timezone);
+  const pending =
+    booking.rescheduleStatus === 'pending' && booking.requestedStartAt;
+  const rescheduleBlock =
+    booking.status === 'cancelled'
+      ? ''
+      : pending
+        ? `<div class="reschedule-box">
+             <strong>${esc(t(lang, 'rescheduleRequested'))}</strong>
+             <div class="muted">${fmtDate(booking.requestedStartAt, lang, timezone)} → ${fmtDate(booking.requestedEndAt, lang, timezone)}</div>
+             ${booking.rescheduleNote ? `<div class="muted">${esc(booking.rescheduleNote)}</div>` : ''}
+             <form method="POST" action="/buyer/bookings/${esc(booking.id)}/reschedule/cancel">
+               <input type="hidden" name="csrf" value="${esc(csrf)}">
+               <button class="btn btn-ghost" type="submit">${esc(t(lang, 'cancelRescheduleRequest'))}</button>
+             </form>
+           </div>`
+        : `<div class="reschedule-box">
+             <strong>${esc(t(lang, 'requestNewTime'))}</strong>
+             <form method="POST" action="/buyer/bookings/${esc(booking.id)}/reschedule" class="reschedule-form">
+               <input type="hidden" name="csrf" value="${esc(csrf)}">
+               <label>${esc(t(lang, 'newDate'))}
+                 <input type="date" name="newDate" required>
+               </label>
+               <label>${esc(t(lang, 'newTime'))}
+                 <input type="time" name="newTime" required>
+               </label>
+               <label>${esc(t(lang, 'rescheduleNote'))}
+                 <input name="note" maxlength="300">
+               </label>
+               <p class="hint">${esc(t(lang, 'timezoneHint', { timezone }))}</p>
+               <button class="btn" type="submit">${esc(t(lang, 'requestReschedule'))}</button>
+             </form>
+           </div>`;
   const body = `<section class="card">
     <div class="card-head"><h2>${esc(booking.hostName || t(lang, 'bookingDetails'))}</h2>${badge(booking.status)}</div>
     <dl class="details">
-      <dt>${esc(t(lang, 'start'))}</dt><dd>${fmtDate(booking.startAt, lang)}</dd>
-      <dt>${esc(t(lang, 'end'))}</dt><dd>${fmtDate(booking.endAt, lang)}</dd>
+      <dt>${esc(t(lang, 'start'))}</dt><dd>${fmtDate(booking.startAt, lang, timezone)}</dd>
+      <dt>${esc(t(lang, 'end'))}</dt><dd>${fmtDate(booking.endAt, lang, timezone)}</dd>
       <dt>${esc(t(lang, 'note'))}</dt><dd>${esc(booking.note || '—')}</dd>
       <dt>${esc(t(lang, 'reference'))}</dt><dd class="mono">${esc(booking.id)}</dd>
     </dl>
+    ${rescheduleBlock}
     <div class="card-actions">
       <a class="btn btn-ghost" href="/buyer/bookings">${esc(t(lang, 'backToBookings'))}</a>
       ${
@@ -398,7 +454,15 @@ export function renderBookingDetail({ buyer, csrf, booking, lang = 'en' }) {
       }
     </div>
   </section>`;
-  return layout({ title: t(lang, 'bookingDetails'), buyer, csrf, active: 'bookings', body, lang });
+  return layout({
+    title: t(lang, 'bookingDetails'),
+    buyer,
+    csrf,
+    active: 'bookings',
+    body,
+    message,
+    lang,
+  });
 }
 
 export function renderNotifications({ buyer, csrf, notifications = [], lang = 'en' }) {
@@ -410,7 +474,7 @@ export function renderNotifications({ buyer, csrf, notifications = [], lang = 'e
           const body = t(lang, n.bodyKey || 'noNotifications', params);
           return `<a class="list-row notification${n.read ? '' : ' unread'}" href="${esc(n.link || '/buyer')}">
             <div><strong>${esc(title)}</strong><span class="muted">${esc(body)}</span>
-              <span class="muted">${fmtDate(n.createdAt, lang)}</span></div>
+              <span class="muted">${fmtDate(n.createdAt, lang, buyer?.timezone)}</span></div>
             ${n.read ? '' : '<span class="dot"></span>'}
           </a>`;
         })
@@ -433,7 +497,7 @@ export function renderCalls({ buyer, csrf, calls = [], lang = 'en' }) {
         .map(
           (c) => `<div class="list-row">
             <div><strong>${esc(c.label)}</strong>
-              <span class="muted">${esc(c.source === 'browser' ? t(lang, 'browserCall') : t(lang, 'appCall'))} · ${fmtDate(c.startedAt, lang)}</span></div>
+              <span class="muted">${esc(c.source === 'browser' ? t(lang, 'browserCall') : t(lang, 'appCall'))} · ${fmtDate(c.startedAt, lang, buyer?.timezone)}</span></div>
             <div class="row-actions"><span>${duration(c.durationSeconds)}</span>${badge(c.status)}</div>
           </div>`
         )
@@ -448,7 +512,7 @@ export function renderReceipts({ buyer, csrf, receipts = [], lang = 'en' }) {
     ? receipts
         .map(
           (r) => `<tr>
-            <td>${fmtDate(r.createdAt, lang)}</td>
+            <td>${fmtDate(r.createdAt, lang, buyer?.timezone)}</td>
             <td><strong>${esc(r.label)}</strong><br><span class="muted">${esc(r.reference || '')}</span></td>
             <td>${money(r.amount, r.currency)}</td>
             <td>${badge(r.status)}</td>
@@ -471,7 +535,7 @@ export function renderSupport({ buyer, csrf, threads = [], message = '', lang = 
         .map(
           (ticket) => `<a class="list-row" href="/buyer/support/${esc(ticket.id)}">
             <div><strong>${esc(ticket.subject)}</strong>
-              <span class="muted">${esc(t(lang, ticket.category || 'other'))} · ${fmtDate(ticket.lastMessageAt || ticket.createdAt, lang)}</span></div>
+              <span class="muted">${esc(t(lang, ticket.category || 'other'))} · ${fmtDate(ticket.lastMessageAt || ticket.createdAt, lang, buyer?.timezone)}</span></div>
             ${badge(ticket.status)}
           </a>`
         )
@@ -510,7 +574,7 @@ export function renderSupportThread({ buyer, csrf, thread, messages = [], lang =
   const items = messages
     .map(
       (m) => `<div class="message ${m.senderRole === 'admin' ? 'message-admin' : ''}">
-        <div class="message-meta">${esc(m.senderRole === 'admin' ? 'Livocal support' : 'You')} · ${fmtDate(m.createdAt, lang)}</div>
+        <div class="message-meta">${esc(m.senderRole === 'admin' ? 'Livocal support' : 'You')} · ${fmtDate(m.createdAt, lang, buyer?.timezone)}</div>
         <div class="message-body">${esc(m.body)}</div>
       </div>`
     )

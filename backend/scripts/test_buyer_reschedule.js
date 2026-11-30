@@ -35,4 +35,153 @@ test('invalid input fails closed', () => {
   );
 });
 
+const { validateReschedule } = await import(
+  '../services/buyer/reschedule.js'
+);
+
+const now = Date.UTC(2026, 11, 1, 0, 0, 0);
+const booking = {
+  id: 'b1',
+  status: 'confirmed',
+  startAt: '2026-12-02T04:00:00.000Z',
+  endAt: '2026-12-02T05:00:00.000Z',
+};
+const requestedStart = new Date('2026-12-03T04:00:00.000Z');
+const requestedEnd = new Date('2026-12-03T05:00:00.000Z');
+const valid = {
+  booking,
+  requestedStartAt: requestedStart,
+  requestedEndAt: requestedEnd,
+  now,
+  conflicts: [],
+};
+
+test('accepts a valid future slot', () => {
+  const result = validateReschedule(valid);
+  assert.equal(result.ok, true);
+  assert.equal(result.requestedStartAt.toISOString(), requestedStart.toISOString());
+});
+
+test('rejects cancelled and pending-request bookings', () => {
+  assert.equal(
+    validateReschedule({ ...valid, booking: { ...booking, status: 'cancelled' } })
+      .reason,
+    'cancelled'
+  );
+  assert.equal(
+    validateReschedule({
+      ...valid,
+      booking: { ...booking, rescheduleStatus: 'pending' },
+    }).reason,
+    'pending'
+  );
+});
+
+test('rejects past times, wrong duration and overlap', () => {
+  assert.equal(
+    validateReschedule({
+      ...valid,
+      requestedStartAt: new Date('2026-11-30T04:00:00.000Z'),
+      requestedEndAt: new Date('2026-11-30T05:00:00.000Z'),
+    }).reason,
+    'too_soon'
+  );
+  assert.equal(
+    validateReschedule({
+      ...valid,
+      requestedEndAt: new Date('2026-12-03T06:00:00.000Z'),
+    }).reason,
+    'duration'
+  );
+  assert.equal(
+    validateReschedule({
+      ...valid,
+      conflicts: [
+        {
+          id: 'b2',
+          status: 'confirmed',
+          startAt: '2026-12-03T04:30:00.000Z',
+          endAt: '2026-12-03T05:30:00.000Z',
+        },
+      ],
+    }).reason,
+    'slot_taken'
+  );
+});
+
+test('rejects malformed times', () => {
+  assert.equal(
+    validateReschedule({
+      ...valid,
+      requestedStartAt: 'not-a-date',
+      requestedEndAt: requestedEnd,
+    }).reason,
+    'invalid_time'
+  );
+});
+
+const { renderBookingDetail, renderBookings } = await import(
+  '../pages/buyer_pages.js'
+);
+
+const buyer = { timezone: 'Asia/Dhaka', unreadNotifications: 0 };
+const baseBooking = {
+  id: 'b1',
+  hostName: 'Host',
+  hostSlug: '',
+  status: 'confirmed',
+  startAt: '2026-12-02T04:00:00.000Z',
+  endAt: '2026-12-02T05:00:00.000Z',
+  note: '',
+  buyerUid: 'u1',
+};
+
+test('booking detail shows the reschedule form in the buyer timezone', () => {
+  const html = renderBookingDetail({
+    buyer,
+    csrf: 'csrf',
+    booking: baseBooking,
+    lang: 'en',
+  });
+  assert.match(html, /Request a new time/);
+  assert.match(html, /name="newDate"/);
+  assert.match(html, /name="newTime"/);
+  assert.match(html, /Asia\/Dhaka/);
+});
+
+test('pending request replaces the form and shows the requested time', () => {
+  const html = renderBookingDetail({
+    buyer,
+    csrf: 'csrf',
+    booking: {
+      ...baseBooking,
+      rescheduleStatus: 'pending',
+      requestedStartAt: '2026-12-03T04:00:00.000Z',
+      requestedEndAt: '2026-12-03T05:00:00.000Z',
+      rescheduleNote: 'Morning please',
+    },
+    lang: 'en',
+  });
+  assert.match(html, /You requested a new time/);
+  assert.match(html, /Morning please/);
+  assert.match(html, /reschedule\/cancel/);
+  assert.doesNotMatch(html, /name="newDate"/);
+});
+
+test('bookings list shows a pending reschedule line', () => {
+  const html = renderBookings({
+    buyer,
+    csrf: 'csrf',
+    bookings: [
+      {
+        ...baseBooking,
+        rescheduleStatus: 'pending',
+        requestedStartAt: '2026-12-03T04:00:00.000Z',
+      },
+    ],
+    lang: 'en',
+  });
+  assert.match(html, /Reschedule pending/);
+});
+
 console.log(`\n${passed} checks passed`);
