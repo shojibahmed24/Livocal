@@ -114,6 +114,16 @@ import { getMessaging } from 'firebase-admin/messaging';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
+import {
+  consumePlayProduct,
+  playBillingConfigured,
+  playBillingEnabled,
+  playProductFor,
+  purchaseDocId,
+  verifyPlayProductPurchase,
+} from './services/billing/play.js';
+import { creditPlayPurchase } from './services/billing/credit.js';
+import { OFFICIAL_PACKS } from './services/billing/packs.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1218,6 +1228,8 @@ app.get('/health', async (req, res) => {
     adminSessionConfigured: ADMIN_SESSION_CONFIGURED,
     buyerPortalEnabled: BUYER_PORTAL_ENABLED,
     buyerSessionConfigured: BUYER_SESSION_CONFIGURED,
+    playBillingEnabled: playBillingEnabled(),
+    playBillingConfigured: playBillingConfigured(),
     appCheckEnforced: APP_CHECK_ENFORCE,
     publicBaseUrl: CANONICAL_ORIGIN,
     privacyRoute: true,
@@ -4914,6 +4926,132 @@ app.get('/api/wallet/balance', authenticateRequest, async (req, res) => {
   }
 });
 
+﻿const playVerifyLimiter = makeUserLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  message: 'Too many Google Play purchase verifications. Please try again later.',
+});
+
+app.post(
+  '/api/wallet/play/verify',
+  authenticateRequest,
+  playVerifyLimiter,
+  async (req, res) => {
+    if (!firestoreDb) {
+      return res.status(503).json({ error: 'FIRESTORE_UNAVAILABLE' });
+    }
+    if (!playBillingConfigured()) {
+      return res.status(503).json({ error: 'PLAY_BILLING_NOT_CONFIGURED' });
+    }
+
+    const productId = String(req.body?.productId || '').trim();
+    const purchaseToken = String(req.body?.purchaseToken || '').trim();
+    if (!productId || productId.length > 64) {
+      return res.status(400).json({ error: 'INVALID_PRODUCT_ID' });
+    }
+    if (!purchaseToken || purchaseToken.length > 4096) {
+      return res.status(400).json({ error: 'INVALID_PURCHASE_TOKEN' });
+    }
+
+    const product = playProductFor(productId);
+    if (!product) {
+      return res.status(400).json({ error: 'UNKNOWN_PRODUCT' });
+    }
+
+    const tokenHash = purchaseDocId(purchaseToken);
+    try {
+      // Fast replay path; the transaction below is the real lock.
+      const existing = await firestoreDb
+        .collection('play_purchases')
+        .doc(tokenHash)
+        .get();
+      if (existing.exists) {
+        const data = existing.data() || {};
+        if (data.uid && data.uid !== req.user.uid) {
+          return res.status(409).json({ error: 'PURCHASE_OWNED_BY_ANOTHER_ACCOUNT' });
+        }
+        // Retry consume: a previous credit may have committed while the
+        // consume call failed. Play keeps the token owned until this succeeds.
+        const consumed = await consumePlayProduct({
+          productId: String(data.productId || productId),
+          purchaseToken,
+        });
+        if (!consumed) {
+          console.warn(
+            '[Play Billing] consume retry failed for',
+            tokenHash.slice(0, 12)
+          );
+        }
+        return res.json({
+          success: true,
+          alreadyCredited: true,
+          minutes: Number(data.minutes) || 0,
+          balance: Number(data.balanceAfter) || 0,
+        });
+      }
+
+      const verified = await verifyPlayProductPurchase({
+        productId,
+        purchaseToken,
+      });
+      if (!verified.ok) {
+        console.warn('[Play Billing] verification rejected:', verified.reason);
+        return res.status(400).json({
+          error: 'PLAY_PURCHASE_INVALID',
+          reason: verified.reason,
+        });
+      }
+
+      const credit = await creditPlayPurchase({
+        firestore: firestoreDb,
+        uid: req.user.uid,
+        userPhone: req.user.phone_number || '',
+        productId,
+        packId: product.packId,
+        minutes: product.minutes,
+        orderId: verified.orderId,
+        purchaseTokenHash: tokenHash,
+        priceUsdt: product.priceUsdt,
+      });
+
+      // The transaction is the race-safe lock: a concurrent request may have
+      // credited first. Never report another account's purchase as this user's.
+      if (
+        credit.already &&
+        credit.ownerUid &&
+        credit.ownerUid !== req.user.uid
+      ) {
+        return res.status(409).json({
+          error: 'PURCHASE_OWNED_BY_ANOTHER_ACCOUNT',
+        });
+      }
+
+      // Consume after the credit commits, and retry on replays so a transient
+      // Google failure does not leave the product stuck as owned.
+      const consumed = await consumePlayProduct({
+        productId: String(credit.productId || productId),
+        purchaseToken,
+      });
+      if (!consumed) {
+        console.warn(
+          '[Play Billing] consume failed for',
+          tokenHash.slice(0, 12)
+        );
+      }
+
+      return res.json({
+        success: true,
+        alreadyCredited: credit.already,
+        minutes: credit.minutes,
+        balance: credit.balance,
+      });
+    } catch (err) {
+      console.error('[Play Billing] verify failed:', err.message);
+      return res.status(502).json({ error: 'PLAY_VERIFY_FAILED' });
+    }
+  }
+);
+
 // In-call 60s Heartbeat Minute Metering endpoint (Authoritative atomic transaction)
 app.post('/api/wallet/deduct-minute', authenticateRequest, async (req, res) => {
   const callerUid = req.user.uid;
@@ -5270,30 +5408,8 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
   }
 });
 
-// Official SaaS Minute Packs & Server-Side Pricing (Source of Truth)
-const OFFICIAL_PACKS = {
-  'starter_60': {
-    id: 'starter_60',
-    name: 'স্টার্টার প্যাক (Starter Pack)',
-    baseMinutes: 60,
-    priceBdt: 1200,
-    priceUsdt: 10,
-  },
-  'pro_180': {
-    id: 'pro_180',
-    name: 'ফ্রিল্যান্সার প্রো (Freelancer Pro)',
-    baseMinutes: 180,
-    priceBdt: 3000,
-    priceUsdt: 25,
-  },
-  'agency_500': {
-    id: 'agency_500',
-    name: 'এজেন্সি প্যাক (Agency / Heavy Pack)',
-    baseMinutes: 500,
-    priceBdt: 7200,
-    priceUsdt: 60,
-  },
-};
+// Official SaaS minute packs come from services/billing/packs.js so the app,
+// the manual payment requests and Google Play share one definition.
 
 // Official Promo Codes & Bonuses (Server-side single-use verification)
 const OFFICIAL_PROMOS = {
@@ -5769,7 +5885,12 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
 
     rechargesSnap.forEach((doc) => {
       const data = doc.data();
-      totalRechargeRevenueBdt += (Number(data.amountPaid) || 0);
+      const amount = Number(data.amountPaid) || 0;
+      const currency = String(data.currency || 'BDT').toUpperCase();
+      // USD/USDT rows store the USD list price; the official pack prices map
+      // to BDT at 120. BDT rows are already in taka.
+      totalRechargeRevenueBdt +=
+        currency === 'USD' || currency === 'USDT' ? amount * 120 : amount;
       totalPaidMinutesPurchased += (Number(data.minutesAdded) || 0);
     });
 
