@@ -8388,12 +8388,162 @@ class AppStrings {
     },
   };
 
-  /// Base maps merged with [_extraValues] so every locale exposes the same keys.
+  /// Google Play purchase strings, kept together so the payment flow owns its
+  /// copy without editing the large base dictionaries.
+  static const Map<String, Map<String, String>> _playValues = {
+    'en': {
+      'googlePlaySubtitle': 'Play Store balance / card',
+      'googlePlayPackUnavailable':
+          'This pack is not available in Google Play yet.',
+      'googlePlayOpenFailed': 'Could not open Google Play. Please try again.',
+      'googlePlayPending':
+          'Payment is pending. Minutes will be added after Google confirms it.',
+      'googlePlayCanceled': 'Google Play purchase canceled.',
+      'googlePlayFailed': 'Google Play purchase failed.',
+      'googlePlayVerifyFailed': 'Purchase verification failed.',
+      'googlePlayMinutesAdded': '{minutes} minutes added to your wallet.',
+      'googlePlayAlreadyCredited':
+          'This purchase was already credited. The minutes are in your wallet.',
+      'buyWithGooglePlay': 'Buy with Google Play',
+      'googlePlayPrice': 'Price',
+      'googlePlayLoading': 'Loading...',
+      'googlePlayUnavailable': 'Unavailable',
+      'googlePlayInfo':
+          '{minutes} minutes will be added to your wallet after Google confirms the payment.',
+    },
+    'bn': {
+      'googlePlaySubtitle': 'Play Store ব্যালেন্স / কার্ড',
+      'googlePlayPackUnavailable': 'এই প্যাকটি এখনো Google Play-তে নেই।',
+      'googlePlayOpenFailed': 'Google Play খোলা যায়নি। আবার চেষ্টা করুন।',
+      'googlePlayPending':
+          'পেমেন্ট অপেক্ষমাণ। Google নিশ্চিত করলে মিনিট যোগ হবে।',
+      'googlePlayCanceled': 'Google Play purchase বাতিল হয়েছে।',
+      'googlePlayFailed': 'Google Play purchase ব্যর্থ হয়েছে।',
+      'googlePlayVerifyFailed': 'Purchase যাচাই করা যায়নি।',
+      'googlePlayMinutesAdded':
+          '{minutes} মিনিট আপনার ওয়ালেটে যোগ হয়েছে।',
+      'googlePlayAlreadyCredited':
+          'এই purchase আগেই যোগ হয়েছে। মিনিটগুলো আপনার ওয়ালেটে আছে।',
+      'buyWithGooglePlay': 'Google Play দিয়ে কিনুন',
+      'googlePlayPrice': 'দাম',
+      'googlePlayLoading': 'লোড হচ্ছে...',
+      'googlePlayUnavailable': 'উপলব্ধ নয়',
+      'googlePlayInfo':
+          'Google পেমেন্ট নিশ্চিত করলে {minutes} মিনিট আপনার ওয়ালেটে যোগ হবে।',
+    },
+    'hi': {
+      'googlePlaySubtitle': 'Play Store बैलेंस / कार्ड',
+      'googlePlayPackUnavailable':
+          'यह पैक अभी Google Play में उपलब्ध नहीं है।',
+      'googlePlayOpenFailed': 'Google Play नहीं खुल सका। फिर कोशिश करें।',
+      'googlePlayPending':
+          'भुगतान लंबित है। Google पुष्टि करने पर मिनट जुड़ेंगे।',
+      'googlePlayCanceled': 'Google Play खरीद रद्द हुई।',
+      'googlePlayFailed': 'Google Play खरीद विफल रही।',
+      'googlePlayVerifyFailed': 'खरीद की पुष्टि नहीं हो सकी।',
+      'googlePlayMinutesAdded': '{minutes} मिनट आपके वॉलेट में जुड़ गए।',
+      'googlePlayAlreadyCredited':
+          'यह खरीद पहले ही जोड़ी जा चुकी है। मिनट आपके वॉलेट में हैं।',
+      'buyWithGooglePlay': 'Google Play से खरीदें',
+      'googlePlayPrice': 'कीमत',
+      'googlePlayLoading': 'लोड हो रहा है...',
+      'googlePlayUnavailable': 'उपलब्ध नहीं',
+      'googlePlayInfo':
+          'Google भुगतान की पुष्टि करने पर {minutes} मिनट आपके वॉलेट में जुड़ेंगे।',
+    },
+    'ar': {
+      'googlePlaySubtitle': 'رصيد Play Store / البطاقة',
+      'googlePlayPackUnavailable': 'هذه الحزمة غير متاحة على Google Play بعد.',
+      'googlePlayOpenFailed': 'تعذر فتح Google Play. حاول مرة أخرى.',
+      'googlePlayPending':
+          'الدفع قيد الانتظار. ستُضاف الدقائق بعد تأكيد Google.',
+      'googlePlayCanceled': 'تم إلغاء عملية شراء Google Play.',
+      'googlePlayFailed': 'فشلت عملية شراء Google Play.',
+      'googlePlayVerifyFailed': 'تعذر التحقق من عملية الشراء.',
+      'googlePlayMinutesAdded': 'تمت إضافة {minutes} دقيقة إلى محفظتك.',
+      'googlePlayAlreadyCredited':
+          'تمت إضافة عملية الشراء هذه مسبقًا. الدقائق في محفظتك.',
+      'buyWithGooglePlay': 'اشترِ عبر Google Play',
+      'googlePlayPrice': 'السعر',
+      'googlePlayLoading': 'جارٍ التحميل...',
+      'googlePlayUnavailable': 'غير متاح',
+      'googlePlayInfo':
+          'ستُضاف {minutes} دقيقة إلى محفظتك بعد تأكيد Google للدفع.',
+    },
+    'es': {
+      'googlePlaySubtitle': 'Saldo / tarjeta de Play Store',
+      'googlePlayPackUnavailable':
+          'Este paquete aún no está disponible en Google Play.',
+      'googlePlayOpenFailed':
+          'No se pudo abrir Google Play. Inténtalo de nuevo.',
+      'googlePlayPending':
+          'El pago está pendiente. Los minutos se añadirán cuando Google lo confirme.',
+      'googlePlayCanceled': 'Compra de Google Play cancelada.',
+      'googlePlayFailed': 'La compra de Google Play falló.',
+      'googlePlayVerifyFailed': 'No se pudo verificar la compra.',
+      'googlePlayMinutesAdded': 'Se añadieron {minutes} minutos a tu monedero.',
+      'googlePlayAlreadyCredited':
+          'Esta compra ya se acreditó. Los minutos están en tu monedero.',
+      'buyWithGooglePlay': 'Comprar con Google Play',
+      'googlePlayPrice': 'Precio',
+      'googlePlayLoading': 'Cargando...',
+      'googlePlayUnavailable': 'No disponible',
+      'googlePlayInfo':
+          'Se añadirán {minutes} minutos a tu monedero cuando Google confirme el pago.',
+    },
+    'fr': {
+      'googlePlaySubtitle': 'Solde / carte Play Store',
+      'googlePlayPackUnavailable':
+          "Ce pack n'est pas encore disponible sur Google Play.",
+      'googlePlayOpenFailed': "Impossible d'ouvrir Google Play. Réessayez.",
+      'googlePlayPending':
+          'Le paiement est en attente. Les minutes seront ajoutées après confirmation de Google.',
+      'googlePlayCanceled': 'Achat Google Play annulé.',
+      'googlePlayFailed': "L'achat Google Play a échoué.",
+      'googlePlayVerifyFailed': "Impossible de vérifier l'achat.",
+      'googlePlayMinutesAdded':
+          '{minutes} minutes ajoutées à votre portefeuille.',
+      'googlePlayAlreadyCredited':
+          'Cet achat a déjà été crédité. Les minutes sont dans votre portefeuille.',
+      'buyWithGooglePlay': 'Acheter avec Google Play',
+      'googlePlayPrice': 'Prix',
+      'googlePlayLoading': 'Chargement...',
+      'googlePlayUnavailable': 'Indisponible',
+      'googlePlayInfo':
+          'Les {minutes} minutes seront ajoutées à votre portefeuille après confirmation du paiement par Google.',
+    },
+    'de': {
+      'googlePlaySubtitle': 'Play Store-Guthaben / Karte',
+      'googlePlayPackUnavailable':
+          'Dieses Paket ist noch nicht bei Google Play verfügbar.',
+      'googlePlayOpenFailed':
+          'Google Play konnte nicht geöffnet werden. Versuche es erneut.',
+      'googlePlayPending':
+          'Die Zahlung ist ausstehend. Die Minuten werden nach der Bestätigung durch Google hinzugefügt.',
+      'googlePlayCanceled': 'Google Play-Kauf abgebrochen.',
+      'googlePlayFailed': 'Google Play-Kauf fehlgeschlagen.',
+      'googlePlayVerifyFailed': 'Der Kauf konnte nicht bestätigt werden.',
+      'googlePlayMinutesAdded':
+          '{minutes} Minuten wurden deinem Guthaben hinzugefügt.',
+      'googlePlayAlreadyCredited':
+          'Dieser Kauf wurde bereits gutgeschrieben. Die Minuten sind in deinem Guthaben.',
+      'buyWithGooglePlay': 'Mit Google Play kaufen',
+      'googlePlayPrice': 'Preis',
+      'googlePlayLoading': 'Wird geladen...',
+      'googlePlayUnavailable': 'Nicht verfügbar',
+      'googlePlayInfo':
+          'Die {minutes} Minuten werden deinem Guthaben hinzugefügt, sobald Google die Zahlung bestätigt.',
+    },
+  };
+
+  /// Base maps merged with [_extraValues] and [_playValues] so every locale
+  /// exposes the same keys.
   static final Map<String, Map<String, String>> _mergedValues = {
     for (final entry in _localizedValues.entries)
       entry.key: <String, String>{
         ...entry.value,
         ...?_extraValues[entry.key],
+        ...?_playValues[entry.key],
       },
   };
 

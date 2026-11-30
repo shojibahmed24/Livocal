@@ -16,6 +16,7 @@ const {
   verifyPlayProductPurchase,
   consumePlayProduct,
 } = await import('../services/billing/play.js');
+const { OFFICIAL_PACKS } = await import('../services/billing/packs.js');
 
 let passed = 0;
 async function test(name, fn) {
@@ -30,6 +31,11 @@ await test('maps only the three official products', async () => {
   assert.equal(playProductFor('livocal_minutes_500').minutes, 500);
   assert.equal(playProductFor('livocal_minutes_150'), null);
   assert.equal(Object.keys(PLAY_PRODUCTS).length, 3);
+  for (const [productId, product] of Object.entries(PLAY_PRODUCTS)) {
+    assert.equal(productId.startsWith('livocal_minutes_'), true);
+    assert.equal(product.minutes, OFFICIAL_PACKS[product.packId].baseMinutes);
+    assert.equal(product.priceUsdt, OFFICIAL_PACKS[product.packId].priceUsdt);
+  }
 });
 
 await test('configured requires enabled plus parseable service account', async () => {

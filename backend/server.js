@@ -123,6 +123,7 @@ import {
   verifyPlayProductPurchase,
 } from './services/billing/play.js';
 import { creditPlayPurchase } from './services/billing/credit.js';
+import { OFFICIAL_PACKS } from './services/billing/packs.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -4925,9 +4926,7 @@ app.get('/api/wallet/balance', authenticateRequest, async (req, res) => {
   }
 });
 
-// Google Play consumable purchase verification. The client sends only the
-// product id and the Play purchase token; minutes come from the server map.
-const playVerifyLimiter = makeUserLimiter({
+﻿const playVerifyLimiter = makeUserLimiter({
   windowMs: 60 * 60 * 1000,
   max: 20,
   message: 'Too many Google Play purchase verifications. Please try again later.',
@@ -5409,30 +5408,8 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
   }
 });
 
-// Official SaaS Minute Packs & Server-Side Pricing (Source of Truth)
-const OFFICIAL_PACKS = {
-  'starter_60': {
-    id: 'starter_60',
-    name: 'স্টার্টার প্যাক (Starter Pack)',
-    baseMinutes: 60,
-    priceBdt: 1200,
-    priceUsdt: 10,
-  },
-  'pro_180': {
-    id: 'pro_180',
-    name: 'ফ্রিল্যান্সার প্রো (Freelancer Pro)',
-    baseMinutes: 180,
-    priceBdt: 3000,
-    priceUsdt: 25,
-  },
-  'agency_500': {
-    id: 'agency_500',
-    name: 'এজেন্সি প্যাক (Agency / Heavy Pack)',
-    baseMinutes: 500,
-    priceBdt: 7200,
-    priceUsdt: 60,
-  },
-};
+// Official SaaS minute packs come from services/billing/packs.js so the app,
+// the manual payment requests and Google Play share one definition.
 
 // Official Promo Codes & Bonuses (Server-side single-use verification)
 const OFFICIAL_PROMOS = {

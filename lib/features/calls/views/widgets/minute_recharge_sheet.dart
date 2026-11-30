@@ -132,7 +132,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
     if (product == null) {
       showSnackBar(
         context: context,
-        content: 'This pack is not available in Google Play yet.',
+        content: AppStrings.tr(ref, 'googlePlayPackUnavailable'),
         type: SnacBarType.error,
       );
       return;
@@ -143,7 +143,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
       setState(() => _isProcessing = false);
       showSnackBar(
         context: context,
-        content: 'Could not open Google Play. Please try again.',
+        content: AppStrings.tr(ref, 'googlePlayOpenFailed'),
         type: SnacBarType.error,
       );
     }
@@ -156,8 +156,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
         setState(() => _isProcessing = false);
         showSnackBar(
           context: context,
-          content:
-              'Payment is pending. Minutes will be added after Google confirms it.',
+          content: AppStrings.tr(ref, 'googlePlayPending'),
           type: SnacBarType.info,
         );
         break;
@@ -165,7 +164,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
         setState(() => _isProcessing = false);
         showSnackBar(
           context: context,
-          content: 'Google Play purchase canceled.',
+          content: AppStrings.tr(ref, 'googlePlayCanceled'),
           type: SnacBarType.error,
         );
         break;
@@ -173,7 +172,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
         setState(() => _isProcessing = false);
         showSnackBar(
           context: context,
-          content: event.message ?? 'Google Play purchase failed.',
+          content: event.message ?? AppStrings.tr(ref, 'googlePlayFailed'),
           type: SnacBarType.error,
         );
         break;
@@ -181,7 +180,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
         setState(() => _isProcessing = false);
         showSnackBar(
           context: context,
-          content: event.message ?? 'Purchase verification failed.',
+          content: event.message ?? AppStrings.tr(ref, 'googlePlayVerifyFailed'),
           type: SnacBarType.error,
         );
         break;
@@ -190,7 +189,11 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
         widget.onRecharged?.call();
         showSnackBar(
           context: context,
-          content: '${event.minutes} minutes added to your wallet.',
+          content: AppStrings.trParams(
+            ref,
+            'googlePlayMinutesAdded',
+            {'minutes': '${event.minutes}'},
+          ),
           type: SnacBarType.info,
         );
         Navigator.of(context).pop();
@@ -200,8 +203,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
         widget.onRecharged?.call();
         showSnackBar(
           context: context,
-          content:
-              'This purchase was already credited. The minutes are in your wallet.',
+          content: AppStrings.tr(ref, 'googlePlayAlreadyCredited'),
           type: SnacBarType.info,
         );
         Navigator.of(context).pop();
@@ -683,7 +685,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                   const SizedBox(height: 8),
                   _buildPaymentMethodTile(
                     title: 'Google Play',
-                    subtitle: 'Play Store balance / card',
+                    subtitle: AppStrings.tr(ref, 'googlePlaySubtitle'),
                     icon: Icons.shop_rounded,
                     isDark: isDark,
                   ),
@@ -1132,7 +1134,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
           // Primary Recharge Action Button
           PrimaryButton(
             label: _selectedPaymentMethod == 'Google Play'
-                ? 'Buy with Google Play'
+                ? AppStrings.tr(ref, 'buyWithGooglePlay')
                 : (_selectedPaymentMethod == 'bKash / Nagad'
                     ? AppStrings.trParams(ref, 'submitPaymentBdt',
                         {'amount': _selectedPackAmount.toStringAsFixed(0)})
@@ -1185,7 +1187,11 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
           ),
           const SizedBox(height: 10),
           Text(
-            '$minutes minutes will be added to your wallet after Google confirms the payment.',
+            AppStrings.trParams(
+              ref,
+              'googlePlayInfo',
+              {'minutes': '$minutes'},
+            ),
             style: TextStyle(
               color: isDark ? Colors.white70 : Colors.black54,
               fontSize: 12.5,
@@ -1197,14 +1203,17 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Price',
+                AppStrings.tr(ref, 'googlePlayPrice'),
                 style: TextStyle(
                   color: isDark ? Colors.white60 : Colors.black54,
                   fontSize: 12,
                 ),
               ),
               Text(
-                product?.price ?? (_playLoading ? 'Loading...' : 'Unavailable'),
+                product?.price ??
+                    (_playLoading
+                        ? AppStrings.tr(ref, 'googlePlayLoading')
+                        : AppStrings.tr(ref, 'googlePlayUnavailable')),
                 style: const TextStyle(
                   color: AppColors.primary,
                   fontWeight: FontWeight.bold,
@@ -1216,7 +1225,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
           if (product == null) ...[
             const SizedBox(height: 8),
             Text(
-              'This pack is not available in Google Play yet.',
+              AppStrings.tr(ref, 'googlePlayPackUnavailable'),
               style: TextStyle(
                 color: Colors.orange.shade700,
                 fontSize: 12,

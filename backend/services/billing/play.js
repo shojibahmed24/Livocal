@@ -5,12 +5,9 @@ const ANDROID_PUBLISHER_BASE =
   'https://androidpublisher.googleapis.com/androidpublisher/v3/applications';
 
 // Consumable in-app products. Minutes and pack ids are the server's source of
-// truth; the client only sends the product id and the purchase token.
-export const PLAY_PRODUCTS = {
-  livocal_minutes_60: { packId: 'starter_60', minutes: 60, priceUsdt: 10 },
-  livocal_minutes_180: { packId: 'pro_180', minutes: 180, priceUsdt: 25 },
-  livocal_minutes_500: { packId: 'agency_500', minutes: 500, priceUsdt: 60 },
-};
+// truth; the packs module keeps them aligned with the manual payment packs.
+import { PLAY_PRODUCTS } from './packs.js';
+export { PLAY_PRODUCTS };
 
 export function playProductFor(productId) {
   return PLAY_PRODUCTS[String(productId || '')] || null;
