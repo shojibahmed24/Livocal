@@ -99,6 +99,18 @@ class _BookingsScreenState extends State<BookingsScreen> {
     _snack(_t(ok ? 'bookingRescheduledMsg' : 'slotTaken'));
   }
 
+  Future<void> _approveReschedule(Booking booking) async {
+    final ok = await BookingService.approveReschedule(booking);
+    if (!mounted) return;
+    _snack(_t(ok ? 'bookingRescheduledMsg' : 'slotTaken'));
+  }
+
+  Future<void> _declineReschedule(Booking booking) async {
+    await BookingService.declineReschedule(booking);
+    if (!mounted) return;
+    _snack(_t('rescheduleDeclinedMsg'));
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -150,6 +162,10 @@ class _BookingsScreenState extends State<BookingsScreen> {
                             onConfirm: () => _confirm(booking),
                             onReschedule: () => _reschedule(booking),
                             onCancel: () => _cancel(booking),
+                            onApproveReschedule: () =>
+                                _approveReschedule(booking),
+                            onDeclineReschedule: () =>
+                                _declineReschedule(booking),
                           );
                         },
                       ),
