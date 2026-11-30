@@ -131,4 +131,107 @@ await test('consume succeeds only on 2xx', async () => {
   );
 });
 
+const { creditPlayPurchase } = await import('../services/billing/credit.js');
+
+function fakeFirestore() {
+  const store = new Map();
+  const makeDoc = (path) => ({
+    path,
+    get: async () => ({ exists: store.has(path), data: () => store.get(path) }),
+    collection: (name) => makeCollection(`${path}/${name}`),
+  });
+  const makeCollection = (path) => ({
+    doc: (id) => makeDoc(`${path}/${id}`),
+  });
+  return {
+    store,
+    collection: (name) => makeCollection(name),
+    runTransaction: async (fn) =>
+      fn({
+        get: async (ref) => ref.get(),
+        set: (ref, data, opts) => {
+          const prev = opts?.merge ? store.get(ref.path) || {} : {};
+          store.set(ref.path, { ...prev, ...data });
+        },
+        update: (ref, data) =>
+          store.set(ref.path, { ...(store.get(ref.path) || {}), ...data }),
+      }),
+  };
+}
+
+const tokenHash1 = purchaseDocId('token-1');
+
+await test('credit adds minutes and writes the ledger once', async () => {
+  const db = fakeFirestore();
+  db.store.set('users/u1/wallet/current', {
+    balanceMinutes: 5,
+    totalMinutesPurchased: 5,
+  });
+  const first = await creditPlayPurchase({
+    firestore: db,
+    uid: 'u1',
+    productId: 'livocal_minutes_60',
+    packId: 'starter_60',
+    minutes: 60,
+    orderId: 'GPA.1',
+    purchaseTokenHash: tokenHash1,
+    priceUsdt: 10,
+    nowIso: '2026-11-30T00:00:00.000Z',
+  });
+  assert.equal(first.already, false);
+  assert.equal(first.minutes, 60);
+  assert.equal(first.balance, 65);
+  assert.equal(db.store.get('users/u1/wallet/current').balanceMinutes, 65);
+  assert.equal(db.store.get(`play_purchases/${tokenHash1}`).minutes, 60);
+  assert.equal(
+    db.store.get(`recharge_transactions/tx_play_${tokenHash1}`).paymentMethod,
+    'Google_Play'
+  );
+});
+
+await test('replaying the same token never credits twice', async () => {
+  const db = fakeFirestore();
+  db.store.set('users/u1/wallet/current', { balanceMinutes: 0 });
+  await creditPlayPurchase({
+    firestore: db,
+    uid: 'u1',
+    productId: 'livocal_minutes_60',
+    packId: 'starter_60',
+    minutes: 60,
+    orderId: 'GPA.1',
+    purchaseTokenHash: tokenHash1,
+    priceUsdt: 10,
+  });
+  const replay = await creditPlayPurchase({
+    firestore: db,
+    uid: 'u1',
+    productId: 'livocal_minutes_60',
+    packId: 'starter_60',
+    minutes: 60,
+    orderId: 'GPA.1',
+    purchaseTokenHash: tokenHash1,
+    priceUsdt: 10,
+  });
+  assert.equal(replay.already, true);
+  assert.equal(replay.balance, 60);
+  assert.equal(db.store.get('users/u1/wallet/current').balanceMinutes, 60);
+});
+
+await test('a different token adds its own minutes', async () => {
+  const db = fakeFirestore();
+  db.store.set('users/u1/wallet/current', { balanceMinutes: 60 });
+  const second = await creditPlayPurchase({
+    firestore: db,
+    uid: 'u1',
+    productId: 'livocal_minutes_180',
+    packId: 'pro_180',
+    minutes: 180,
+    orderId: 'GPA.2',
+    purchaseTokenHash: purchaseDocId('token-2'),
+    priceUsdt: 25,
+  });
+  assert.equal(second.already, false);
+  assert.equal(second.balance, 240);
+});
+
 console.log(`\n${passed} checks passed`);
