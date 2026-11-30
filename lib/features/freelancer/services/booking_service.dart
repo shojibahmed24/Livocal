@@ -47,7 +47,9 @@ class BookingService {
             .findFirst();
         if (existing != null &&
             existing.status == booking.status &&
-            existing.startAt == booking.startAt) {
+            existing.startAt == booking.startAt &&
+            existing.rescheduleStatus == booking.rescheduleStatus &&
+            existing.requestedStartAt == booking.requestedStartAt) {
           continue;
         }
         await IsarDb.isar.writeTxn(
@@ -113,6 +115,60 @@ class BookingService {
     await _push(booking);
   }
 
+  /// Applies the buyer's requested time and confirms the booking.
+  static Future<bool> approveReschedule(Booking booking) async {
+    final start = booking.requestedStartAt;
+    final end = booking.requestedEndAt;
+    if (start == null || end == null) return false;
+
+    booking.startAt = start;
+    booking.endAt = end;
+    booking.status = 'confirmed';
+    booking.rescheduleStatus = 'approved';
+    booking.requestedStartAt = null;
+    booking.requestedEndAt = null;
+    booking.rescheduleNote = '';
+    await _saveLocal(booking);
+    await _pushReschedule(booking, 'rescheduled');
+    return true;
+  }
+
+  /// Rejects the buyer's requested time; the original booking is untouched.
+  static Future<void> declineReschedule(Booking booking) async {
+    booking.rescheduleStatus = 'declined';
+    booking.requestedStartAt = null;
+    booking.requestedEndAt = null;
+    booking.rescheduleNote = '';
+    await _saveLocal(booking);
+    await _pushReschedule(booking, 'reschedule_declined');
+  }
+
+  static Future<void> _pushReschedule(
+    Booking booking,
+    String notifyStatus,
+  ) async {
+    try {
+      final now = DateTime.now().toIso8601String();
+      await _remote.doc(booking.remoteId).update({
+        'status': booking.status,
+        'startAt': booking.startAt.toIso8601String(),
+        'endAt': booking.endAt.toIso8601String(),
+        'rescheduleStatus': booking.rescheduleStatus,
+        'rescheduleResolvedAt': now,
+        'rescheduleResolvedBy': 'host',
+        'requestedStartAt': FieldValue.delete(),
+        'requestedEndAt': FieldValue.delete(),
+        'rescheduleNote': FieldValue.delete(),
+        'updatedAt': now,
+      });
+      booking.synced = true;
+      await IsarDb.isar.writeTxn(() => IsarDb.isar.bookings.put(booking));
+      await _notifyBuyer(booking, notifyStatus);
+    } catch (e) {
+      debugPrint('[BookingService] reschedule push failed: $e');
+    }
+  }
+
   static Future<void> _saveLocal(Booking booking) async {
     booking.synced = false;
     await IsarDb.isar.writeTxn(() => IsarDb.isar.bookings.put(booking));
@@ -128,7 +184,7 @@ class BookingService {
       booking.synced = true;
       await IsarDb.isar.writeTxn(() => IsarDb.isar.bookings.put(booking));
       if (booking.status == 'confirmed' || booking.status == 'cancelled') {
-        _notifyBuyer(booking);
+        _notifyBuyer(booking, booking.status);
       }
     } catch (e) {
       debugPrint('[BookingService] push failed: $e');
@@ -137,7 +193,7 @@ class BookingService {
 
   /// Fire-and-forget: tells the relay so the buyer's web dashboard gets an
   /// in-app notification. A failed notification must never block the booking.
-  static Future<void> _notifyBuyer(Booking booking) async {
+  static Future<void> _notifyBuyer(Booking booking, String status) async {
     try {
       final token = await FirebaseAuth.instance.currentUser?.getIdToken();
       if (token == null || token.isEmpty) return;
@@ -150,7 +206,7 @@ class BookingService {
             },
             body: jsonEncode({
               'bookingId': booking.remoteId,
-              'status': booking.status,
+              'status': status,
             }),
           )
           .timeout(const Duration(seconds: 8));

@@ -25,6 +25,13 @@ class Booking {
   /// `pending` | `confirmed` | `cancelled`
   String status;
 
+  /// Buyer reschedule request: '' | 'pending' | 'approved' | 'declined' |
+  /// 'withdrawn'. The booking time only changes when the host approves.
+  String rescheduleStatus;
+  DateTime? requestedStartAt;
+  DateTime? requestedEndAt;
+  String rescheduleNote;
+
   bool synced;
 
   Booking({
@@ -37,6 +44,10 @@ class Booking {
     required this.endAt,
     required this.createdAt,
     this.status = 'pending',
+    this.rescheduleStatus = '',
+    this.requestedStartAt,
+    this.requestedEndAt,
+    this.rescheduleNote = '',
     this.synced = true,
   });
 
@@ -51,6 +62,12 @@ class Booking {
 
   @ignore
   bool get isPast => endAt.isBefore(DateTime.now());
+
+  @ignore
+  bool get hasPendingReschedule =>
+      rescheduleStatus == 'pending' &&
+      requestedStartAt != null &&
+      requestedEndAt != null;
 
   static Booking fromMap(String remoteId, Map<String, dynamic> map) {
     final start =
@@ -68,6 +85,12 @@ class Booking {
       createdAt: DateTime.tryParse((map['createdAt'] ?? '').toString()) ??
           DateTime.now(),
       status: (map['status'] ?? 'pending').toString(),
+      rescheduleStatus: (map['rescheduleStatus'] ?? '').toString(),
+      requestedStartAt:
+          DateTime.tryParse((map['requestedStartAt'] ?? '').toString()),
+      requestedEndAt:
+          DateTime.tryParse((map['requestedEndAt'] ?? '').toString()),
+      rescheduleNote: (map['rescheduleNote'] ?? '').toString(),
       synced: true,
     );
   }
@@ -80,6 +103,10 @@ class Booking {
         'startAt': startAt.toIso8601String(),
         'endAt': endAt.toIso8601String(),
         'status': status,
+        'rescheduleStatus': rescheduleStatus,
+        'requestedStartAt': requestedStartAt?.toIso8601String(),
+        'requestedEndAt': requestedEndAt?.toIso8601String(),
+        'rescheduleNote': rescheduleNote,
         'createdAt': createdAt.toIso8601String(),
       };
 }
