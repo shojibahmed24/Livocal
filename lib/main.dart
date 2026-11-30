@@ -12,6 +12,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:livocal/shared/repositories/push_notifications.dart';
+import 'package:livocal/shared/repositories/wallet_repository.dart';
+import 'package:livocal/shared/services/play_billing_service.dart';
 import 'package:livocal/features/auth/data/repositories/auth_repository.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 import 'package:livocal/shared/utils/abc.dart';
@@ -128,6 +130,27 @@ Future<void> _bootstrapDeferred() async {
     _safeBootstrap(AppVersion.load, 'app version'),
     _safeBootstrap(DeviceStorage.init, 'device storage'),
   ]);
+
+  // App-scoped Play purchase recovery: verifies and consumes purchases even
+  // when the recharge sheet was closed or the app was restarted mid-payment.
+  if (PlayBillingService.enabled) {
+    unawaited(
+      PlayBillingService.instance.start(
+        onVerify: (purchase) async {
+          final result = await WalletRepository().verifyPlayPurchase(
+            productId: purchase.productID,
+            purchaseToken: purchase.verificationData.serverVerificationData,
+          );
+          return PlayCreditOutcome(
+            credited: result.success,
+            alreadyCredited: result.alreadyCredited,
+            minutes: result.minutes,
+            message: result.message,
+          );
+        },
+      ),
+    );
+  }
 
   unawaited(BlockService.syncFromFirestore());
   NativeChannel.createNotificationChannels();

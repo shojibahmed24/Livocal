@@ -21,6 +21,53 @@ final walletStreamProvider =
   return ref.watch(walletRepositoryProvider).watchWallet(userId);
 });
 
+/// Result of the server-side Google Play purchase verification.
+class PlayVerifyResult {
+  final bool success;
+  final bool alreadyCredited;
+  final int minutes;
+  final String? message;
+
+  const PlayVerifyResult({
+    required this.success,
+    this.alreadyCredited = false,
+    this.minutes = 0,
+    this.message,
+  });
+
+  factory PlayVerifyResult.fromJson(Map<String, dynamic> json) {
+    final success = json['success'] == true;
+    final error = json['error']?.toString();
+    final serverMessage = json['message']?.toString();
+    final minutesValue = json['minutes'];
+    return PlayVerifyResult(
+      success: success,
+      alreadyCredited: json['alreadyCredited'] == true,
+      minutes: minutesValue is num ? minutesValue.toInt() : 0,
+      message: success ? null : _friendlyPlayError(error, serverMessage),
+    );
+  }
+
+  static String _friendlyPlayError(String? code, String? serverMessage) {
+    switch (code) {
+      case 'PLAY_BILLING_NOT_CONFIGURED':
+        return 'Google Play payments are not available yet.';
+      case 'PLAY_PURCHASE_INVALID':
+        return 'Google Play could not verify this purchase.';
+      case 'PURCHASE_OWNED_BY_ANOTHER_ACCOUNT':
+        return 'This purchase belongs to a different Livocal account.';
+      case 'AUTH_REQUIRED':
+        return 'Please sign in again to verify the purchase.';
+      case 'PLAY_VERIFY_FAILED':
+        return 'Purchase verification failed. Please try again.';
+      case 'HTTP_503':
+        return 'Google Play payments are temporarily unavailable.';
+      default:
+        return serverMessage ?? code ?? 'Purchase verification failed.';
+    }
+  }
+}
+
 class WalletRepository {
   final FirebaseFirestore? firestore;
   final Ref? ref;
@@ -290,6 +337,62 @@ class WalletRepository {
     } catch (e) {
       debugPrint('[WalletRepository] rechargeWallet error: $e');
       return false;
+    }
+  }
+
+  /// Sends a Play purchase token to the server. The server verifies it with
+  /// Google Play and credits the minutes; the client never grants minutes.
+  Future<PlayVerifyResult> verifyPlayPurchase({
+    required String productId,
+    required String purchaseToken,
+  }) async {
+    try {
+      final currentUser = fb.FirebaseAuth.instance.currentUser;
+      final idToken = await currentUser?.getIdToken();
+      if (idToken == null || idToken.isEmpty) {
+        return const PlayVerifyResult(
+          success: false,
+          message: 'AUTH_REQUIRED',
+        );
+      }
+
+      final response = await http
+          .post(
+            Uri.parse(AppConfig.walletPlayVerifyUrl),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $idToken',
+              'X-Firebase-AppCheck': await AppCheckService.token() ?? '',
+            },
+            body: jsonEncode({
+              'productId': productId,
+              'purchaseToken': purchaseToken,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      Map<String, dynamic> data = <String, dynamic>{};
+      try {
+        data = Map<String, dynamic>.from(jsonDecode(response.body));
+      } catch (_) {
+        data = <String, dynamic>{};
+      }
+      if (response.statusCode == 200 && data['success'] == true) {
+        return PlayVerifyResult.fromJson(data);
+      }
+      if (data.isEmpty) {
+        return PlayVerifyResult(
+          success: false,
+          message: 'HTTP_${response.statusCode}',
+        );
+      }
+      return PlayVerifyResult.fromJson(data);
+    } catch (e) {
+      debugPrint('[WalletRepository] verifyPlayPurchase error: $e');
+      return const PlayVerifyResult(
+        success: false,
+        message: 'PLAY_VERIFY_FAILED',
+      );
     }
   }
 

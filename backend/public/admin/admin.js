@@ -467,7 +467,9 @@ let activeWalletsList = [];
 
       tbody.innerHTML = recharges.map(rc => {
         const dateStr = rc.createdAt ? escapeHtml(new Date(rc.createdAt).toLocaleString()) : '-';
-        const curr = rc.currency === 'USDT' ? `$${Number(rc.amountPaid) || 0} USDT` : `৳${Number(rc.amountPaid) || 0}`;
+        const curr = ['USDT', 'USD'].includes(String(rc.currency || '').toUpperCase())
+          ? `$${Number(rc.amountPaid) || 0} ${rc.currency}`
+          : `৳${Number(rc.amountPaid) || 0}`;
         const rawTx = rc.transactionId || '';
         const shortTx = rawTx.length > 20 ? rawTx.substring(0, 18) + '...' : rawTx;
 

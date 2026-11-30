@@ -2,30 +2,76 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:livocal/shared/services/play_packs.dart';
 
-/// Google Play Billing scaffold for minute packs.
+/// UI-facing purchase status. The coordinator owns the real purchase stream;
+/// screens only observe these events so a purchase is never lost when a sheet
+/// closes or the app is restarted.
+enum PlayPurchaseEventType {
+  pending,
+  canceled,
+  error,
+  credited,
+  alreadyCredited,
+  failed,
+}
+
+class PlayPurchaseEvent {
+  final PlayPurchaseEventType type;
+  final int minutes;
+  final String? message;
+
+  const PlayPurchaseEvent(this.type, {this.minutes = 0, this.message});
+}
+
+/// Result returned by the app-level verifier callback.
+class PlayCreditOutcome {
+  final bool credited;
+  final bool alreadyCredited;
+  final int minutes;
+  final String? message;
+
+  const PlayCreditOutcome({
+    required this.credited,
+    this.alreadyCredited = false,
+    this.minutes = 0,
+    this.message,
+  });
+}
+
+/// Google Play Billing for minute packs.
 ///
 /// The store listing and the paid developer account are not live yet, so the
-/// feature stays behind `--dart-define=PLAY_BILLING_ENABLED=true`. When the
-/// account is ready, add the product IDs in Play Console, flip the flag, and
-/// wire the server verification endpoint before crediting any minutes.
+/// feature stays behind `--dart-define=PLAY_BILLING_ENABLED=true`. The instance
+/// is app-scoped: [start] installs one purchase listener and calls
+/// `restorePurchases` so a purchase confirmed after the sheet closed (or while
+/// the app was killed) is still verified, credited and consumed.
 class PlayBillingService {
-  PlayBillingService();
+  PlayBillingService._();
 
-  static const bool enabled = bool.fromEnvironment(
+  static final PlayBillingService instance = PlayBillingService._();
+
+  static const bool _flag = bool.fromEnvironment(
     'PLAY_BILLING_ENABLED',
     defaultValue: false,
   );
 
+  /// Play Billing is Android-only for this flow. An iOS receipt must never be
+  /// posted to the Play verification endpoint.
+  static bool get enabled =>
+      _flag && defaultTargetPlatform == TargetPlatform.android;
+
   /// Keep these in sync with Play Console and the backend minute packs.
-  static const Set<String> productIds = <String>{
-    'livocal_minutes_60',
-    'livocal_minutes_150',
-    'livocal_minutes_400',
-  };
+  static final Set<String> productIds =
+      PlayPacks.all.map((pack) => pack.productId).toSet();
 
   final InAppPurchase _iap = InAppPurchase.instance;
+  final StreamController<PlayPurchaseEvent> _events =
+      StreamController<PlayPurchaseEvent>.broadcast();
   StreamSubscription<List<PurchaseDetails>>? _subscription;
+  bool _started = false;
+
+  Stream<PlayPurchaseEvent> get events => _events.stream;
 
   Future<bool> isAvailable() async {
     if (!enabled) return false;
@@ -66,28 +112,103 @@ class PlayBillingService {
     }
   }
 
-  /// Listens for purchases. Complete the purchase only after the backend has
-  /// verified it; otherwise Play refunds/reverses the transaction.
-  void listen(Future<void> Function(PurchaseDetails) onVerified) {
-    if (!enabled) return;
-    _subscription?.cancel();
+  /// App-wide listener. Call once after Firebase is ready.
+  ///
+  /// [onVerify] must verify the purchase with the backend and return a
+  /// [PlayCreditOutcome]. The purchase is completed (acknowledged/consumed)
+  /// only when the backend credited it.
+  Future<void> start({
+    required Future<PlayCreditOutcome> Function(PurchaseDetails) onVerify,
+  }) async {
+    if (!enabled || _started) return;
+    _started = true;
+
     _subscription = _iap.purchaseStream.listen((purchases) async {
       for (final purchase in purchases) {
+        _emitStatus(purchase);
         if (purchase.status == PurchaseStatus.purchased ||
             purchase.status == PurchaseStatus.restored) {
-          await onVerified(purchase);
-        }
-        if (purchase.pendingCompletePurchase) {
-          await _iap.completePurchase(purchase);
+          PlayCreditOutcome outcome;
+          try {
+            outcome = await onVerify(purchase);
+          } catch (e) {
+            debugPrint('[PlayBilling] verify error: $e');
+            outcome = const PlayCreditOutcome(
+              credited: false,
+              message: 'Purchase verification failed.',
+            );
+          }
+          if (outcome.credited) {
+            _events.add(
+              PlayPurchaseEvent(
+                outcome.alreadyCredited
+                    ? PlayPurchaseEventType.alreadyCredited
+                    : PlayPurchaseEventType.credited,
+                minutes: outcome.minutes,
+              ),
+            );
+            if (purchase.pendingCompletePurchase) {
+              try {
+                await _iap.completePurchase(purchase);
+              } catch (e) {
+                debugPrint('[PlayBilling] completePurchase error: $e');
+              }
+            }
+          } else {
+            _events.add(
+              PlayPurchaseEvent(
+                PlayPurchaseEventType.failed,
+                message: outcome.message,
+              ),
+            );
+          }
         }
       }
     }, onError: (Object error) {
       debugPrint('[PlayBilling] purchaseStream error: $error');
+      _events.add(
+        PlayPurchaseEvent(
+          PlayPurchaseEventType.error,
+          message: '$error',
+        ),
+      );
     });
+
+    // Android does not replay owned purchases on subscribe; restore delivers
+    // them so a purchase interrupted by a sheet close or app kill is recovered.
+    try {
+      await _iap.restorePurchases();
+    } catch (e) {
+      debugPrint('[PlayBilling] restorePurchases error: $e');
+    }
   }
 
+  void _emitStatus(PurchaseDetails purchase) {
+    switch (purchase.status) {
+      case PurchaseStatus.pending:
+        _events.add(const PlayPurchaseEvent(PlayPurchaseEventType.pending));
+        break;
+      case PurchaseStatus.canceled:
+        _events.add(const PlayPurchaseEvent(PlayPurchaseEventType.canceled));
+        break;
+      case PurchaseStatus.error:
+        _events.add(
+          PlayPurchaseEvent(
+            PlayPurchaseEventType.error,
+            message: purchase.error?.message,
+          ),
+        );
+        break;
+      default:
+        break;
+    }
+  }
+
+  /// Test-only teardown; the app uses the singleton for its whole lifetime.
+  @visibleForTesting
   void dispose() {
     _subscription?.cancel();
     _subscription = null;
+    _started = false;
   }
 }
