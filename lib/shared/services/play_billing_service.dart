@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:livocal/shared/services/play_packs.dart';
 
 /// Google Play Billing scaffold for minute packs.
 ///
@@ -18,11 +19,8 @@ class PlayBillingService {
   );
 
   /// Keep these in sync with Play Console and the backend minute packs.
-  static const Set<String> productIds = <String>{
-    'livocal_minutes_60',
-    'livocal_minutes_150',
-    'livocal_minutes_400',
-  };
+  static final Set<String> productIds =
+      PlayPacks.all.map((pack) => pack.productId).toSet();
 
   final InAppPurchase _iap = InAppPurchase.instance;
   StreamSubscription<List<PurchaseDetails>>? _subscription;
@@ -66,19 +64,26 @@ class PlayBillingService {
     }
   }
 
-  /// Listens for purchases. Complete the purchase only after the backend has
-  /// verified it; otherwise Play refunds/reverses the transaction.
-  void listen(Future<void> Function(PurchaseDetails) onVerified) {
+  /// Listens for purchases. Complete a purchase only after the backend has
+  /// verified and credited it; otherwise Play refunds/reverses the transaction.
+  ///
+  /// [onStatus] sees every update (pending, canceled, error) so the UI can stop
+  /// its spinner; [onVerify] returns true only when the backend credited it.
+  void listen(
+    Future<bool> Function(PurchaseDetails) onVerify, {
+    void Function(PurchaseDetails)? onStatus,
+  }) {
     if (!enabled) return;
     _subscription?.cancel();
     _subscription = _iap.purchaseStream.listen((purchases) async {
       for (final purchase in purchases) {
+        onStatus?.call(purchase);
         if (purchase.status == PurchaseStatus.purchased ||
             purchase.status == PurchaseStatus.restored) {
-          await onVerified(purchase);
-        }
-        if (purchase.pendingCompletePurchase) {
-          await _iap.completePurchase(purchase);
+          final credited = await onVerify(purchase);
+          if (credited && purchase.pendingCompletePurchase) {
+            await _iap.completePurchase(purchase);
+          }
         }
       }
     }, onError: (Object error) {
