@@ -55,7 +55,10 @@ export async function sendSmsBangladesh(phone, text) {
   if (!res.ok || !data || Number(data.success) !== 1) {
     const code = data?.response_code ?? res.status;
     const message = data?.message || 'SMS Bangladesh rejected the request';
-    throw new Error(`SMSBD ${code}: ${message}`);
+    const err = new Error(`SMSBD ${code}: ${message}`);
+    err.providerCode = code;
+    err.providerMessage = message;
+    throw err;
   }
   const delivery = String(data.status || '').toLowerCase();
   if (delivery && !['delivered', 'sent', 'success'].includes(delivery)) {

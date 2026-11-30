@@ -17,6 +17,7 @@ const OTP_DAILY_GLOBAL_LIMIT = Math.max(
   Number(process.env.OTP_DAILY_GLOBAL_LIMIT || 1000)
 );
 let otpDailyUsage = { day: '', count: 0 };
+let lastBdErrorCode = '';
 
 function consumeGlobalQuota() {
   const day = new Date().toISOString().slice(0, 10);
@@ -100,6 +101,7 @@ export function otpStatus() {
     globalConfigured: twilioConfigured(),
     bdProvider: 'smsbangladesh',
     globalProvider: 'twilio',
+    bdLastErrorCode: lastBdErrorCode,
   };
 }
 
@@ -199,7 +201,11 @@ export async function sendOtp({ firestore, phone: rawPhone }) {
   const text = `Livocal verification code: ${code}. Valid 5 minutes. Never share it.`;
   try {
     await deliver(provider, phone, text);
+    if (provider === 'smsbd') lastBdErrorCode = '';
   } catch (err) {
+    if (provider === 'smsbd') {
+      lastBdErrorCode = String(err.providerCode || 'unknown');
+    }
     // Do not leave a code behind when the provider rejected the message.
     try {
       const snap = await ref.get();
