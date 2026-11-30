@@ -76,7 +76,10 @@ import {
   verifyCsrf as verifyBuyerCsrf,
 } from './services/buyer/session.js';
 import { buyerLang, buyerT } from './services/buyer/i18n.js';
-import { zonedWallTimeToUtc } from './services/buyer/timezone.js';
+import {
+  safeTimeZone,
+  zonedWallTimeToUtc,
+} from './services/buyer/timezone.js';
 import { validateReschedule } from './services/buyer/reschedule.js';
 import {
   ensureBuyerProfile,
@@ -2976,7 +2979,19 @@ app.post('/api/buyer/booking-status', authenticateRequest, pushLimiter, async (r
     if (!booking.buyerUid) {
       return res.json({ ok: true, notified: false });
     }
-    if (booking.lastNotifiedStatus === status) {
+    const requestValue = booking.rescheduleRequestedAt;
+    const requestKey =
+      status === 'rescheduled' || status === 'reschedule_declined'
+        ? !requestValue
+          ? ''
+          : typeof requestValue === 'string'
+            ? requestValue
+            : typeof requestValue.toMillis === 'function'
+              ? String(requestValue.toMillis())
+              : String(requestValue)
+        : '';
+    const notifyKey = requestKey ? `${status}_${requestKey}` : status;
+    if (booking.lastNotifiedKey === notifyKey) {
       return res.json({ ok: true, notified: false, duplicate: true });
     }
     const kind = {
@@ -3008,10 +3023,14 @@ app.post('/api/buyer/booking-status', authenticateRequest, pushLimiter, async (r
       bodyKey: kind[2],
       params: { host: booking.hostName || 'Freelancer' },
       link: `/buyer/bookings/${encodeURIComponent(bookingId)}`,
-      dedupeKey: `booking_${bookingId}_${status}`,
+      dedupeKey: `booking_${bookingId}_${notifyKey}`,
     });
     await ref.set(
-      { lastNotifiedStatus: status, updatedAt: new Date().toISOString() },
+      {
+        lastNotifiedStatus: status,
+        lastNotifiedKey: notifyKey,
+        updatedAt: new Date().toISOString(),
+      },
       { merge: true }
     );
     return res.json({ ok: true, notified: true });
@@ -3689,11 +3708,19 @@ app.post('/buyer/bookings/:id/cancel', requireBuyerPage, async (req, res) => {
       return res.status(404).send('Not found');
     }
     if (booking.status !== 'cancelled') {
+      const nowIso = new Date().toISOString();
       await ref.set(
         {
           status: 'cancelled',
           cancelledBy: 'buyer',
-          cancelledAt: new Date().toISOString(),
+          cancelledAt: nowIso,
+          rescheduleStatus: 'withdrawn',
+          rescheduleResolvedAt: nowIso,
+          rescheduleResolvedBy: 'buyer',
+          requestedStartAt: FieldValue.delete(),
+          requestedEndAt: FieldValue.delete(),
+          rescheduleNote: FieldValue.delete(),
+          updatedAt: nowIso,
         },
         { merge: true }
       );
@@ -3711,8 +3738,9 @@ function buyerRescheduleErrorKey(reason) {
       invalid_time: 'rescheduleInvalidTime',
       too_soon: 'rescheduleTooSoon',
       slot_taken: 'slotTaken',
-      cancelled: 'bookingCancelled',
-      pending: 'reschedulePending',
+      cancelled: 'bookingCancelledTitle',
+      pending: 'rescheduleAlreadyPending',
+      past: 'reschedulePast',
       duration: 'rescheduleInvalidTime',
     }[reason] || 'rescheduleInvalidTime'
   );
@@ -3737,7 +3765,7 @@ app.post(
         return res.status(404).send('Not found');
       }
 
-      const timezone = req.buyerProfile.timezone || 'Asia/Dhaka';
+      const timezone = safeTimeZone(req.buyerProfile.timezone);
       const start = zonedWallTimeToUtc(
         req.body?.newDate,
         req.body?.newTime,
@@ -3756,7 +3784,6 @@ app.post(
         const conflictSnap = await firestoreDb
           .collection('bookings')
           .where('hostUid', '==', booking.hostUid)
-          .limit(100)
           .get();
         conflicts = conflictSnap.docs.map((doc) => ({
           id: doc.id,

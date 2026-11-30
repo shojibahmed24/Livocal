@@ -100,13 +100,13 @@ class Booking {
         'guestName': guestName,
         'guestContact': guestContact,
         'note': note,
-        'startAt': startAt.toIso8601String(),
-        'endAt': endAt.toIso8601String(),
+        'startAt': startAt.toUtc().toIso8601String(),
+        'endAt': endAt.toUtc().toIso8601String(),
         'status': status,
         'rescheduleStatus': rescheduleStatus,
-        'requestedStartAt': requestedStartAt?.toIso8601String(),
-        'requestedEndAt': requestedEndAt?.toIso8601String(),
+        'requestedStartAt': requestedStartAt?.toUtc().toIso8601String(),
+        'requestedEndAt': requestedEndAt?.toUtc().toIso8601String(),
         'rescheduleNote': rescheduleNote,
-        'createdAt': createdAt.toIso8601String(),
+        'createdAt': createdAt.toUtc().toIso8601String(),
       };
 }

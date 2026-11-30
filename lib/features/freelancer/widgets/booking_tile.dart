@@ -175,7 +175,7 @@ class BookingTile extends StatelessWidget {
                     children: [
                       _action(
                         Icons.check_circle_outline_rounded,
-                        t('confirmBooking'),
+                        t('approveRequest'),
                         onApproveReschedule,
                         primary: true,
                       ),

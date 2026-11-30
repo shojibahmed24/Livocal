@@ -18,6 +18,12 @@ function makeFormatter(timeZone) {
   }
 }
 
+/** Resolve an IANA zone, falling back to Asia/Dhaka for bad input. */
+export function safeTimeZone(tz) {
+  const zone = String(tz || '').trim() || DEFAULT_BUYER_TIMEZONE;
+  return makeFormatter(zone) ? zone : DEFAULT_BUYER_TIMEZONE;
+}
+
 function partsToUtcMs(parts) {
   const get = (type) =>
     Number(parts.find((part) => part.type === type)?.value || 0);

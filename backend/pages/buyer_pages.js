@@ -4,6 +4,7 @@ import {
   buyerLangOptions,
   buyerT,
 } from '../services/buyer/i18n.js';
+import { safeTimeZone } from '../services/buyer/timezone.js';
 
 function esc(value) {
   return String(value ?? '')
@@ -28,16 +29,6 @@ function localeFor(lang) {
     fr: 'fr-FR',
     de: 'de-DE',
   }[buyerLang(lang)] || 'en-GB';
-}
-
-function safeTimeZone(tz) {
-  const zone = String(tz || '').trim() || 'Asia/Dhaka';
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: zone }).format(new Date());
-    return zone;
-  } catch (_) {
-    return 'Asia/Dhaka';
-  }
 }
 
 function fmtDate(value, lang = 'en', tz = 'Asia/Dhaka') {
@@ -357,7 +348,9 @@ export function renderBookings({ buyer, csrf, bookings = [], message = '', lang 
             <a href="/buyer/bookings/${esc(b.id)}"><strong>${esc(b.hostName || t(lang, 'freelancers'))}</strong>
               <span class="muted">${fmtDate(b.startAt, lang, buyer?.timezone)} → ${fmtDate(b.endAt, lang, buyer?.timezone)}</span>
               ${
-                b.rescheduleStatus === 'pending' && b.requestedStartAt
+                b.status !== 'cancelled' &&
+                b.rescheduleStatus === 'pending' &&
+                b.requestedStartAt
                   ? `<span class="muted">${esc(t(lang, 'reschedulePending'))}: ${fmtDate(b.requestedStartAt, lang, buyer?.timezone)}</span>`
                   : ''
               }</a>

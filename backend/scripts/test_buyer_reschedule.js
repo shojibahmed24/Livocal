@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 
-const { zonedWallTimeToUtc } = await import('../services/buyer/timezone.js');
+const { safeTimeZone, zonedWallTimeToUtc } = await import(
+  '../services/buyer/timezone.js'
+);
 
 let passed = 0;
 function test(name, fn) {
@@ -23,6 +25,12 @@ test('New York summer and winter offsets', () => {
     zonedWallTimeToUtc('2026-12-01', '10:00', 'America/New_York').toISOString(),
     '2026-12-01T15:00:00.000Z'
   );
+});
+
+test('safeTimeZone falls back to Dhaka for a bad zone', () => {
+  assert.equal(safeTimeZone('Not/AZone'), 'Asia/Dhaka');
+  assert.equal(safeTimeZone(''), 'Asia/Dhaka');
+  assert.equal(safeTimeZone('America/New_York'), 'America/New_York');
 });
 
 test('invalid input fails closed', () => {
@@ -102,6 +110,40 @@ test('rejects past times, wrong duration and overlap', () => {
           status: 'confirmed',
           startAt: '2026-12-03T04:30:00.000Z',
           endAt: '2026-12-03T05:30:00.000Z',
+        },
+      ],
+    }).reason,
+    'slot_taken'
+  );
+});
+
+test('rejects a booking that is already in the past', () => {
+  assert.equal(
+    validateReschedule({
+      ...valid,
+      booking: {
+        ...booking,
+        startAt: '2026-11-01T04:00:00.000Z',
+        endAt: '2026-11-01T05:00:00.000Z',
+      },
+    }).reason,
+    'past'
+  );
+});
+
+test('a pending request on another booking blocks the slot', () => {
+  assert.equal(
+    validateReschedule({
+      ...valid,
+      conflicts: [
+        {
+          id: 'b2',
+          status: 'confirmed',
+          rescheduleStatus: 'pending',
+          startAt: '2026-12-02T04:00:00.000Z',
+          endAt: '2026-12-02T05:00:00.000Z',
+          requestedStartAt: '2026-12-03T04:30:00.000Z',
+          requestedEndAt: '2026-12-03T05:30:00.000Z',
         },
       ],
     }).reason,

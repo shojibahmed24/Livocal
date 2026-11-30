@@ -28,6 +28,10 @@ export function validateReschedule({
   if (String(booking.status || '') === 'cancelled') {
     return { ok: false, reason: 'cancelled' };
   }
+  const bookingEnd = toDate(booking.endAt);
+  if (bookingEnd && bookingEnd.getTime() <= Number(now)) {
+    return { ok: false, reason: 'past' };
+  }
   if (String(booking.rescheduleStatus || '') === 'pending') {
     return { ok: false, reason: 'pending' };
   }
@@ -54,8 +58,13 @@ export function validateReschedule({
   const overlap = (Array.isArray(conflicts) ? conflicts : []).some((other) => {
     if (!other || other.id === booking.id) return false;
     if (String(other.status || '') === 'cancelled') return false;
-    const otherStart = toDate(other.startAt);
-    const otherEnd = toDate(other.endAt);
+    const pending = String(other.rescheduleStatus || '') === 'pending';
+    const otherStart = toDate(
+      pending ? other.requestedStartAt || other.startAt : other.startAt
+    );
+    const otherEnd = toDate(
+      pending ? other.requestedEndAt || other.endAt : other.endAt
+    );
     if (!otherStart || !otherEnd) return false;
     return otherStart.getTime() < end.getTime() &&
       otherEnd.getTime() > start.getTime();

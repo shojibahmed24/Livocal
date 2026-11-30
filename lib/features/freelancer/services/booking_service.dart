@@ -47,9 +47,14 @@ class BookingService {
             .findFirst();
         if (existing != null &&
             existing.status == booking.status &&
-            existing.startAt == booking.startAt &&
+            existing.startAt.millisecondsSinceEpoch ==
+                booking.startAt.millisecondsSinceEpoch &&
             existing.rescheduleStatus == booking.rescheduleStatus &&
-            existing.requestedStartAt == booking.requestedStartAt) {
+            existing.requestedStartAt?.millisecondsSinceEpoch ==
+                booking.requestedStartAt?.millisecondsSinceEpoch &&
+            existing.requestedEndAt?.millisecondsSinceEpoch ==
+                booking.requestedEndAt?.millisecondsSinceEpoch &&
+            existing.rescheduleNote == booking.rescheduleNote) {
           continue;
         }
         await IsarDb.isar.writeTxn(
@@ -66,21 +71,28 @@ class BookingService {
     booking.status = 'confirmed';
     await _saveLocal(booking);
     await _push(booking);
+    await _afterConfirm(booking, hostUid);
+  }
 
-    // Confirmed bookings become a CRM follow-up when the guest is a known user.
-    final guestUid = await _resolveGuestUid(booking.guestContact);
-    if (guestUid != null && guestUid.isNotEmpty && guestUid != hostUid) {
-      final entry = await CrmService.ensure(hostUid, guestUid);
-      entry.followUpAt = booking.startAt;
-      if (entry.stage == CrmService.stageNew) {
-        entry.stage = CrmService.stageNegotiating;
+  /// Confirmed bookings become a CRM follow-up when the guest is a known user.
+  static Future<void> _afterConfirm(Booking booking, String hostUid) async {
+    try {
+      final guestUid = await _resolveGuestUid(booking.guestContact);
+      if (guestUid != null && guestUid.isNotEmpty && guestUid != hostUid) {
+        final entry = await CrmService.ensure(hostUid, guestUid);
+        entry.followUpAt = booking.startAt;
+        if (entry.stage == CrmService.stageNew) {
+          entry.stage = CrmService.stageNegotiating;
+        }
+        await CrmService.save(entry);
+        await ReminderService.scheduleFollowUp(
+          id: entry.id,
+          clientName: booking.guestName,
+          at: booking.startAt,
+        );
       }
-      await CrmService.save(entry);
-      await ReminderService.scheduleFollowUp(
-        id: entry.id,
-        clientName: booking.guestName,
-        at: booking.startAt,
-      );
+    } catch (e) {
+      debugPrint('[BookingService] confirm side effects failed: $e');
     }
   }
 
@@ -88,19 +100,7 @@ class BookingService {
   static Future<bool> reschedule(Booking booking, DateTime startAt) async {
     final duration = booking.endAt.difference(booking.startAt);
     final newEnd = startAt.add(duration);
-
-    final rows = await IsarDb.isar.bookings
-        .filter()
-        .hostUidEqualTo(booking.hostUid)
-        .findAll();
-    final conflict = rows.any(
-      (other) =>
-          other.id != booking.id &&
-          other.status != 'cancelled' &&
-          other.startAt.isBefore(newEnd) &&
-          other.endAt.isAfter(startAt),
-    );
-    if (conflict) return false;
+    if (await _hasConflict(booking, startAt, newEnd)) return false;
 
     booking.startAt = startAt;
     booking.endAt = newEnd;
@@ -115,11 +115,43 @@ class BookingService {
     await _push(booking);
   }
 
+  static Future<bool> _hasConflict(
+    Booking booking,
+    DateTime start,
+    DateTime end,
+  ) async {
+    final rows = await IsarDb.isar.bookings
+        .filter()
+        .hostUidEqualTo(booking.hostUid)
+        .findAll();
+    return rows.any((other) {
+      if (other.id == booking.id || other.isCancelled) return false;
+      final otherStart =
+          other.hasPendingReschedule ? other.requestedStartAt! : other.startAt;
+      final otherEnd =
+          other.hasPendingReschedule ? other.requestedEndAt! : other.endAt;
+      return otherStart.isBefore(end) && otherEnd.isAfter(start);
+    });
+  }
+
   /// Applies the buyer's requested time and confirms the booking.
+  ///
+  /// The Firestore transaction only succeeds while the request is still
+  /// pending and the booking is not cancelled, so a stale client cannot
+  /// apply a withdrawn request or revive a cancelled booking.
   static Future<bool> approveReschedule(Booking booking) async {
     final start = booking.requestedStartAt;
     final end = booking.requestedEndAt;
     if (start == null || end == null) return false;
+    if (await _hasConflict(booking, start, end)) return false;
+
+    final ok = await _resolveReschedule(
+      booking,
+      approve: true,
+      start: start,
+      end: end,
+    );
+    if (!ok) return false;
 
     booking.startAt = start;
     booking.endAt = end;
@@ -128,44 +160,64 @@ class BookingService {
     booking.requestedStartAt = null;
     booking.requestedEndAt = null;
     booking.rescheduleNote = '';
-    await _saveLocal(booking);
-    await _pushReschedule(booking, 'rescheduled');
+    booking.synced = true;
+    await IsarDb.isar.writeTxn(() => IsarDb.isar.bookings.put(booking));
+    await _notifyBuyer(booking, 'rescheduled');
+    await _afterConfirm(booking, booking.hostUid);
     return true;
   }
 
   /// Rejects the buyer's requested time; the original booking is untouched.
-  static Future<void> declineReschedule(Booking booking) async {
+  static Future<bool> declineReschedule(Booking booking) async {
+    final ok = await _resolveReschedule(booking, approve: false);
+    if (!ok) return false;
+
     booking.rescheduleStatus = 'declined';
     booking.requestedStartAt = null;
     booking.requestedEndAt = null;
     booking.rescheduleNote = '';
-    await _saveLocal(booking);
-    await _pushReschedule(booking, 'reschedule_declined');
+    booking.synced = true;
+    await IsarDb.isar.writeTxn(() => IsarDb.isar.bookings.put(booking));
+    await _notifyBuyer(booking, 'reschedule_declined');
+    return true;
   }
 
-  static Future<void> _pushReschedule(
-    Booking booking,
-    String notifyStatus,
-  ) async {
+  static Future<bool> _resolveReschedule(
+    Booking booking, {
+    required bool approve,
+    DateTime? start,
+    DateTime? end,
+  }) async {
     try {
-      final now = DateTime.now().toIso8601String();
-      await _remote.doc(booking.remoteId).update({
-        'status': booking.status,
-        'startAt': booking.startAt.toIso8601String(),
-        'endAt': booking.endAt.toIso8601String(),
-        'rescheduleStatus': booking.rescheduleStatus,
-        'rescheduleResolvedAt': now,
-        'rescheduleResolvedBy': 'host',
-        'requestedStartAt': FieldValue.delete(),
-        'requestedEndAt': FieldValue.delete(),
-        'rescheduleNote': FieldValue.delete(),
-        'updatedAt': now,
+      final doc = _remote.doc(booking.remoteId);
+      await FirebaseFirestore.instance.runTransaction((tx) async {
+        final snapshot = await tx.get(doc);
+        final data = snapshot.data();
+        if (data == null) throw StateError('not_found');
+        if (data['status'] == 'cancelled') throw StateError('cancelled');
+        if (data['rescheduleStatus'] != 'pending') throw StateError('stale');
+
+        final now = DateTime.now().toUtc().toIso8601String();
+        final update = <String, dynamic>{
+          'rescheduleStatus': approve ? 'approved' : 'declined',
+          'rescheduleResolvedAt': now,
+          'rescheduleResolvedBy': 'host',
+          'requestedStartAt': FieldValue.delete(),
+          'requestedEndAt': FieldValue.delete(),
+          'rescheduleNote': FieldValue.delete(),
+          'updatedAt': now,
+        };
+        if (approve) {
+          update['status'] = 'confirmed';
+          update['startAt'] = start!.toUtc().toIso8601String();
+          update['endAt'] = end!.toUtc().toIso8601String();
+        }
+        tx.update(doc, update);
       });
-      booking.synced = true;
-      await IsarDb.isar.writeTxn(() => IsarDb.isar.bookings.put(booking));
-      await _notifyBuyer(booking, notifyStatus);
+      return true;
     } catch (e) {
-      debugPrint('[BookingService] reschedule push failed: $e');
+      debugPrint('[BookingService] resolve reschedule failed: $e');
+      return false;
     }
   }
 
@@ -178,8 +230,8 @@ class BookingService {
     try {
       await _remote.doc(booking.remoteId).update({
         'status': booking.status,
-        'startAt': booking.startAt.toIso8601String(),
-        'endAt': booking.endAt.toIso8601String(),
+        'startAt': booking.startAt.toUtc().toIso8601String(),
+        'endAt': booking.endAt.toUtc().toIso8601String(),
       });
       booking.synced = true;
       await IsarDb.isar.writeTxn(() => IsarDb.isar.bookings.put(booking));
