@@ -1,7 +1,7 @@
 # Buyer Reschedule Request + Timezone Display — Design
 
 Date: 2026-12-01
-Status: Approved in conversation (owner chose "Request → host approve")
+Status: Implemented (buyer request, host approve/decline, buyer timezone).
 Repo: `C:\dev\livocal-freelancer`
 Branch: `feat/buyer-reschedule` (from `feat/freelancer`)
 
