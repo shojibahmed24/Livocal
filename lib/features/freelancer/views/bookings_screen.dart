@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:livocal/features/freelancer/models/booking.dart';
@@ -19,11 +21,19 @@ class BookingsScreen extends StatefulWidget {
 
 class _BookingsScreenState extends State<BookingsScreen> {
   String _filter = 'all';
+  StreamSubscription? _remoteSub;
 
   @override
   void initState() {
     super.initState();
     BookingService.pull(widget.user.id);
+    _remoteSub = BookingService.watchRemote(widget.user.id);
+  }
+
+  @override
+  void dispose() {
+    _remoteSub?.cancel();
+    super.dispose();
   }
 
   String _t(String key) =>

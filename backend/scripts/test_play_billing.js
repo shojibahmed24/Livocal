@@ -168,19 +168,25 @@ function fakeFirestore() {
   const makeCollection = (path) => ({
     doc: (id) => makeDoc(`${path}/${id}`),
   });
+  let transactionQueue = Promise.resolve();
+  const makeTx = () => ({
+    get: async (ref) => ref.get(),
+    set: (ref, data, opts) => {
+      const prev = opts?.merge ? store.get(ref.path) || {} : {};
+      store.set(ref.path, { ...prev, ...data });
+    },
+    update: (ref, data) =>
+      store.set(ref.path, { ...(store.get(ref.path) || {}), ...data }),
+  });
   return {
     store,
     collection: (name) => makeCollection(name),
-    runTransaction: async (fn) =>
-      fn({
-        get: async (ref) => ref.get(),
-        set: (ref, data, opts) => {
-          const prev = opts?.merge ? store.get(ref.path) || {} : {};
-          store.set(ref.path, { ...prev, ...data });
-        },
-        update: (ref, data) =>
-          store.set(ref.path, { ...(store.get(ref.path) || {}), ...data }),
-      }),
+    // Serialize transactions so the concurrency test models Firestore's lock.
+    runTransaction: (fn) => {
+      const run = transactionQueue.then(() => fn(makeTx()));
+      transactionQueue = run.catch(() => {});
+      return run;
+    },
   };
 }
 
@@ -263,6 +269,109 @@ await test('a different token adds its own minutes', async () => {
   });
   assert.equal(second.already, false);
   assert.equal(second.balance, 240);
+});
+
+const { verifyPlayPurchase } = await import(
+  '../services/billing/verify.js'
+);
+
+const routeVerifier = async () => ({
+  ok: true,
+  packId: 'starter_60',
+  minutes: 60,
+  orderId: 'GPA.route.1',
+});
+
+await test('route verifies, credits and consumes once per token', async () => {
+  const db = fakeFirestore();
+  let consumed = 0;
+  const deps = {
+    firestore: db,
+    uid: 'u1',
+    userPhone: '+8801712345678',
+    productId: 'livocal_minutes_60',
+    purchaseToken: 'route-token-1',
+    verifyPurchase: routeVerifier,
+    consumePurchase: async () => {
+      consumed += 1;
+      return true;
+    },
+  };
+  const first = await verifyPlayPurchase(deps);
+  assert.equal(first.status, 200);
+  assert.equal(first.body.alreadyCredited, false);
+  assert.equal(first.body.minutes, 60);
+  const second = await verifyPlayPurchase(deps);
+  assert.equal(second.status, 200);
+  assert.equal(second.body.alreadyCredited, true);
+  assert.equal(db.store.get('users/u1/wallet/current').balanceMinutes, 60);
+  assert.equal(consumed, 2);
+});
+
+await test('concurrent route verifies credit a token only once', async () => {
+  const db = fakeFirestore();
+  let consumed = 0;
+  const deps = {
+    firestore: db,
+    uid: 'u1',
+    productId: 'livocal_minutes_60',
+    purchaseToken: 'route-token-concurrent',
+    verifyPurchase: routeVerifier,
+    consumePurchase: async () => {
+      consumed += 1;
+      return true;
+    },
+  };
+  const [a, b] = await Promise.all([
+    verifyPlayPurchase(deps),
+    verifyPlayPurchase(deps),
+  ]);
+  const credited = [a.body.alreadyCredited, b.body.alreadyCredited].filter(
+    (value) => value === false
+  ).length;
+  assert.equal(credited, 1);
+  assert.equal(db.store.get('users/u1/wallet/current').balanceMinutes, 60);
+  assert.equal(consumed, 2);
+});
+
+await test('route rejects a token owned by another account', async () => {
+  const db = fakeFirestore();
+  db.store.set(`play_purchases/${purchaseDocId('owned-token')}`, {
+    uid: 'u1',
+    productId: 'livocal_minutes_60',
+    minutes: 60,
+    balanceAfter: 60,
+  });
+  let verified = false;
+  const result = await verifyPlayPurchase({
+    firestore: db,
+    uid: 'u2',
+    productId: 'livocal_minutes_60',
+    purchaseToken: 'owned-token',
+    verifyPurchase: async () => {
+      verified = true;
+      return { ok: false, reason: 'should_not_run' };
+    },
+    consumePurchase: async () => true,
+  });
+  assert.equal(result.status, 409);
+  assert.equal(verified, false);
+});
+
+await test('route rejects an unknown product without calling Google', async () => {
+  let verified = false;
+  const result = await verifyPlayPurchase({
+    firestore: fakeFirestore(),
+    uid: 'u1',
+    productId: 'nope',
+    purchaseToken: 'x',
+    verifyPurchase: async () => {
+      verified = true;
+      return { ok: false };
+    },
+  });
+  assert.equal(result.status, 400);
+  assert.equal(verified, false);
 });
 
 console.log(`\n${passed} checks passed`);

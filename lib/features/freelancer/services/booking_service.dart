@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -40,30 +41,57 @@ class BookingService {
           .timeout(const Duration(seconds: 10));
 
       for (final doc in snapshot.docs) {
-        final booking = Booking.fromMap(doc.id, doc.data());
-        final existing = await IsarDb.isar.bookings
-            .filter()
-            .remoteIdEqualTo(booking.remoteId)
-            .findFirst();
-        if (existing != null &&
-            existing.status == booking.status &&
-            existing.startAt.millisecondsSinceEpoch ==
-                booking.startAt.millisecondsSinceEpoch &&
-            existing.rescheduleStatus == booking.rescheduleStatus &&
-            existing.requestedStartAt?.millisecondsSinceEpoch ==
-                booking.requestedStartAt?.millisecondsSinceEpoch &&
-            existing.requestedEndAt?.millisecondsSinceEpoch ==
-                booking.requestedEndAt?.millisecondsSinceEpoch &&
-            existing.rescheduleNote == booking.rescheduleNote) {
-          continue;
-        }
-        await IsarDb.isar.writeTxn(
-          () => IsarDb.isar.bookings.put(booking),
-        );
+        await _upsert(Booking.fromMap(doc.id, doc.data()));
       }
     } catch (e) {
       debugPrint('[BookingService] pull failed: $e');
     }
+  }
+
+  /// Realtime host inbox. Keeps Isar in sync while the screen is open so a
+  /// buyer's reschedule request (or any host change) appears without leaving
+  /// and re-entering the screen.
+  static StreamSubscription<QuerySnapshot<Map<String, dynamic>>> watchRemote(
+    String hostUid,
+  ) {
+    return _remote
+        .where('hostUid', isEqualTo: hostUid)
+        .snapshots()
+        .listen((snapshot) {
+      for (final change in snapshot.docChanges) {
+        if (change.type == DocumentChangeType.removed) continue;
+        unawaited(
+          _upsert(
+            Booking.fromMap(
+              change.doc.id,
+              change.doc.data() ?? const <String, dynamic>{},
+            ),
+          ),
+        );
+      }
+    }, onError: (Object error) {
+      debugPrint('[BookingService] remote watch failed: $error');
+    });
+  }
+
+  static Future<void> _upsert(Booking booking) async {
+    final existing = await IsarDb.isar.bookings
+        .filter()
+        .remoteIdEqualTo(booking.remoteId)
+        .findFirst();
+    if (existing != null &&
+        existing.status == booking.status &&
+        existing.startAt.millisecondsSinceEpoch ==
+            booking.startAt.millisecondsSinceEpoch &&
+        existing.rescheduleStatus == booking.rescheduleStatus &&
+        existing.requestedStartAt?.millisecondsSinceEpoch ==
+            booking.requestedStartAt?.millisecondsSinceEpoch &&
+        existing.requestedEndAt?.millisecondsSinceEpoch ==
+            booking.requestedEndAt?.millisecondsSinceEpoch &&
+        existing.rescheduleNote == booking.rescheduleNote) {
+      return;
+    }
+    await IsarDb.isar.writeTxn(() => IsarDb.isar.bookings.put(booking));
   }
 
   static Future<void> confirm(Booking booking,
