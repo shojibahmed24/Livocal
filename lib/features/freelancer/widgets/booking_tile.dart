@@ -12,6 +12,8 @@ class BookingTile extends StatelessWidget {
   final VoidCallback onConfirm;
   final VoidCallback onReschedule;
   final VoidCallback onCancel;
+  final VoidCallback onApproveReschedule;
+  final VoidCallback onDeclineReschedule;
 
   const BookingTile({
     super.key,
@@ -22,6 +24,8 @@ class BookingTile extends StatelessWidget {
     required this.onConfirm,
     required this.onReschedule,
     required this.onCancel,
+    required this.onApproveReschedule,
+    required this.onDeclineReschedule,
   });
 
   String _date(DateTime date) {
@@ -127,7 +131,67 @@ class BookingTile extends StatelessWidget {
               ),
             ),
           ],
-          if (!booking.isCancelled) ...[
+          if (!booking.isCancelled && booking.hasPendingReschedule) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: Colors.orange.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${t('reschedule')}: '
+                    '${_date(booking.requestedStartAt!)} · '
+                    '${_time(booking.requestedStartAt!)} – '
+                    '${_time(booking.requestedEndAt!)}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: textColor,
+                    ),
+                  ),
+                  if (booking.rescheduleNote.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      booking.rescheduleNote,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontStyle: FontStyle.italic,
+                        color: muted,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      _action(
+                        Icons.check_circle_outline_rounded,
+                        t('approveRequest'),
+                        onApproveReschedule,
+                        primary: true,
+                      ),
+                      _action(
+                        Icons.close_rounded,
+                        t('declineRequest'),
+                        onDeclineReschedule,
+                        danger: true,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (!booking.isCancelled && !booking.hasPendingReschedule) ...[
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,

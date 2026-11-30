@@ -52,18 +52,38 @@ const BookingSchema = CollectionSchema(
       name: r'remoteId',
       type: IsarType.string,
     ),
-    r'startAt': PropertySchema(
+    r'requestedEndAt': PropertySchema(
       id: 7,
+      name: r'requestedEndAt',
+      type: IsarType.dateTime,
+    ),
+    r'requestedStartAt': PropertySchema(
+      id: 8,
+      name: r'requestedStartAt',
+      type: IsarType.dateTime,
+    ),
+    r'rescheduleNote': PropertySchema(
+      id: 9,
+      name: r'rescheduleNote',
+      type: IsarType.string,
+    ),
+    r'rescheduleStatus': PropertySchema(
+      id: 10,
+      name: r'rescheduleStatus',
+      type: IsarType.string,
+    ),
+    r'startAt': PropertySchema(
+      id: 11,
       name: r'startAt',
       type: IsarType.dateTime,
     ),
     r'status': PropertySchema(
-      id: 8,
+      id: 12,
       name: r'status',
       type: IsarType.string,
     ),
     r'synced': PropertySchema(
-      id: 9,
+      id: 13,
       name: r'synced',
       type: IsarType.bool,
     )
@@ -120,6 +140,8 @@ int _bookingEstimateSize(
   bytesCount += 3 + object.hostUid.length * 3;
   bytesCount += 3 + object.note.length * 3;
   bytesCount += 3 + object.remoteId.length * 3;
+  bytesCount += 3 + object.rescheduleNote.length * 3;
+  bytesCount += 3 + object.rescheduleStatus.length * 3;
   bytesCount += 3 + object.status.length * 3;
   return bytesCount;
 }
@@ -137,9 +159,13 @@ void _bookingSerialize(
   writer.writeString(offsets[4], object.hostUid);
   writer.writeString(offsets[5], object.note);
   writer.writeString(offsets[6], object.remoteId);
-  writer.writeDateTime(offsets[7], object.startAt);
-  writer.writeString(offsets[8], object.status);
-  writer.writeBool(offsets[9], object.synced);
+  writer.writeDateTime(offsets[7], object.requestedEndAt);
+  writer.writeDateTime(offsets[8], object.requestedStartAt);
+  writer.writeString(offsets[9], object.rescheduleNote);
+  writer.writeString(offsets[10], object.rescheduleStatus);
+  writer.writeDateTime(offsets[11], object.startAt);
+  writer.writeString(offsets[12], object.status);
+  writer.writeBool(offsets[13], object.synced);
 }
 
 Booking _bookingDeserialize(
@@ -156,9 +182,13 @@ Booking _bookingDeserialize(
     hostUid: reader.readString(offsets[4]),
     note: reader.readStringOrNull(offsets[5]) ?? '',
     remoteId: reader.readString(offsets[6]),
-    startAt: reader.readDateTime(offsets[7]),
-    status: reader.readStringOrNull(offsets[8]) ?? 'pending',
-    synced: reader.readBoolOrNull(offsets[9]) ?? true,
+    requestedEndAt: reader.readDateTimeOrNull(offsets[7]),
+    requestedStartAt: reader.readDateTimeOrNull(offsets[8]),
+    rescheduleNote: reader.readStringOrNull(offsets[9]) ?? '',
+    rescheduleStatus: reader.readStringOrNull(offsets[10]) ?? '',
+    startAt: reader.readDateTime(offsets[11]),
+    status: reader.readStringOrNull(offsets[12]) ?? 'pending',
+    synced: reader.readBoolOrNull(offsets[13]) ?? true,
   );
   object.id = id;
   return object;
@@ -186,10 +216,18 @@ P _bookingDeserializeProp<P>(
     case 6:
       return (reader.readString(offset)) as P;
     case 7:
-      return (reader.readDateTime(offset)) as P;
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 8:
-      return (reader.readStringOrNull(offset) ?? 'pending') as P;
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 9:
+      return (reader.readStringOrNull(offset) ?? '') as P;
+    case 10:
+      return (reader.readStringOrNull(offset) ?? '') as P;
+    case 11:
+      return (reader.readDateTime(offset)) as P;
+    case 12:
+      return (reader.readStringOrNull(offset) ?? 'pending') as P;
+    case 13:
       return (reader.readBoolOrNull(offset) ?? true) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -1239,6 +1277,419 @@ extension BookingQueryFilter
     });
   }
 
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> requestedEndAtIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'requestedEndAt',
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      requestedEndAtIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'requestedEndAt',
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> requestedEndAtEqualTo(
+      DateTime? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'requestedEndAt',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      requestedEndAtGreaterThan(
+    DateTime? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'requestedEndAt',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> requestedEndAtLessThan(
+    DateTime? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'requestedEndAt',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> requestedEndAtBetween(
+    DateTime? lower,
+    DateTime? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'requestedEndAt',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      requestedStartAtIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'requestedStartAt',
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      requestedStartAtIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'requestedStartAt',
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> requestedStartAtEqualTo(
+      DateTime? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'requestedStartAt',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      requestedStartAtGreaterThan(
+    DateTime? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'requestedStartAt',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      requestedStartAtLessThan(
+    DateTime? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'requestedStartAt',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> requestedStartAtBetween(
+    DateTime? lower,
+    DateTime? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'requestedStartAt',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> rescheduleNoteEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'rescheduleNote',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      rescheduleNoteGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'rescheduleNote',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> rescheduleNoteLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'rescheduleNote',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> rescheduleNoteBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'rescheduleNote',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      rescheduleNoteStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'rescheduleNote',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> rescheduleNoteEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'rescheduleNote',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> rescheduleNoteContains(
+      String value,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'rescheduleNote',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> rescheduleNoteMatches(
+      String pattern,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'rescheduleNote',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      rescheduleNoteIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'rescheduleNote',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      rescheduleNoteIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'rescheduleNote',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> rescheduleStatusEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'rescheduleStatus',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      rescheduleStatusGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'rescheduleStatus',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      rescheduleStatusLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'rescheduleStatus',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> rescheduleStatusBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'rescheduleStatus',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      rescheduleStatusStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'rescheduleStatus',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      rescheduleStatusEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'rescheduleStatus',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      rescheduleStatusContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'rescheduleStatus',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition> rescheduleStatusMatches(
+      String pattern,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'rescheduleStatus',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      rescheduleStatusIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'rescheduleStatus',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterFilterCondition>
+      rescheduleStatusIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'rescheduleStatus',
+        value: '',
+      ));
+    });
+  }
+
   QueryBuilder<Booking, Booking, QAfterFilterCondition> startAtEqualTo(
       DateTime value) {
     return QueryBuilder.apply(this, (query) {
@@ -1524,6 +1975,54 @@ extension BookingQuerySortBy on QueryBuilder<Booking, Booking, QSortBy> {
     });
   }
 
+  QueryBuilder<Booking, Booking, QAfterSortBy> sortByRequestedEndAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'requestedEndAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> sortByRequestedEndAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'requestedEndAt', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> sortByRequestedStartAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'requestedStartAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> sortByRequestedStartAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'requestedStartAt', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> sortByRescheduleNote() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'rescheduleNote', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> sortByRescheduleNoteDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'rescheduleNote', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> sortByRescheduleStatus() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'rescheduleStatus', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> sortByRescheduleStatusDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'rescheduleStatus', Sort.desc);
+    });
+  }
+
   QueryBuilder<Booking, Booking, QAfterSortBy> sortByStartAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'startAt', Sort.asc);
@@ -1659,6 +2158,54 @@ extension BookingQuerySortThenBy
     });
   }
 
+  QueryBuilder<Booking, Booking, QAfterSortBy> thenByRequestedEndAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'requestedEndAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> thenByRequestedEndAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'requestedEndAt', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> thenByRequestedStartAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'requestedStartAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> thenByRequestedStartAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'requestedStartAt', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> thenByRescheduleNote() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'rescheduleNote', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> thenByRescheduleNoteDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'rescheduleNote', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> thenByRescheduleStatus() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'rescheduleStatus', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QAfterSortBy> thenByRescheduleStatusDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'rescheduleStatus', Sort.desc);
+    });
+  }
+
   QueryBuilder<Booking, Booking, QAfterSortBy> thenByStartAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'startAt', Sort.asc);
@@ -1745,6 +2292,34 @@ extension BookingQueryWhereDistinct
     });
   }
 
+  QueryBuilder<Booking, Booking, QDistinct> distinctByRequestedEndAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'requestedEndAt');
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QDistinct> distinctByRequestedStartAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'requestedStartAt');
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QDistinct> distinctByRescheduleNote(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'rescheduleNote',
+          caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<Booking, Booking, QDistinct> distinctByRescheduleStatus(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'rescheduleStatus',
+          caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<Booking, Booking, QDistinct> distinctByStartAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'startAt');
@@ -1812,6 +2387,31 @@ extension BookingQueryProperty
   QueryBuilder<Booking, String, QQueryOperations> remoteIdProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'remoteId');
+    });
+  }
+
+  QueryBuilder<Booking, DateTime?, QQueryOperations> requestedEndAtProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'requestedEndAt');
+    });
+  }
+
+  QueryBuilder<Booking, DateTime?, QQueryOperations>
+      requestedStartAtProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'requestedStartAt');
+    });
+  }
+
+  QueryBuilder<Booking, String, QQueryOperations> rescheduleNoteProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'rescheduleNote');
+    });
+  }
+
+  QueryBuilder<Booking, String, QQueryOperations> rescheduleStatusProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'rescheduleStatus');
     });
   }
 
