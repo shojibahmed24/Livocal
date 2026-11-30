@@ -21,22 +21,24 @@ export function smsBangladeshConfig() {
 
 export function smsBangladeshConfigured() {
   const cfg = smsBangladeshConfig();
-  return Boolean(cfg.user && cfg.password && cfg.senderId);
+  // Non-masking OTP does not need a sender ID; the panel assigns the route.
+  return Boolean(cfg.user && cfg.password);
 }
 
 export async function sendSmsBangladesh(phone, text) {
   const cfg = smsBangladeshConfig();
-  if (!cfg.user || !cfg.password || !cfg.senderId) {
+  if (!cfg.user || !cfg.password) {
     throw new Error('SMS Bangladesh is not configured');
   }
 
   const params = new URLSearchParams({
     user: cfg.user,
     password: cfg.password,
-    from: cfg.senderId,
     to: phone.replace(/^\+/, ''),
     text,
   });
+  // Masking requires the approved mask name; non-masking must omit `from`.
+  if (cfg.senderId) params.set('from', cfg.senderId);
 
   const res = await fetch(`${SMSBD_ENDPOINT}?${params.toString()}`, {
     method: 'GET',
