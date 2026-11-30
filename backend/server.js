@@ -115,14 +115,10 @@ import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
 import {
-  consumePlayProduct,
   playBillingConfigured,
   playBillingEnabled,
-  playProductFor,
-  purchaseDocId,
-  verifyPlayProductPurchase,
 } from './services/billing/play.js';
-import { creditPlayPurchase } from './services/billing/credit.js';
+import { verifyPlayPurchase } from './services/billing/verify.js';
 import { OFFICIAL_PACKS } from './services/billing/packs.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -4953,98 +4949,21 @@ app.post(
       return res.status(400).json({ error: 'INVALID_PURCHASE_TOKEN' });
     }
 
-    const product = playProductFor(productId);
-    if (!product) {
-      return res.status(400).json({ error: 'UNKNOWN_PRODUCT' });
-    }
-
-    const tokenHash = purchaseDocId(purchaseToken);
     try {
-      // Fast replay path; the transaction below is the real lock.
-      const existing = await firestoreDb
-        .collection('play_purchases')
-        .doc(tokenHash)
-        .get();
-      if (existing.exists) {
-        const data = existing.data() || {};
-        if (data.uid && data.uid !== req.user.uid) {
-          return res.status(409).json({ error: 'PURCHASE_OWNED_BY_ANOTHER_ACCOUNT' });
-        }
-        // Retry consume: a previous credit may have committed while the
-        // consume call failed. Play keeps the token owned until this succeeds.
-        const consumed = await consumePlayProduct({
-          productId: String(data.productId || productId),
-          purchaseToken,
-        });
-        if (!consumed) {
-          console.warn(
-            '[Play Billing] consume retry failed for',
-            tokenHash.slice(0, 12)
-          );
-        }
-        return res.json({
-          success: true,
-          alreadyCredited: true,
-          minutes: Number(data.minutes) || 0,
-          balance: Number(data.balanceAfter) || 0,
-        });
-      }
-
-      const verified = await verifyPlayProductPurchase({
-        productId,
-        purchaseToken,
-      });
-      if (!verified.ok) {
-        console.warn('[Play Billing] verification rejected:', verified.reason);
-        return res.status(400).json({
-          error: 'PLAY_PURCHASE_INVALID',
-          reason: verified.reason,
-        });
-      }
-
-      const credit = await creditPlayPurchase({
+      const result = await verifyPlayPurchase({
         firestore: firestoreDb,
         uid: req.user.uid,
         userPhone: req.user.phone_number || '',
         productId,
-        packId: product.packId,
-        minutes: product.minutes,
-        orderId: verified.orderId,
-        purchaseTokenHash: tokenHash,
-        priceUsdt: product.priceUsdt,
-      });
-
-      // The transaction is the race-safe lock: a concurrent request may have
-      // credited first. Never report another account's purchase as this user's.
-      if (
-        credit.already &&
-        credit.ownerUid &&
-        credit.ownerUid !== req.user.uid
-      ) {
-        return res.status(409).json({
-          error: 'PURCHASE_OWNED_BY_ANOTHER_ACCOUNT',
-        });
-      }
-
-      // Consume after the credit commits, and retry on replays so a transient
-      // Google failure does not leave the product stuck as owned.
-      const consumed = await consumePlayProduct({
-        productId: String(credit.productId || productId),
         purchaseToken,
       });
-      if (!consumed) {
+      if (result.status !== 200) {
         console.warn(
-          '[Play Billing] consume failed for',
-          tokenHash.slice(0, 12)
+          '[Play Billing] rejected:',
+          result.body?.reason || result.body?.error
         );
       }
-
-      return res.json({
-        success: true,
-        alreadyCredited: credit.already,
-        minutes: credit.minutes,
-        balance: credit.balance,
-      });
+      return res.status(result.status).json(result.body);
     } catch (err) {
       console.error('[Play Billing] verify failed:', err.message);
       return res.status(502).json({ error: 'PLAY_VERIFY_FAILED' });
