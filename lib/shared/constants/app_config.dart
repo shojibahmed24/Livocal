@@ -126,6 +126,9 @@ class AppConfig {
   static String get walletRechargeUrl =>
       '$relayHttpBaseUrl/api/wallet/recharge';
 
+  static String get walletPlayVerifyUrl =>
+      '$relayHttpBaseUrl/api/wallet/play/verify';
+
   static String get walletPaymentRequestUrl =>
       '$relayHttpBaseUrl/api/wallet/payment-request';
 
