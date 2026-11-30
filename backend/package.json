@@ -9,6 +9,7 @@
     "dev": "node --watch server.js",
     "test:admin": "node scripts/test_admin_auth.js",
     "test:buyer": "node scripts/test_buyer_portal.js",
+    "test:play": "node scripts/test_play_billing.js",
     "backfill:buyers": "node scripts/backfill_buyer_bookings.js",
     "deploy:rules": "node scripts/deploy_firestore_config.cjs",
     "deploy:firestore": "node scripts/deploy_firestore_config.cjs",
