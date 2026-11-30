@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,7 +59,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
   Map<String, dynamic>? _depositInfo;
   bool _isLoadingDepositInfo = true;
   String? _depositInfoError;
-  final PlayBillingService _playBilling = PlayBillingService();
+  StreamSubscription<PlayPurchaseEvent>? _playEvents;
   Map<String, ProductDetails> _playProducts = <String, ProductDetails>{};
   bool _playAvailable = false;
   bool _playLoading = false;
@@ -92,7 +94,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
     _senderPhoneController.text = widget.user.phoneNumber;
     _fetchDepositInfo();
     if (PlayBillingService.enabled) {
-      _playBilling.listen(_verifyPlayPurchase, onStatus: _onPlayStatus);
+      _playEvents = PlayBillingService.instance.events.listen(_onPlayEvent);
       _initPlayBilling();
     }
   }
@@ -100,9 +102,9 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
   Future<void> _initPlayBilling() async {
     setState(() => _playLoading = true);
     try {
-      final available = await _playBilling.isAvailable();
+      final available = await PlayBillingService.instance.isAvailable();
       final products = available
-          ? await _playBilling.loadProducts()
+          ? await PlayBillingService.instance.loadProducts()
           : const <ProductDetails>[];
       if (!mounted) return;
       setState(() {
@@ -136,7 +138,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
       return;
     }
     setState(() => _isProcessing = true);
-    final started = await _playBilling.buy(product);
+    final started = await PlayBillingService.instance.buy(product);
     if (!started && mounted) {
       setState(() => _isProcessing = false);
       showSnackBar(
@@ -147,62 +149,64 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
     }
   }
 
-  void _onPlayStatus(PurchaseDetails purchase) {
+  void _onPlayEvent(PlayPurchaseEvent event) {
     if (!mounted) return;
-    if (purchase.status == PurchaseStatus.pending) {
-      setState(() => _isProcessing = false);
-      showSnackBar(
-        context: context,
-        content:
-            'Payment is pending. Minutes will be added after Google confirms it.',
-        type: SnacBarType.info,
-      );
-    } else if (purchase.status == PurchaseStatus.canceled) {
-      setState(() => _isProcessing = false);
-      showSnackBar(
-        context: context,
-        content: 'Google Play purchase canceled.',
-        type: SnacBarType.error,
-      );
-    } else if (purchase.status == PurchaseStatus.error) {
-      setState(() => _isProcessing = false);
-      showSnackBar(
-        context: context,
-        content: purchase.error?.message ?? 'Google Play purchase failed.',
-        type: SnacBarType.error,
-      );
-    }
-  }
-
-  Future<bool> _verifyPlayPurchase(PurchaseDetails purchase) async {
-    // Google Play puts the purchase token in serverVerificationData.
-    final token = purchase.verificationData.serverVerificationData;
-    if (token.isEmpty) {
-      if (mounted) setState(() => _isProcessing = false);
-      return false;
-    }
-    final result = await ref.read(walletRepositoryProvider).verifyPlayPurchase(
-          productId: purchase.productID,
-          purchaseToken: token,
+    switch (event.type) {
+      case PlayPurchaseEventType.pending:
+        setState(() => _isProcessing = false);
+        showSnackBar(
+          context: context,
+          content:
+              'Payment is pending. Minutes will be added after Google confirms it.',
+          type: SnacBarType.info,
         );
-    if (!mounted) return result.success;
-    setState(() => _isProcessing = false);
-    if (result.success) {
-      widget.onRecharged?.call();
-      showSnackBar(
-        context: context,
-        content: '${result.minutes} minutes added to your wallet.',
-        type: SnacBarType.info,
-      );
-      Navigator.of(context).pop();
-      return true;
+        break;
+      case PlayPurchaseEventType.canceled:
+        setState(() => _isProcessing = false);
+        showSnackBar(
+          context: context,
+          content: 'Google Play purchase canceled.',
+          type: SnacBarType.error,
+        );
+        break;
+      case PlayPurchaseEventType.error:
+        setState(() => _isProcessing = false);
+        showSnackBar(
+          context: context,
+          content: event.message ?? 'Google Play purchase failed.',
+          type: SnacBarType.error,
+        );
+        break;
+      case PlayPurchaseEventType.failed:
+        setState(() => _isProcessing = false);
+        showSnackBar(
+          context: context,
+          content: event.message ?? 'Purchase verification failed.',
+          type: SnacBarType.error,
+        );
+        break;
+      case PlayPurchaseEventType.credited:
+        setState(() => _isProcessing = false);
+        widget.onRecharged?.call();
+        showSnackBar(
+          context: context,
+          content: '${event.minutes} minutes added to your wallet.',
+          type: SnacBarType.info,
+        );
+        Navigator.of(context).pop();
+        break;
+      case PlayPurchaseEventType.alreadyCredited:
+        setState(() => _isProcessing = false);
+        widget.onRecharged?.call();
+        showSnackBar(
+          context: context,
+          content:
+              'This purchase was already credited. The minutes are in your wallet.',
+          type: SnacBarType.info,
+        );
+        Navigator.of(context).pop();
+        break;
     }
-    showSnackBar(
-      context: context,
-      content: result.message ?? 'Purchase verification failed.',
-      type: SnacBarType.error,
-    );
-    return false;
   }
 
   Future<void> _fetchDepositInfo() async {
@@ -237,7 +241,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
 
   @override
   void dispose() {
-    _playBilling.dispose();
+    _playEvents?.cancel();
     _promoController.dispose();
     _senderPhoneController.dispose();
     _trxIdController.dispose();
@@ -687,7 +691,8 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                 const SizedBox(height: 12),
 
                 // Promo / Voucher Code Button / Field
-                if (!_showPromoField)
+                if (_selectedPaymentMethod != 'Google Play') ...[
+                  if (!_showPromoField)
                   InkWell(
                     onTap: () => setState(() => _showPromoField = true),
                     child: Padding(
@@ -769,6 +774,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                       ),
                     ],
                   ),
+                ],
                 const SizedBox(height: 14),
 
                 // Real Payment Instructions Box (bKash / Binance Pay / Crypto USDT)

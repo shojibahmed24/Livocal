@@ -44,10 +44,27 @@ class PlayVerifyResult {
       success: success,
       alreadyCredited: json['alreadyCredited'] == true,
       minutes: minutesValue is num ? minutesValue.toInt() : 0,
-      message: success
-          ? null
-          : (error ?? serverMessage ?? 'PLAY_VERIFY_FAILED'),
+      message: success ? null : _friendlyPlayError(error, serverMessage),
     );
+  }
+
+  static String _friendlyPlayError(String? code, String? serverMessage) {
+    switch (code) {
+      case 'PLAY_BILLING_NOT_CONFIGURED':
+        return 'Google Play payments are not available yet.';
+      case 'PLAY_PURCHASE_INVALID':
+        return 'Google Play could not verify this purchase.';
+      case 'PURCHASE_OWNED_BY_ANOTHER_ACCOUNT':
+        return 'This purchase belongs to a different Livocal account.';
+      case 'AUTH_REQUIRED':
+        return 'Please sign in again to verify the purchase.';
+      case 'PLAY_VERIFY_FAILED':
+        return 'Purchase verification failed. Please try again.';
+      case 'HTTP_503':
+        return 'Google Play payments are temporarily unavailable.';
+      default:
+        return serverMessage ?? code ?? 'Purchase verification failed.';
+    }
   }
 }
 

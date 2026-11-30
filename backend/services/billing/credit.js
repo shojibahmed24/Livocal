@@ -8,6 +8,7 @@
 export async function creditPlayPurchase({
   firestore,
   uid,
+  userPhone = '',
   productId,
   packId,
   minutes,
@@ -43,6 +44,8 @@ export async function creditPlayPurchase({
         already: true,
         minutes: Number(data.minutes) || 0,
         balance: Number(data.balanceAfter) || 0,
+        ownerUid: String(data.uid || ''),
+        productId: String(data.productId || ''),
       };
       return;
     }
@@ -79,6 +82,7 @@ export async function creditPlayPurchase({
     transaction.set(ledgerRef, {
       transactionId: `tx_play_${purchaseTokenHash}`,
       userId: uid,
+      userPhone,
       packId,
       minutesAdded: minutes,
       amountPaid: Number(priceUsdt) || 0,
@@ -89,7 +93,13 @@ export async function creditPlayPurchase({
       createdAt: nowIso,
     });
 
-    result = { already: false, minutes, balance: newBalance };
+    result = {
+      already: false,
+      minutes,
+      balance: newBalance,
+      ownerUid: uid,
+      productId,
+    };
   });
 
   return result;

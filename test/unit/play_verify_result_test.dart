@@ -17,6 +17,6 @@ void main() {
       'error': 'PLAY_BILLING_NOT_CONFIGURED',
     });
     expect(result.success, false);
-    expect(result.message, contains('PLAY_BILLING_NOT_CONFIGURED'));
+    expect(result.message, contains('not available'));
   });
 }

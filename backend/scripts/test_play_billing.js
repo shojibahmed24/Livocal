@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 process.env.PLAY_BILLING_ENABLED = 'true';
 process.env.GOOGLE_PLAY_PACKAGE_NAME = 'com.livocal.app';
 process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = JSON.stringify({
+  type: 'service_account',
   client_email: 'test@example.com',
   private_key: 'fake',
 });
@@ -36,6 +37,13 @@ await test('configured requires enabled plus parseable service account', async (
   process.env.PLAY_BILLING_ENABLED = 'false';
   assert.equal(playBillingConfigured(), false);
   process.env.PLAY_BILLING_ENABLED = 'true';
+});
+
+await test('configured rejects a non service-account JSON', async () => {
+  const original = process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON;
+  process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = '{}';
+  assert.equal(playBillingConfigured(), false);
+  process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = original;
 });
 
 await test('purchase doc id is stable and token-specific', async () => {
@@ -108,6 +116,17 @@ await test('unknown product and Google errors fail closed', async () => {
     accessTokenProvider: access,
   });
   assert.equal(network.reason, 'network_error');
+  const mismatch = await verifyPlayProductPurchase({
+    productId: 'livocal_minutes_60',
+    purchaseToken: 'tok',
+    fetchImpl: okFetch({
+      purchaseState: 0,
+      consumptionState: 0,
+      productId: 'some_other_product',
+    }),
+    accessTokenProvider: access,
+  });
+  assert.equal(mismatch.reason, 'product_mismatch');
 });
 
 await test('consume succeeds only on 2xx', async () => {
@@ -170,6 +189,7 @@ await test('credit adds minutes and writes the ledger once', async () => {
   const first = await creditPlayPurchase({
     firestore: db,
     uid: 'u1',
+    userPhone: '+8801712345678',
     productId: 'livocal_minutes_60',
     packId: 'starter_60',
     minutes: 60,
@@ -186,6 +206,10 @@ await test('credit adds minutes and writes the ledger once', async () => {
   assert.equal(
     db.store.get(`recharge_transactions/tx_play_${tokenHash1}`).paymentMethod,
     'Google_Play'
+  );
+  assert.equal(
+    db.store.get(`recharge_transactions/tx_play_${tokenHash1}`).userPhone,
+    '+8801712345678'
   );
 });
 
@@ -204,7 +228,7 @@ await test('replaying the same token never credits twice', async () => {
   });
   const replay = await creditPlayPurchase({
     firestore: db,
-    uid: 'u1',
+    uid: 'u2',
     productId: 'livocal_minutes_60',
     packId: 'starter_60',
     minutes: 60,
@@ -213,6 +237,7 @@ await test('replaying the same token never credits twice', async () => {
     priceUsdt: 10,
   });
   assert.equal(replay.already, true);
+  assert.equal(replay.ownerUid, 'u1');
   assert.equal(replay.balance, 60);
   assert.equal(db.store.get('users/u1/wallet/current').balanceMinutes, 60);
 });

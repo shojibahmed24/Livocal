@@ -4757,6 +4757,18 @@ app.post(
         if (data.uid && data.uid !== req.user.uid) {
           return res.status(409).json({ error: 'PURCHASE_OWNED_BY_ANOTHER_ACCOUNT' });
         }
+        // Retry consume: a previous credit may have committed while the
+        // consume call failed. Play keeps the token owned until this succeeds.
+        const consumed = await consumePlayProduct({
+          productId: String(data.productId || productId),
+          purchaseToken,
+        });
+        if (!consumed) {
+          console.warn(
+            '[Play Billing] consume retry failed for',
+            tokenHash.slice(0, 12)
+          );
+        }
         return res.json({
           success: true,
           alreadyCredited: true,
@@ -4780,6 +4792,7 @@ app.post(
       const credit = await creditPlayPurchase({
         firestore: firestoreDb,
         uid: req.user.uid,
+        userPhone: req.user.phone_number || '',
         productId,
         packId: product.packId,
         minutes: product.minutes,
@@ -4788,16 +4801,29 @@ app.post(
         priceUsdt: product.priceUsdt,
       });
 
-      if (!credit.already) {
-        // Consume only after the credit committed. A failed consume is logged;
-        // the record already prevents a second credit.
-        const consumed = await consumePlayProduct({ productId, purchaseToken });
-        if (!consumed) {
-          console.warn(
-            '[Play Billing] consume failed for',
-            tokenHash.slice(0, 12)
-          );
-        }
+      // The transaction is the race-safe lock: a concurrent request may have
+      // credited first. Never report another account's purchase as this user's.
+      if (
+        credit.already &&
+        credit.ownerUid &&
+        credit.ownerUid !== req.user.uid
+      ) {
+        return res.status(409).json({
+          error: 'PURCHASE_OWNED_BY_ANOTHER_ACCOUNT',
+        });
+      }
+
+      // Consume after the credit commits, and retry on replays so a transient
+      // Google failure does not leave the product stuck as owned.
+      const consumed = await consumePlayProduct({
+        productId: String(credit.productId || productId),
+        purchaseToken,
+      });
+      if (!consumed) {
+        console.warn(
+          '[Play Billing] consume failed for',
+          tokenHash.slice(0, 12)
+        );
       }
 
       return res.json({
@@ -5668,7 +5694,12 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
 
     rechargesSnap.forEach((doc) => {
       const data = doc.data();
-      totalRechargeRevenueBdt += (Number(data.amountPaid) || 0);
+      const amount = Number(data.amountPaid) || 0;
+      const currency = String(data.currency || 'BDT').toUpperCase();
+      // USD/USDT rows store the USD list price; the official pack prices map
+      // to BDT at 120. BDT rows are already in taka.
+      totalRechargeRevenueBdt +=
+        currency === 'USD' || currency === 'USDT' ? amount * 120 : amount;
       totalPaidMinutesPurchased += (Number(data.minutesAdded) || 0);
     });
 

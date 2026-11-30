@@ -44,10 +44,13 @@ function parseServiceAccount(raw) {
 
 export function playBillingConfigured() {
   const config = playBillingConfig();
+  const credentials = parseServiceAccount(config.serviceAccountJson);
   return Boolean(
     config.enabled &&
       config.packageName &&
-      parseServiceAccount(config.serviceAccountJson)
+      credentials?.type === 'service_account' &&
+      credentials?.client_email &&
+      credentials?.private_key
   );
 }
 
@@ -126,6 +129,9 @@ export async function verifyPlayProductPurchase({
     data = null;
   }
   if (!data) return { ok: false, reason: 'invalid_response' };
+  if (data.productId && data.productId !== productId) {
+    return { ok: false, reason: 'product_mismatch' };
+  }
   if (Number(data.purchaseState) !== 0) {
     return { ok: false, reason: 'not_purchased' };
   }
