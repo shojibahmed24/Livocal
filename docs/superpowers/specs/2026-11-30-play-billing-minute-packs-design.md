@@ -1,7 +1,9 @@
 # Google Play Billing — Minute Packs — Design
 
 Date: 2026-11-30
-Status: Approved in conversation (owner said "Okay koro")
+Status: Implemented behind flags (2026-12-01). Live purchase test waits on the
+Play Console account; the server endpoint returns 503
+`PLAY_BILLING_NOT_CONFIGURED` while `PLAY_BILLING_ENABLED=false`.
 Repo: `C:\dev\livocal-freelancer`
 Branch: `feat/play-billing` (from `feat/freelancer`)
 Backend deploy branch: `main` (Render)
@@ -160,3 +162,31 @@ App build: `--dart-define=PLAY_BILLING_ENABLED=true` only after products exist.
 3. Build the app with `--dart-define=PLAY_BILLING_ENABLED=true`, add license
    testers, run one real purchase per pack, confirm credit + consume + receipt.
 4. Only then remove the flag for production builds.
+
+## Play Console follow-ups (owner)
+
+1. Create a Google Play developer account for `com.livocal.app`.
+2. Create three **consumable** in-app products with these exact IDs:
+   - `livocal_minutes_60` — 60 minutes
+   - `livocal_minutes_180` — 180 minutes
+   - `livocal_minutes_500` — 500 minutes
+3. Set prices per country in Play Console. The app shows Play's localized
+   `ProductDetails.price`; no price is hardcoded in the Play path.
+4. Create a Google Cloud service account, enable the **Google Play Android
+   Developer API**, grant the service account access in Play Console
+   (Users & permissions → API access), and download its JSON key.
+5. In Render set `GOOGLE_PLAY_PACKAGE_NAME=com.livocal.app`,
+   `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=<raw or base64 JSON>`, then
+   `PLAY_BILLING_ENABLED=true`; redeploy and confirm
+   `/health` shows `playBillingConfigured=true`.
+6. Add license testers, build with
+   `--dart-define=PLAY_BILLING_ENABLED=true`, and buy each pack once.
+   Confirm: wallet minutes increase, `play_purchases` record written,
+   `recharge_transactions` receipt appears, and the product becomes
+   re-purchasable (consumed).
+7. Only then ship a production build with the flag on.
+
+Known limit: Play's product endpoint does not return the localized amount, so
+the ledger stores the official USD list price (`priceUsdt`) for receipts while
+Play charges the local price. A future task can store the actual amount from
+Play's order details if needed.
