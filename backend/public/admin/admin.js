@@ -268,6 +268,11 @@ let activeWalletsList = [];
       }
     }
 
+    function getMetricsDays() {
+      const el = document.getElementById('metricsRange');
+      return el ? el.value : '0';
+    }
+
     async function fetchDashboardData() {
       const secret = getAdminSecret();
       // TOTP login uses the HttpOnly admin session cookie; the legacy secret
@@ -275,8 +280,12 @@ let activeWalletsList = [];
       const headers = secret ? { 'x-admin-secret': secret } : {};
 
       try {
-        // 1. KPI Metrics
-        const metricsRes = await fetch('/api/admin/metrics', { headers });
+        // 1. KPI Metrics (optional date range)
+        const days = getMetricsDays();
+        const metricsUrl = days && days !== '0'
+          ? `/api/admin/metrics?days=${encodeURIComponent(days)}`
+          : '/api/admin/metrics';
+        const metricsRes = await fetch(metricsUrl, { headers });
         if (metricsRes.ok) {
           const data = await metricsRes.json();
           const m = data.metrics;
@@ -1588,23 +1597,61 @@ let activeWalletsList = [];
             var data = await adminGet('/api/admin/users/' + encodeURIComponent(uid));
             var u = data.user || {};
             var w = data.wallet || {};
+            window.currentUserId = uid;
             document.getElementById('userDetailTitle').textContent = u.name || '(no name)';
             document.getElementById('userDetailSub').textContent =
               u.id + (u.phoneMasked ? ' · ' + u.phoneMasked : '');
 
-            var walletRows = Object.keys(w).slice(0, 12).map(function (k) {
-              return '<tr><td style="color:var(--text-muted)">' + esc(k) + '</td><td>' + esc(w[k]) + '</td></tr>';
-            }).join('') || '<tr><td colspan="2" style="color:var(--text-muted)">No wallet document.</td></tr>';
+            var walletLabels = {
+              balanceMinutes: 'Paid balance (min)',
+              trialMinutes: 'Trial minutes',
+              trialActive: 'Trial active',
+              trialExpiresAt: 'Trial expires',
+              totalMinutesUsed: 'Minutes used',
+              totalMinutesPurchased: 'Minutes purchased',
+              currency: 'Currency',
+              createdAt: 'Created',
+              updatedAt: 'Updated'
+            };
+            function walletValue(v) {
+              if (v === true) return 'Yes';
+              if (v === false) return 'No';
+              if (v && typeof v === 'object') {
+                var secs = v.seconds || v._seconds;
+                if (secs) return new Date(secs * 1000).toLocaleString();
+                return JSON.stringify(v);
+              }
+              return v == null ? '—' : String(v);
+            }
+            var walletRows = Object.keys(walletLabels)
+              .filter(function (k) { return k in w; })
+              .map(function (k) {
+                return '<tr><td style="color:var(--text-muted)">' +
+                  esc(walletLabels[k]) + '</td><td>' +
+                  esc(walletValue(w[k])) + '</td></tr>';
+              }).join('') ||
+              '<tr><td colspan="2" style="color:var(--text-muted)">No wallet document.</td></tr>';
 
             var callRows = (data.calls || []).map(function (c) {
-              return '<tr><td>' + esc((c.callerId || '').slice(0, 10)) + '…</td><td>' + esc(c.status) + '</td><td>' + esc(c.durationSeconds) + 's</td><td>' + esc(timeAgo(c.createdAt)) + '</td></tr>';
+              var peer = c.peerName || c.peerId ||
+                (c.callerId === uid ? c.calleeId : c.callerId) || '—';
+              return '<tr><td>' + esc(String(peer).slice(0, 22)) +
+                '</td><td>' + esc(c.status) + '</td><td>' +
+                esc(c.durationSeconds) + 's</td><td>' +
+                esc(timeAgo(c.createdAt)) + '</td></tr>';
             }).join('') || '<tr><td colspan="4" style="color:var(--text-muted)">No calls found.</td></tr>';
 
             var ledgerRows = (data.ledger || []).map(function (l) {
               return '<tr><td>' + esc(l.minutes) + ' min</td><td>' + esc(l.cost) + '</td><td>' + esc(timeAgo(l.at)) + '</td></tr>';
             }).join('') || '<tr><td colspan="3" style="color:var(--text-muted)">No billing rows.</td></tr>';
 
-            body.innerHTML =
+            var revealBar =
+              '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">' +
+                '<button class="btn btn-secondary" onclick="revealUserPhone()">Reveal phone</button>' +
+                '<span id="userPhoneReveal" style="font-family:var(--font-mono);color:var(--primary)"></span>' +
+                '<span style="font-size:11px;color:var(--text-muted)">Full phone reveal is written to the audit log.</span>' +
+              '</div>';
+            body.innerHTML = revealBar +
               '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;">' +
                 '<div><h3 style="margin:0 0 8px;font-size:13px;color:var(--text-muted);text-transform:uppercase">Wallet</h3>' +
                   '<div class="table-wrap"><table><tbody>' + walletRows + '</tbody></table></div></div>' +
@@ -1621,6 +1668,21 @@ let activeWalletsList = [];
         window.hideUserDetail = function () {
           var card = document.getElementById('userDetailCard');
           if (card) card.style.display = 'none';
+        };
+
+        window.revealUserPhone = async function () {
+          var uid = window.currentUserId;
+          if (!uid) return;
+          try {
+            var data = await adminGet(
+              '/api/admin/users/' + encodeURIComponent(uid) + '/phone'
+            );
+            var el = document.getElementById('userPhoneReveal');
+            if (el) el.textContent = data.phone || '';
+            showToast('Phone revealed (audit logged).');
+          } catch (err) {
+            showToast('Could not reveal phone: ' + err.message, true);
+          }
         };
 
         /* ---------------- Reports ---------------- */

@@ -5784,14 +5784,33 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
   }
 
   try {
+    const days = Math.min(
+      365,
+      Math.max(0, parseInt(req.query.days || '0', 10) || 0)
+    );
+    const cutoff =
+      days > 0 ? Date.now() - days * 24 * 60 * 60 * 1000 : 0;
+    const toMillis = (value) => {
+      if (!value) return 0;
+      if (typeof value === 'number') return value;
+      if (typeof value.toMillis === 'function') return value.toMillis();
+      if (typeof value.toDate === 'function') return value.toDate().getTime();
+      const ms = new Date(value).getTime();
+      return Number.isFinite(ms) ? ms : 0;
+    };
+
     // 1. Aggregate call billing records
-    const billingSnap = await firestoreDb.collection('call_billing_records').limit(1000).get();
+    const billingSnap = await firestoreDb.collection('call_billing_records').limit(5000).get();
     let totalBilledMinutes = 0;
     let totalRetailBdt = 0;
     let totalGeminiCostUsd = 0;
 
     billingSnap.forEach((doc) => {
       const data = doc.data();
+      const ts = toMillis(
+        data.timestamp || data.createdAt || data.completedAt
+      );
+      if (cutoff && ts && ts < cutoff) return;
       totalBilledMinutes += 1;
       totalRetailBdt += (Number(data.retailRateBdt) || 20.0);
       totalGeminiCostUsd += (Number(data.geminiCostUsd) || 0.035);
@@ -5802,12 +5821,14 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
     const profitMarginPercent = totalRetailBdt > 0 ? ((netProfitBdt / totalRetailBdt) * 100).toFixed(1) : '0.0';
 
     // 2. Aggregate recharge transactions
-    const rechargesSnap = await firestoreDb.collection('recharge_transactions').limit(1000).get();
+    const rechargesSnap = await firestoreDb.collection('recharge_transactions').limit(5000).get();
     let totalRechargeRevenueBdt = 0;
     let totalPaidMinutesPurchased = 0;
 
     rechargesSnap.forEach((doc) => {
       const data = doc.data();
+      const ts = toMillis(data.createdAt || data.timestamp);
+      if (cutoff && ts && ts < cutoff) return;
       const amount = Number(data.amountPaid) || 0;
       const currency = String(data.currency || 'BDT').toUpperCase();
       // USD/USDT rows store the USD list price; the official pack prices map
@@ -5833,6 +5854,7 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
         profitMarginPercent: `${profitMarginPercent}%`,
         totalRechargeRevenueBdt,
         totalPaidMinutesPurchased,
+        rangeDays: days,
         activeRatePerMinuteBdt: 20.0,
         geminiCostPerMinuteUsd: 0.035,
       },
@@ -7701,6 +7723,37 @@ app.get('/api/admin/users/:uid', authenticateAdmin, async (req, res) => {
     }
     calls.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 
+    // Resolve the other party's display name for the admin call list.
+    const peerIds = [
+      ...new Set(
+        calls
+          .map((call) =>
+            call.callerId === uid ? call.calleeId : call.callerId
+          )
+          .filter(Boolean)
+      ),
+    ].slice(0, 20);
+    const peerNames = new Map();
+    await Promise.all(
+      peerIds.map(async (peerId) => {
+        try {
+          const peerSnap = await firestoreDb
+            .collection('users')
+            .doc(peerId)
+            .get();
+          if (peerSnap.exists) {
+            peerNames.set(peerId, peerSnap.data()?.name || '');
+          }
+        } catch (_) {}
+      })
+    );
+    for (const call of calls) {
+      const peerId =
+        call.callerId === uid ? call.calleeId : call.callerId;
+      call.peerId = peerId;
+      call.peerName = peerNames.get(peerId) || '';
+    }
+
     const ledger = (billing?.docs || []).map((doc) => {
       const b = doc.data() || {};
       return {
@@ -7728,6 +7781,44 @@ app.get('/api/admin/users/:uid', authenticateAdmin, async (req, res) => {
   } catch (err) {
     console.error('[AdminUsers] detail error:', err.message);
     res.status(500).json({ error: 'Failed to load user' });
+  }
+});
+
+/**
+ * GET /api/admin/users/:uid/phone
+ * Full phone reveal for support. Every reveal is written to admin_audit.
+ */
+app.get('/api/admin/users/:uid/phone', authenticateAdmin, async (req, res) => {
+  if (!authService) return res.status(503).json({ error: 'auth_unavailable' });
+  const uid = String(req.params.uid || '').trim();
+  if (!uid || uid.length > 128) {
+    return res.status(400).json({ error: 'invalid_uid' });
+  }
+  try {
+    const user = await authService.getUser(uid);
+    if (!user.phoneNumber) {
+      return res.status(404).json({ error: 'no_phone' });
+    }
+    if (firestoreDb) {
+      await firestoreDb
+        .collection('admin_audit')
+        .add({
+          method: 'GET',
+          path: `/api/admin/users/${uid}/phone`,
+          action: 'reveal_phone',
+          targetUid: uid,
+          admin: req.adminUser?.uid || 'admin',
+          ip: req.ip || '',
+          at: new Date().toISOString(),
+          atMs: Date.now(),
+          ua: String(req.headers['user-agent'] || '').slice(0, 180),
+        })
+        .catch(() => {});
+    }
+    return res.json({ phone: user.phoneNumber });
+  } catch (err) {
+    console.error('[AdminUsers] phone reveal failed:', err.message);
+    return res.status(404).json({ error: 'user_not_found' });
   }
 });
 
