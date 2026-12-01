@@ -159,9 +159,10 @@ let activeWalletsList = [];
         });
       }
 
-      // Auto-refresh every 30 seconds if secret is configured
+      // Auto-refresh every 30 seconds while the tab is visible. The admin
+      // session cookie authorizes the request even without the legacy secret.
       setInterval(() => {
-        if (getAdminSecret()) fetchDashboardData();
+        if (document.visibilityState === 'visible') fetchDashboardData();
       }, 30000);
     });
 
@@ -269,8 +270,9 @@ let activeWalletsList = [];
 
     async function fetchDashboardData() {
       const secret = getAdminSecret();
-      if (!secret) return;
-      const headers = { 'x-admin-secret': secret };
+      // TOTP login uses the HttpOnly admin session cookie; the legacy secret
+      // header is only needed for API clients, not the browser dashboard.
+      const headers = secret ? { 'x-admin-secret': secret } : {};
 
       try {
         // 1. KPI Metrics
@@ -758,20 +760,15 @@ let activeWalletsList = [];
 
     async function verifyOnChainPayment(paymentMethod, trxId, expectedAmount) {
       const secret = getAdminSecret();
-      if (!secret) {
-        showToast('Please save your Admin Secret first!', true);
-        return;
-      }
+      const headers = { 'Content-Type': 'application/json' };
+      if (secret) headers['x-admin-secret'] = secret;
 
       showToast('Scanning live blockchain node...', false);
 
       try {
         const res = await fetch('/api/admin/verify-onchain', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-admin-secret': secret,
-          },
+          headers,
           body: JSON.stringify({ paymentMethod, trxId, expectedAmount }),
         });
 
@@ -1584,7 +1581,8 @@ let activeWalletsList = [];
             var u = data.user || {};
             var w = data.wallet || {};
             document.getElementById('userDetailTitle').textContent = u.name || '(no name)';
-            document.getElementById('userDetailSub').textContent = u.id;
+            document.getElementById('userDetailSub').textContent =
+              u.id + (u.phoneMasked ? ' · ' + u.phoneMasked : '');
 
             var walletRows = Object.keys(w).slice(0, 12).map(function (k) {
               return '<tr><td style="color:var(--text-muted)">' + esc(k) + '</td><td>' + esc(w[k]) + '</td></tr>';
