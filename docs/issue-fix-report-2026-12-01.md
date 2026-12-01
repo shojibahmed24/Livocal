@@ -1,7 +1,7 @@
 # Livocal issue-fix report — 2026-12-01
 
 Branch: `main`  
-Latest commit: `4837449` (`fix(waitlist): restore email hook after local variable shadowing`)
+Latest commit: `fe771da` (`feat(email): localized receipts, reminders and booking copy`)
 
 ## What was fixed
 
@@ -57,6 +57,11 @@ Latest commit: `4837449` (`fix(waitlist): restore email hook after local variabl
 - Waitlist signup no longer returns a 500 after saving: the local email regex
   boolean shadowed the imported `isEmail()` helper. Confirmation email is now
   queued after the response and rate-limiting uses the Cloudflare client IP.
+- Added localized email copy (en/bn/hi/ar/es/fr/de) for booking, support,
+  payment/recharge/trial receipts and booking reminders; Arabic emails use RTL.
+- Added payment-approval receipts, admin recharge/top-up receipts, Play purchase
+  receipts and a 30-minute booking-reminder job (confirmed bookings starting
+  within 24 hours).
 - Top-up modal shows the resolved target name / masked phone / UID before
   confirming.
 - A failed Resend send can be retried when the same event repeats; `email_log`
@@ -96,18 +101,16 @@ Live checks after deploy:
 
 ## Still open / not done in this pass
 
-1. **Email templates are English-only**; buyer/app locale is not passed into
-   booking/support templates yet.
-2. **App Check enforcement** — owner must complete release signing, Play
+1. **App Check enforcement** — owner must complete release signing, Play
    internal-testing upload, Play Integrity registration and set
    `APP_CHECK_ENFORCE=true`.
-3. **Resend live email** — owner must add `RESEND_API_KEY` / `EMAIL_FROM` in
-   Render and verify the domain.
-4. **Twilio global OTP** — `otp.globalConfigured=false`.
-5. **Play Billing live** — flag off; Play Console products/service account and
+2. **Resend domain status** — delivery is configured; verify `livocal.app` is
+   still `Verified` in Resend after the DNS/nameserver incident.
+3. **Twilio global OTP** — `otp.globalConfigured=false`.
+4. **Play Billing live** — flag off; Play Console products/service account and
    real purchase test outstanding.
-6. **Real-device call test** — still required on the user's phone.
-7. **App build** — chat MFS display amount, presence heartbeat and new buyer
+5. **Real-device call test** — still required on the user's phone.
+6. **App build** — chat MFS display amount, presence heartbeat and new buyer
    features need a fresh app build/install.
 
 ## Notes
