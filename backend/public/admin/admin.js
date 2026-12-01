@@ -1,6 +1,7 @@
 let activeWalletsList = [];
     let rawP2PRecords = [];
     let currentP2PFilter = 'all';
+    let adminAuthStopped = false;
 
     function escapeHtml(str) {
       if (str === null || str === undefined) return '';
@@ -162,7 +163,9 @@ let activeWalletsList = [];
       // Auto-refresh every 30 seconds while the tab is visible. The admin
       // session cookie authorizes the request even without the legacy secret.
       setInterval(() => {
-        if (document.visibilityState === 'visible') fetchDashboardData();
+        if (!adminAuthStopped && document.visibilityState === 'visible') {
+          fetchDashboardData();
+        }
       }, 30000);
     });
 
@@ -172,6 +175,20 @@ let activeWalletsList = [];
       toast.style.borderLeftColor = isError ? 'var(--danger)' : 'var(--primary)';
       toast.style.display = 'block';
       setTimeout(() => { toast.style.display = 'none'; }, 3500);
+    }
+
+    function handleAdminAuthFailure(status) {
+      if (adminAuthStopped) return;
+      adminAuthStopped = true;
+      if (window.__adminAuthRedirected) return;
+      window.__adminAuthRedirected = true;
+      showToast(
+        status === 429
+          ? 'Too many failed attempts. Redirecting to sign in…'
+          : 'Admin session expired. Redirecting to sign in…',
+        true
+      );
+      setTimeout(() => { window.location.href = '/admin/login'; }, 1200);
     }
 
     function copyText(txt) {
@@ -286,6 +303,14 @@ let activeWalletsList = [];
           ? `/api/admin/metrics?days=${encodeURIComponent(days)}`
           : '/api/admin/metrics';
         const metricsRes = await fetch(metricsUrl, { headers });
+        if (
+          metricsRes.status === 401 ||
+          metricsRes.status === 403 ||
+          metricsRes.status === 429
+        ) {
+          handleAdminAuthFailure(metricsRes.status);
+          return;
+        }
         if (metricsRes.ok) {
           const data = await metricsRes.json();
           const m = data.metrics;
@@ -296,8 +321,6 @@ let activeWalletsList = [];
           document.getElementById('kpiMargin').innerText = `Margin: ${m.profitMarginPercent}`;
           document.getElementById('kpiBilledMinutes').innerText = `${m.totalBilledMinutes.toLocaleString()} min`;
           document.getElementById('kpiUsers').innerText = `${m.totalUsers.toLocaleString()}`;
-        } else if (metricsRes.status === 403 || metricsRes.status === 401) {
-          showToast('Admin session expired. Reload and sign in again.', true);
         }
 
         // 2. Billing Ledger (the chart needs more rows than the table shows)
@@ -1493,6 +1516,17 @@ let activeWalletsList = [];
 
         async function adminGet(path) {
           var res = await fetch(path, { headers: adminHeaders() });
+          if (
+            res.status === 401 ||
+            res.status === 403 ||
+            res.status === 429
+          ) {
+            if (!window.__adminAuthRedirected) {
+              window.__adminAuthRedirected = true;
+              window.location.href = '/admin/login';
+            }
+            throw new Error('Session expired');
+          }
           if (!res.ok) throw new Error('HTTP ' + res.status);
           return res.json();
         }

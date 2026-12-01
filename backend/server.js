@@ -560,10 +560,12 @@ function adminUiAuth(req, res, next) {
 
   if (currentAdminSession(req)) return next();
 
+  const accept = String(req.headers.accept || '');
   if (adminLoginBlocked(req)) {
-    return res
-      .status(429)
-      .send('Too many failed attempts. Try again in 15 minutes.');
+    if (accept.includes('text/html')) {
+      return res.redirect(303, '/admin/login');
+    }
+    return res.status(429).json({ error: 'too_many_attempts' });
   }
 
   // Legacy password-only mode: Basic auth is still accepted while TOTP is
@@ -584,7 +586,6 @@ function adminUiAuth(req, res, next) {
     }
   }
 
-  const accept = String(req.headers.accept || '');
   if (accept.includes('text/html')) {
     return res.redirect('/admin/login');
   }
@@ -594,6 +595,13 @@ function adminUiAuth(req, res, next) {
 app.get('/admin/login', (req, res) => {
   if (!process.env.ADMIN_SECRET) return res.status(404).end();
   if (currentAdminSession(req)) return res.redirect('/admin');
+  if (adminLoginBlocked(req)) {
+    res.setHeader('Retry-After', String(ADMIN_LOGIN_WINDOW_MS / 1000));
+    return sendAdminLoginPage(req, res, {
+      status: 429,
+      error: 'Too many failed attempts. Try again in 15 minutes.',
+    });
+  }
   return sendAdminLoginPage(req, res);
 });
 
@@ -5482,7 +5490,14 @@ const authenticateAdmin = async (req, res, next) => {
   }
 
   const providedSecret = req.headers['x-admin-secret'];
-  if (providedSecret && safeCompareSecrets(providedSecret, effectiveAdminSecret)) {
+  if (providedSecret) {
+    if (!safeCompareSecrets(providedSecret, effectiveAdminSecret)) {
+      recordAdminLoginFailure(req);
+      return res.status(403).json({
+        error: 'invalid_admin_secret',
+        message: 'The x-admin-secret header is not valid.',
+      });
+    }
     if (ADMIN_TOTP_ENABLED) {
       const providedTotp = String(req.headers['x-admin-totp'] || '').trim();
       if (!verifyTotpCode(ADMIN_TOTP_SECRET, providedTotp)) {
@@ -5514,8 +5529,10 @@ const authenticateAdmin = async (req, res, next) => {
     }
   }
 
-  recordAdminLoginFailure(req);
-  return res.status(403).json({ error: 'Forbidden: Valid Admin credentials or x-admin-secret header required' });
+  // Missing credentials are not a failed login attempt. Counting every
+  // unauthenticated request here lets an expired dashboard session lock the
+  // admin out after a single auto-refresh cycle.
+  return res.status(401).json({ error: 'admin_auth_required' });
 };
 
 // User (Firebase ID token) OR Admin (session cookie / x-admin-secret / admin
