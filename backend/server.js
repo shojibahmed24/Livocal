@@ -6159,7 +6159,8 @@ app.get('/api/admin/wallets', authenticateAdmin, async (req, res) => {
 
   try {
     const search = (req.query.search || '').trim().toLowerCase();
-    const usersSnap = await firestoreDb.collection('users').limit(100).get();
+    const limit = Math.min(parseInt(req.query.limit || '100', 10) || 100, 1000);
+    const usersSnap = await firestoreDb.collection('users').limit(limit).get();
 
     // Phone numbers live in Firebase Auth, not the shared users document.
     const authPhones = new Map();
@@ -6277,9 +6278,10 @@ app.get('/api/admin/recharges', authenticateAdmin, async (req, res) => {
   if (!firestoreDb) return res.status(503).json({ error: 'Firestore service unavailable' });
 
   try {
+    const limit = Math.min(parseInt(req.query.limit || '100', 10) || 100, 1000);
     const snap = await firestoreDb.collection('recharge_transactions')
       .orderBy('createdAt', 'desc')
-      .limit(100)
+      .limit(limit)
       .get();
 
     const recharges = [];
@@ -6509,28 +6511,29 @@ app.get('/api/admin/p2p-transfers', authenticateAdmin, async (req, res) => {
   try {
     let transfers = [];
     let payments = [];
+    const limit = Math.min(parseInt(req.query.limit || '100', 10) || 100, 1000);
 
     try {
       const snapTransfers = await firestoreDb.collection('p2p_transfers')
         .orderBy('createdAt', 'desc')
-        .limit(100)
+        .limit(limit)
         .get();
       snapTransfers.forEach(doc => transfers.push({ id: doc.id, ...doc.data() }));
     } catch (e) {
       console.warn('[Admin] Fallback fetch p2p_transfers without order:', e.message);
-      const snapTransfers = await firestoreDb.collection('p2p_transfers').limit(100).get();
+      const snapTransfers = await firestoreDb.collection('p2p_transfers').limit(limit).get();
       snapTransfers.forEach(doc => transfers.push({ id: doc.id, ...doc.data() }));
     }
 
     try {
       const snapPayments = await firestoreDb.collection('p2p_payments')
         .orderBy('createdAt', 'desc')
-        .limit(100)
+        .limit(limit)
         .get();
       snapPayments.forEach(doc => payments.push({ id: doc.id, ...doc.data() }));
     } catch (e) {
       console.warn('[Admin] Fallback fetch p2p_payments without order:', e.message);
-      const snapPayments = await firestoreDb.collection('p2p_payments').limit(100).get();
+      const snapPayments = await firestoreDb.collection('p2p_payments').limit(limit).get();
       snapPayments.forEach(doc => payments.push({ id: doc.id, ...doc.data() }));
     }
 
@@ -7155,9 +7158,10 @@ app.get('/api/admin/payment-requests', authenticateAdmin, async (req, res) => {
   if (!firestoreDb) return res.status(503).json({ error: 'Firestore service unavailable' });
 
   try {
+    const limit = Math.min(parseInt(req.query.limit || '100', 10) || 100, 1000);
     const snap = await firestoreDb.collection('payment_requests')
       .orderBy('createdAt', 'desc')
-      .limit(100)
+      .limit(limit)
       .get();
 
     const requests = [];

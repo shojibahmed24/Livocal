@@ -2,6 +2,7 @@ let activeWalletsList = [];
     let rawP2PRecords = [];
     let currentP2PFilter = 'all';
     let adminAuthStopped = false;
+    let adminTableLimit = 100;
 
     function escapeHtml(str) {
       if (str === null || str === undefined) return '';
@@ -218,8 +219,13 @@ let activeWalletsList = [];
       setTimeout(() => { window.location.href = '/admin/login'; }, 1200);
     }
 
-    async function exportCurrentTable() {
-      const tab = window.currentAdminTab || 'payments';
+    function loadMoreRows() {
+      adminTableLimit = Math.min(adminTableLimit + 100, 1000);
+      showToast(`Loading up to ${adminTableLimit} rows per table…`);
+      fetchDashboardData();
+    }
+
+    async function exportCurrentTable() {      const tab = window.currentAdminTab || 'payments';
       const allowed = {
         payments: 'payments',
         recharges: 'recharges',
@@ -417,7 +423,7 @@ let activeWalletsList = [];
         }
 
         // 3. Wallets
-        const walletsRes = await fetch('/api/admin/wallets', { headers });
+        const walletsRes = await fetch(`/api/admin/wallets?limit=${adminTableLimit}`, { headers });
         if (walletsRes.ok) {
           const data = await walletsRes.json();
           activeWalletsList = data.wallets || [];
@@ -425,14 +431,14 @@ let activeWalletsList = [];
         }
 
         // 4. Recharges
-        const rechargesRes = await fetch('/api/admin/recharges', { headers });
+        const rechargesRes = await fetch(`/api/admin/recharges?limit=${adminTableLimit}`, { headers });
         if (rechargesRes.ok) {
           const data = await rechargesRes.json();
           renderRechargesTable(data.recharges || []);
         }
 
         // 5. Payment Requests
-        const paymentsRes = await fetch('/api/admin/payment-requests', { headers });
+        const paymentsRes = await fetch(`/api/admin/payment-requests?limit=${adminTableLimit}`, { headers });
         if (paymentsRes.ok) {
           const data = await paymentsRes.json();
           const reqs = data.requests || [];
@@ -452,7 +458,7 @@ let activeWalletsList = [];
         }
 
         // 6. In-Chat P2P Payments & Transfers
-        const p2pRes = await fetch('/api/admin/p2p-transfers', { headers });
+        const p2pRes = await fetch(`/api/admin/p2p-transfers?limit=${adminTableLimit}`, { headers });
         if (p2pRes.ok) {
           const data = await p2pRes.json();
           const s = data.stats || {};
