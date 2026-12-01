@@ -7226,10 +7226,60 @@ app.post('/api/admin/verify-onchain', authenticateAdmin, async (req, res) => {
   }
 });
 
+// Resolves the "phone or UID" field used by admin top-up tools. Phone numbers
+// live in Firebase Auth now (the shared users doc deliberately omits them).
+async function resolveAdminUserUid({ userId, phone }) {
+  const raw = String(userId || phone || '').trim();
+  if (!raw || !firestoreDb) return '';
+
+  // Direct UID, or a phone that happens to equal a document id.
+  const direct = await firestoreDb.collection('users').doc(raw).get();
+  if (direct.exists) return raw;
+
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length < 7) return '';
+
+  const e164Candidates = new Set();
+  if (raw.startsWith('+')) e164Candidates.add(`+${digits}`);
+  if (digits.startsWith('880')) e164Candidates.add(`+${digits}`);
+  else if (digits.startsWith('0')) e164Candidates.add(`+880${digits.slice(1)}`);
+  else {
+    e164Candidates.add(`+880${digits}`);
+    e164Candidates.add(`+${digits}`);
+  }
+
+  if (authService) {
+    for (const e164 of e164Candidates) {
+      try {
+        const record = await authService.getUserByPhoneNumber(e164);
+        if (record?.uid) return record.uid;
+      } catch (_) {
+        // auth/user-not-found is expected for unknown numbers
+      }
+    }
+  }
+
+  // Legacy rows may still carry a phone field.
+  const values = new Set([raw, digits, ...e164Candidates]);
+  for (const value of values) {
+    for (const field of ['phone.number', 'phone.formattedNumber']) {
+      const query = await firestoreDb
+        .collection('users')
+        .where(field, '==', value)
+        .limit(1)
+        .get();
+      if (!query.empty) return query.docs[0].id;
+    }
+  }
+  return '';
+}
+
 // Admin Manual Top-up endpoint with Idempotency Protection
 app.post('/api/admin/wallet/topup', authenticateAdmin, async (req, res) => {
   const { phone, userId, minutes, amount, notes, adminName, idempotencyKey, transactionId } = req.body || {};
-  const minutesToAdd = parseInt(minutes, 10);
+  const isTrial = req.body?.trial === true || req.body?.trial === 'true';
+  const requestedMinutes = parseInt(minutes, 10);
+  const minutesToAdd = isTrial ? 20 : requestedMinutes;
   if (isNaN(minutesToAdd) || minutesToAdd <= 0) {
     return res.status(400).json({ error: 'Valid minutes amount required' });
   }
@@ -7243,27 +7293,7 @@ app.post('/api/admin/wallet/topup', authenticateAdmin, async (req, res) => {
     : null;
 
   try {
-    let targetUid = userId;
-
-    if (!targetUid && phone) {
-      const cleanPhone = phone.trim().replace(/[\s\-\(\)]/g, '');
-      const userQuery = await firestoreDb.collection('users')
-        .where('phone.number', '==', cleanPhone)
-        .limit(1)
-        .get();
-
-      if (!userQuery.empty) {
-        targetUid = userQuery.docs[0].id;
-      } else {
-        const altQuery = await firestoreDb.collection('users')
-          .where('phone.formattedNumber', '==', cleanPhone)
-          .limit(1)
-          .get();
-        if (!altQuery.empty) {
-          targetUid = altQuery.docs[0].id;
-        }
-      }
-    }
+    const targetUid = await resolveAdminUserUid({ userId, phone });
 
     if (!targetUid) {
       return res.status(404).json({ error: 'User not found with the provided phone or ID' });
@@ -7276,7 +7306,7 @@ app.post('/api/admin/wallet/topup', authenticateAdmin, async (req, res) => {
       try {
         const recentDuplicates = await firestoreDb.collection('recharge_transactions')
           .where('userId', '==', targetUid)
-          .where('packId', '==', 'admin_topup')
+          .where('packId', '==', isTrial ? 'admin_trial' : 'admin_topup')
           .where('status', '==', 'completed')
           .where('createdAt', '>=', twoMinutesAgoIso)
           .limit(5)
@@ -7284,13 +7314,14 @@ app.post('/api/admin/wallet/topup', authenticateAdmin, async (req, res) => {
 
         for (const d of recentDuplicates.docs) {
           const txData = d.data() || {};
-          if (txData.minutesAdded === minutesToAdd) {
+          if ((txData.minutesAdded || 0) === minutesToAdd || isTrial) {
             return res.status(200).json({
               success: true,
               alreadyProcessed: true,
+              trial: isTrial,
               transactionId: d.id,
-              minutesAdded: txData.minutesAdded,
-              message: `Keyless top-up of ${minutesToAdd}m was already credited to this user within the last 2 minutes (TxID: ${d.id}). Provide an explicit idempotencyKey for distinct transactions.`,
+              minutesAdded: txData.minutesAdded || (isTrial ? 20 : 0),
+              message: `Keyless ${isTrial ? 'trial activation' : 'top-up of ' + minutesToAdd + 'm'} was already processed for this user within the last 2 minutes (TxID: ${d.id}). Provide an explicit idempotencyKey for distinct transactions.`,
             });
           }
         }
@@ -7334,13 +7365,26 @@ app.post('/api/admin/wallet/topup', authenticateAdmin, async (req, res) => {
         createdAt: nowIso,
       };
 
-      const newBalance = (data.balanceMinutes || 0) + minutesToAdd;
-      const newPurchased = (data.totalMinutesPurchased || 0) + minutesToAdd;
+      const newBalance = isTrial
+        ? (data.balanceMinutes || 0)
+        : (data.balanceMinutes || 0) + minutesToAdd;
+      const newPurchased = isTrial
+        ? (data.totalMinutesPurchased || 0)
+        : (data.totalMinutesPurchased || 0) + minutesToAdd;
 
       const updated = {
         ...data,
         balanceMinutes: newBalance,
         totalMinutesPurchased: newPurchased,
+        ...(isTrial
+          ? {
+              trialMinutes: 20,
+              trialActive: true,
+              trialExpiresAt: new Date(
+                Date.now() + 14 * 24 * 60 * 60 * 1000
+              ).toISOString(),
+            }
+          : {}),
         updatedAt: nowIso,
       };
 
@@ -7351,12 +7395,19 @@ app.post('/api/admin/wallet/topup', authenticateAdmin, async (req, res) => {
         idempotencyKey: cleanIdempotencyKey || null,
         userId: targetUid,
         userPhone: phone || data.phone || '',
-        packId: 'admin_topup',
-        minutesAdded: minutesToAdd,
-        amountPaid: Number(amount) || 0,
+        packId: isTrial ? 'admin_trial' : 'admin_topup',
+        minutesAdded: isTrial ? 0 : minutesToAdd,
+        trialMinutes: isTrial ? 20 : 0,
+        amountPaid: isTrial ? 0 : Number(amount) || 0,
         currency: 'BDT',
-        paymentMethod: 'Admin Manual Credit',
-        notes: sanitizeBoundedNote(notes || `Credited by ${adminName || 'SuperAdmin'}`, 500),
+        paymentMethod: isTrial ? 'Admin Trial Grant' : 'Admin Manual Credit',
+        notes: sanitizeBoundedNote(
+          notes ||
+            (isTrial
+              ? `Free 20-minute trial granted by ${adminName || 'SuperAdmin'}`
+              : `Credited by ${adminName || 'SuperAdmin'}`),
+          500
+        ),
         status: 'completed',
         createdAt: nowIso,
       });
@@ -7373,14 +7424,27 @@ app.post('/api/admin/wallet/topup', authenticateAdmin, async (req, res) => {
       return res.json({
         success: true,
         alreadyProcessed: true,
+        trial: isTrial,
         userId: targetUid,
         transactionId: txId,
-        message: 'Top-up already processed (idempotent)',
+        message: isTrial
+          ? 'Trial grant already processed (idempotent)'
+          : 'Top-up already processed (idempotent)',
       });
     }
 
-    console.log(`[Admin] Successfully topped up ${minutesToAdd} minutes for user ${targetUid}`);
-    return res.json({ success: true, userId: targetUid, wallet: result.wallet, transactionId: txId });
+    console.log(
+      isTrial
+        ? `[Admin] Activated 20-minute trial for user ${targetUid}`
+        : `[Admin] Successfully topped up ${minutesToAdd} minutes for user ${targetUid}`
+    );
+    return res.json({
+      success: true,
+      trial: isTrial,
+      userId: targetUid,
+      wallet: result.wallet,
+      transactionId: txId,
+    });
   } catch (err) {
     console.error('[Admin] Error performing topup:', err.message);
     return res.status(500).json({ error: 'Top-up failed', message: err.message });

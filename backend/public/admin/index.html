@@ -846,6 +846,7 @@
       </div>
       <form id="topUpForm" onsubmit="handleTopUpSubmit(event)">
         <input type="hidden" id="topupIdempotencyKey" value="">
+        <input type="hidden" id="topupTrial" value="false">
         <div class="form-group">
           <label class="form-label">Freelancer Phone Number or UID</label>
           <input type="text" id="topupPhone" class="form-control" placeholder="e.g. +8801721013902 or UID" required>
@@ -853,18 +854,21 @@
 
         <div class="form-group">
           <label class="form-label">Minutes to Credit</label>
-          <input type="number" id="topupMinutes" class="form-control" placeholder="Enter minutes amount (e.g. 180)" min="1" required>
+          <input type="number" id="topupMinutes" class="form-control" placeholder="Enter minutes amount (e.g. 180)" min="1" required oninput="clearTrialChip()">
           <div class="chips-selector">
-            <button type="button" class="chip-item" onclick="selectMinuteChip(20)">+20m (Trial)</button>
-            <button type="button" class="chip-item" onclick="selectMinuteChip(60)">+60m (Starter)</button>
-            <button type="button" class="chip-item active" onclick="selectMinuteChip(180)">+180m (Pro)</button>
-            <button type="button" class="chip-item" onclick="selectMinuteChip(500)">+500m (Agency)</button>
+            <button type="button" class="chip-item" onclick="selectMinuteChip(20, true)">+20m Trial (14d)</button>
+            <button type="button" class="chip-item" onclick="selectMinuteChip(60, false)">+60m (Starter)</button>
+            <button type="button" class="chip-item active" onclick="selectMinuteChip(180, false)">+180m (Pro)</button>
+            <button type="button" class="chip-item" onclick="selectMinuteChip(500, false)">+500m (Agency)</button>
+          </div>
+          <div id="topupTrialNote" style="display:none; margin-top:8px; font-size:12px; color:var(--accent);">
+            Trial grant: 20 minutes for 14 days. Paid balance is not changed.
           </div>
         </div>
 
         <div class="form-group">
           <label class="form-label">Amount Paid (Optional)</label>
-          <input type="number" id="topupAmount" class="form-control" placeholder="e.g. 3000">
+          <input type="number" id="topupAmount" class="form-control" placeholder="e.g. 3000" oninput="clearTrialChip()">
         </div>
 
         <div class="form-group">

@@ -883,9 +883,12 @@ let activeWalletsList = [];
       // Sticky idempotency key preserved during modal close to prevent duplicate credits on reopen
     }
 
-    function selectMinuteChip(mins) {
+    function selectMinuteChip(mins, trial) {
+      const isTrial = trial === true;
+      document.getElementById('topupTrial').value = isTrial ? 'true' : 'false';
       document.getElementById('topupMinutes').value = mins;
-      if (mins === 20) document.getElementById('topupAmount').value = '0';
+      document.getElementById('topupTrialNote').style.display = isTrial ? 'block' : 'none';
+      if (isTrial) document.getElementById('topupAmount').value = '0';
       if (mins === 60) document.getElementById('topupAmount').value = '1200';
       if (mins === 180) document.getElementById('topupAmount').value = '3000';
       if (mins === 500) document.getElementById('topupAmount').value = '7200';
@@ -894,11 +897,18 @@ let activeWalletsList = [];
       event.target.classList.add('active');
     }
 
+    function clearTrialChip() {
+      document.getElementById('topupTrial').value = 'false';
+      document.getElementById('topupTrialNote').style.display = 'none';
+      document.querySelectorAll('.chip-item').forEach(b => b.classList.remove('active'));
+    }
+
     async function handleTopUpSubmit(e) {
       e.preventDefault();
       const phone = document.getElementById('topupPhone').value.trim();
-      const minutes = parseInt(document.getElementById('topupMinutes').value, 10);
-      const amount = parseFloat(document.getElementById('topupAmount').value) || 0;
+      const trial = document.getElementById('topupTrial').value === 'true';
+      const minutes = trial ? 20 : parseInt(document.getElementById('topupMinutes').value, 10);
+      const amount = trial ? 0 : (parseFloat(document.getElementById('topupAmount').value) || 0);
       const notes = document.getElementById('topupNotes').value.trim();
       const btn = document.getElementById('btnSubmitTopup');
 
@@ -926,6 +936,7 @@ let activeWalletsList = [];
             minutes,
             amount,
             notes,
+            trial,
             idempotencyKey,
             adminName: 'Admin Control Room',
           }),
@@ -934,7 +945,13 @@ let activeWalletsList = [];
         const data = await res.json();
         if (res.ok && data.success) {
           if (data.alreadyProcessed) {
-            showToast(`Already processed: ${minutes}m previously credited (Idempotent retry).`);
+            showToast(
+              data.trial
+                ? 'Already processed: trial grant was applied (idempotent retry).'
+                : `Already processed: ${minutes}m previously credited (Idempotent retry).`
+            );
+          } else if (data.trial) {
+            showToast('Free trial activated: 20 minutes for 14 days.');
           } else {
             showToast(`Success! ${minutes} minutes credited. New balance: ${data.wallet ? data.wallet.balanceMinutes : 'Updated'}m`);
           }
