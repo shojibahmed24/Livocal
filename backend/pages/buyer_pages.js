@@ -389,12 +389,16 @@ export function renderBookingDetail({
   lang = 'en',
 }) {
   const timezone = safeTimeZone(buyer?.timezone);
+  const endMs = new Date(booking.endAt || booking.startAt).getTime();
+  const isPast = Number.isFinite(endMs) && endMs < Date.now();
   const pending =
     booking.rescheduleStatus === 'pending' && booking.requestedStartAt;
   const rescheduleBlock =
     booking.status === 'cancelled'
       ? ''
-      : pending
+      : isPast
+        ? `<div class="reschedule-box"><strong>${esc(t(lang, 'reschedulePast'))}</strong></div>`
+        : pending
         ? `<div class="reschedule-box">
              <strong>${esc(t(lang, 'rescheduleRequested'))}</strong>
              <div class="muted">${fmtDate(booking.requestedStartAt, lang, timezone)} → ${fmtDate(booking.requestedEndAt, lang, timezone)}</div>

@@ -133,6 +133,18 @@ await test('unknown product and Google errors fail closed', async () => {
     accessTokenProvider: access,
   });
   assert.equal(mismatch.reason, 'product_mismatch');
+  const accountMismatch = await verifyPlayProductPurchase({
+    productId: 'livocal_minutes_60',
+    purchaseToken: 'tok',
+    expectedAccountId: 'expected-account-hash',
+    fetchImpl: okFetch({
+      purchaseState: 0,
+      consumptionState: 0,
+      obfuscatedExternalAccountId: 'other-account-hash',
+    }),
+    accessTokenProvider: access,
+  });
+  assert.equal(accountMismatch.reason, 'account_mismatch');
 });
 
 await test('consume succeeds only on 2xx', async () => {

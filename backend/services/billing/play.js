@@ -92,6 +92,7 @@ function productUrl(config, productId, purchaseToken) {
 export async function verifyPlayProductPurchase({
   productId,
   purchaseToken,
+  expectedAccountId = '',
   fetchImpl = fetch,
   accessTokenProvider = getPlayAccessToken,
   config = playBillingConfig(),
@@ -128,6 +129,12 @@ export async function verifyPlayProductPurchase({
   if (!data) return { ok: false, reason: 'invalid_response' };
   if (data.productId && data.productId !== productId) {
     return { ok: false, reason: 'product_mismatch' };
+  }
+  if (expectedAccountId) {
+    const providedAccount = String(data.obfuscatedExternalAccountId || '');
+    if (providedAccount !== expectedAccountId) {
+      return { ok: false, reason: 'account_mismatch' };
+    }
   }
   if (Number(data.purchaseState) !== 0) {
     return { ok: false, reason: 'not_purchased' };

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { creditPlayPurchase } from './credit.js';
 import {
   consumePlayProduct,
@@ -68,7 +69,17 @@ export async function verifyPlayPurchase({
     };
   }
 
-  const verified = await verifyPurchase({ productId, purchaseToken });
+  // The app passes a SHA-256 of its Firebase UID as the Play account id. A
+  // purchase made under another app account cannot be credited here.
+  const expectedAccountId = crypto
+    .createHash('sha256')
+    .update(String(uid))
+    .digest('hex');
+  const verified = await verifyPurchase({
+    productId,
+    purchaseToken,
+    expectedAccountId,
+  });
   if (!verified.ok) {
     return {
       status: 400,
