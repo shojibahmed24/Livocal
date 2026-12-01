@@ -223,8 +223,24 @@ export async function sendOtp({ firestore, phone: rawPhone }) {
   return { expiresIn: Math.floor(OTP_TTL_MS / 1000), provider };
 }
 
-export async function verifyOtp({ firestore, auth, phone: rawPhone, code }) {
-  if (!firestore || !auth) {
+export async function otpDebugStatus(firestore, rawPhone) {
+  if (!firestore) return null;
+  const phone = normalizePhone(rawPhone);
+  if (!phone) return { phone: '', exists: false };
+  const snap = await firestore.collection(OTP_COLLECTION).doc(phoneDocId(phone)).get();
+  if (!snap.exists) return { phone, exists: false };
+  const data = snap.data() || {};
+  return {
+    phone,
+    exists: true,
+    expiresAt: data.expiresAt?.toDate?.().toISOString?.() || null,
+    lastSentAt: data.lastSentAt?.toDate?.().toISOString?.() || null,
+    attempts: Number(data.attempts || 0),
+    provider: data.provider || '',
+  };
+}
+
+export async function verifyOtp({ firestore, auth, phone: rawPhone, code }) {  if (!firestore || !auth) {
     throw otpError('OTP_UNAVAILABLE', 503, 'OTP service is unavailable');
   }
   const phone = normalizePhone(rawPhone);

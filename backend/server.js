@@ -30,6 +30,7 @@ import {
 import { activeProvider, AzureTranslationSession, azurePairSupported } from './services/translation/index.js';
 import {
   cleanupExpiredOtps,
+  otpDebugStatus,
   otpStatus,
   sendOtp,
   verifyOtp,
@@ -8466,6 +8467,19 @@ app.get('/api/admin/export/:type', authenticateAdmin, async (req, res) => {
  * GET /api/admin/audit
  * Recent privileged actions (written by authenticateAdmin).
  */
+app.get('/api/admin/otp/status', authenticateAdmin, async (req, res) => {
+  if (!firestoreDb) return res.status(503).json({ error: 'Firestore unavailable' });
+  try {
+    const status = await otpDebugStatus(
+      firestoreDb,
+      String(req.query.phone || '')
+    );
+    return res.json({ ok: true, status });
+  } catch (err) {
+    return res.status(500).json({ error: 'lookup_failed', message: err.message });
+  }
+});
+
 app.get('/api/admin/audit', authenticateAdmin, async (req, res) => {
   if (!firestoreDb) return res.status(503).json({ error: 'Firestore unavailable' });
   const limit = Math.min(parseInt(req.query.limit || '100', 10) || 100, 300);
