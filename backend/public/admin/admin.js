@@ -1143,6 +1143,9 @@ let activeWalletsList = [];
   }
   function animateKpi(el, from, to, prefix, suffix, decimals) {
     if (el._kpiRaf) cancelAnimationFrame(el._kpiRaf);
+    // Ignore the animation's own text writes; otherwise the MutationObserver
+    // treats every intermediate frame as a new value and the KPI oscillates.
+    el._kpiAnimating = true;
     var start = null, dur = 750;
     function fmt(v) {
       return prefix + (decimals ? v.toFixed(decimals) : Math.round(v).toLocaleString('en-US')) + suffix;
@@ -1153,7 +1156,11 @@ let activeWalletsList = [];
       var eased = 1 - Math.pow(1 - p, 3);
       el.textContent = fmt(from + (to - from) * eased);
       if (p < 1) el._kpiRaf = requestAnimationFrame(step);
-      else { el.textContent = fmt(to); el._kpiRaf = null; }
+      else {
+        el.textContent = fmt(to);
+        el._kpiRaf = null;
+        el._kpiAnimating = false;
+      }
     }
     el._kpiRaf = requestAnimationFrame(step);
   }
@@ -1161,6 +1168,7 @@ let activeWalletsList = [];
     mutations.forEach(function (mu) {
       var el = mu.target;
       if (!el.classList || !el.classList.contains('kpi-value')) return;
+      if (el._kpiAnimating) return;
       var parsed = parseKpi(el.textContent);
       if (!parsed || !isFinite(parsed.value)) return;
       var prev = el._kpiPrev;
