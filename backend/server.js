@@ -2386,7 +2386,11 @@ app.post('/api/public/waitlist', waitlistLimiter, async (req, res) => {
     return res.json({ ok: true });
   } catch (err) {
     console.error('[Waitlist] write failed:', err.message);
-    return res.status(500).json({ ok: false, error: 'failed' });
+    return res.status(500).json({
+      ok: false,
+      error: 'failed',
+      detail: String(err.message || '').slice(0, 160),
+    });
   }
 });
 
