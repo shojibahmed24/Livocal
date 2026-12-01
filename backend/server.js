@@ -2364,15 +2364,24 @@ app.post('/api/public/waitlist', waitlistLimiter, async (req, res) => {
     );
     if (isEmail(contact)) {
       const template = waitlistEmail(locale);
-      sendEmailOnce({
-        firestore: firestoreDb,
-        dedupeKey: `waitlist_${id}`,
-        to: contact,
-        subject: template.subject,
-        html: template.html,
-        text: template.text,
-        tag: 'waitlist',
-      }).catch(() => {});
+      // Never let an email-provider problem turn a saved signup into a 500.
+      setImmediate(() => {
+        try {
+          sendEmailOnce({
+            firestore: firestoreDb,
+            dedupeKey: `waitlist_${id}`,
+            to: contact,
+            subject: template.subject,
+            html: template.html,
+            text: template.text,
+            tag: 'waitlist',
+          }).catch((emailErr) => {
+            console.warn('[Waitlist] confirmation email failed:', emailErr.message);
+          });
+        } catch (emailErr) {
+          console.warn('[Waitlist] confirmation email failed:', emailErr.message);
+        }
+      });
     }
     return res.json({ ok: true });
   } catch (err) {
