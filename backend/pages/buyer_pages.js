@@ -61,9 +61,26 @@ function duration(seconds) {
   return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
 }
 
+const STATUS_LABELS = {
+  pending: 'Pending',
+  confirmed: 'Confirmed',
+  cancelled: 'Cancelled',
+  open: 'Open',
+  resolved: 'Resolved',
+  waiting_admin: 'Waiting for support',
+  waiting_buyer: 'Waiting for you',
+  verified: 'Verified',
+  flagged: 'Flagged',
+  completed: 'Completed',
+  refunded: 'Refunded',
+  approved: 'Approved',
+  rejected: 'Rejected',
+};
+
 function badge(status) {
   const value = String(status || 'pending').toLowerCase();
-  return `<span class="badge badge-${esc(value)}">${esc(value)}</span>`;
+  const label = STATUS_LABELS[value] || value.replace(/_/g, ' ');
+  return `<span class="badge badge-${esc(value)}">${esc(label)}</span>`;
 }
 
 function avatar(profile) {
@@ -579,16 +596,13 @@ export function renderSupportThread({ buyer, csrf, thread, messages = [], lang =
   const body = `<section class="card">
     <div class="card-head"><h2>${esc(thread.subject)}</h2>${badge(thread.status)}</div>
     <div class="stack">${items || `<p class="empty">${esc(t(lang, 'noThreads'))}</p>`}</div>
-    ${
-      thread.status !== 'resolved'
-        ? `<form method="POST" action="/buyer/support/${esc(thread.id)}/messages" class="form">
-             <input type="hidden" name="csrf" value="${esc(csrf)}">
-             <label>${esc(t(lang, 'reply'))}</label>
-             <textarea name="message" rows="4" maxlength="4000" required></textarea>
-             <button class="btn btn-primary" type="submit">${esc(t(lang, 'reply'))}</button>
-           </form>`
-        : `<p class="muted">${esc(t(lang, 'resolved'))}</p>`
-    }
+    ${thread.status === 'resolved' ? `<p class="muted">${esc(t(lang, 'resolved'))} — reply to reopen.</p>` : ''}
+    <form method="POST" action="/buyer/support/${esc(thread.id)}/messages" class="form">
+      <input type="hidden" name="csrf" value="${esc(csrf)}">
+      <label>${esc(t(lang, 'reply'))}</label>
+      <textarea name="message" rows="4" maxlength="4000" required></textarea>
+      <button class="btn btn-primary" type="submit">${esc(t(lang, 'reply'))}</button>
+    </form>
     <a class="btn btn-ghost" href="/buyer/support">${esc(t(lang, 'backToSupport'))}</a>
   </section>`;
   return layout({ title: thread.subject, buyer, csrf, active: 'support', body, lang });

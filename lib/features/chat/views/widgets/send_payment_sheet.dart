@@ -25,7 +25,8 @@ void showSendPaymentSheet({
           [String? method,
           String? txId,
           String? paymentRecordId,
-          String? messageId])
+          String? messageId,
+          String? displayAmount])
       onPaymentConfirmed,
 }) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -60,7 +61,8 @@ class _SendPaymentSheetContent extends ConsumerStatefulWidget {
       [String? method,
       String? txId,
       String? paymentRecordId,
-      String? messageId]) onPaymentConfirmed;
+      String? messageId,
+      String? displayAmount]) onPaymentConfirmed;
 
   @override
   ConsumerState<_SendPaymentSheetContent> createState() =>
@@ -390,6 +392,9 @@ class _SendPaymentSheetContentState
         txId,
         paymentRecordId,
         clientMessageId,
+        _selectedMethod == 'mfs'
+            ? _calculatedBdtAmount.toStringAsFixed(0)
+            : null,
       );
 
       showSnackBar(

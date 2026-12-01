@@ -1018,6 +1018,7 @@ const APP_CHECK_PROTECTED_PATHS = new Set([
   '/api/wallet/recipient-payment-settings',
   '/api/wallet/my-payment-settings',
   '/api/wallet/payment-request',
+  '/api/wallet/play/verify',
   '/api/ai/proposal',
   '/api/ai/summary',
   '/api/call/summary',
@@ -3014,6 +3015,7 @@ app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
       hostUid: host.uid,
       guestName,
       guestContact,
+      guestEmail: isEmail(guestContact) ? guestContact.toLowerCase() : '',
       note,
       startAt: startAt.toISOString(),
       endAt: endAt.toISOString(),
@@ -3287,6 +3289,11 @@ function dateIso(value) {
   return ms ? new Date(ms).toISOString() : '';
 }
 
+function maskAdminPhone(value) {
+  const text = String(value || '').trim();
+  return text ? `••••${text.slice(-4)}` : '';
+}
+
 async function buyerPageProfile(req) {
   const resolved = await resolveBuyer(req, firestoreDb);
   return resolved?.profile || null;
@@ -3380,15 +3387,27 @@ async function listBuyerBookings(uid) {
 }
 
 async function claimBuyerBookings(profile) {
-  if (!profile?.phoneHash) return 0;
-  const snap = await firestoreDb
-    .collection('bookings')
-    .where('buyerPhoneHash', '==', profile.phoneHash)
-    .limit(50)
-    .get();
+  if (!profile?.phoneHash && !profile?.email) return 0;
+  const docsById = new Map();
+  if (profile.phoneHash) {
+    const snap = await firestoreDb
+      .collection('bookings')
+      .where('buyerPhoneHash', '==', profile.phoneHash)
+      .limit(50)
+      .get();
+    snap.docs.forEach((doc) => docsById.set(doc.id, doc));
+  }
+  if (profile.email) {
+    const snap = await firestoreDb
+      .collection('bookings')
+      .where('guestEmail', '==', String(profile.email).toLowerCase())
+      .limit(50)
+      .get();
+    snap.docs.forEach((doc) => docsById.set(doc.id, doc));
+  }
   const batch = firestoreDb.batch();
   let claimed = 0;
-  snap.docs.forEach((doc) => {
+  docsById.forEach((doc) => {
     const row = doc.data() || {};
     if (!row.buyerUid || row.buyerUid === profile.uid) {
       batch.set(
@@ -3421,6 +3440,10 @@ async function listSavedFreelancers(uid) {
 
 async function listBuyerReceipts(uid) {
   const rows = [];
+  const receiptAmount = (row) =>
+    String(row.currency || 'BDT').toUpperCase() === 'BDT'
+      ? (row.bdtAmount ?? row.amount)
+      : row.amount;
   try {
     const requests = await firestoreDb
       .collection('payment_requests')
@@ -3454,7 +3477,7 @@ async function listBuyerReceipts(uid) {
         createdAt: dateIso(r.createdAt),
         label: `Payment sent to ${r.recipientName || 'freelancer'}`,
         reference: doc.id,
-        amount: r.amount,
+        amount: receiptAmount(r),
         currency: r.currency || 'BDT',
         status: r.status || 'pending',
       });
@@ -3474,7 +3497,7 @@ async function listBuyerReceipts(uid) {
         createdAt: dateIso(r.createdAt),
         label: `Payment received from ${r.senderName || 'client'}`,
         reference: doc.id,
-        amount: r.amount,
+        amount: receiptAmount(r),
         currency: r.currency || 'BDT',
         status: r.status || 'pending',
       });
@@ -4214,9 +4237,6 @@ app.post('/buyer/support/:id/messages', requireBuyerPage, async (req, res) => {
     const thread = snap.data() || {};
     if (thread.buyerUid !== req.buyerProfile.uid) {
       return res.status(404).send('Not found');
-    }
-    if (thread.status === 'resolved') {
-      return res.status(400).send('This thread is resolved');
     }
     await ref.collection('messages').add({
       senderUid: req.buyerProfile.uid,
@@ -5784,9 +5804,14 @@ app.get('/admin/waitlist', adminUiAuth, (req, res) => {
       .then(function(d){ rows = d.rows || []; render(); })
       .catch(function(e){ document.getElementById('count').textContent = 'error ' + e.message; });
   }
+  function csvCell(v){
+    var s = String(v == null ? '' : v);
+    if (/^[=+\\-@\\t\\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
   function csv(){
-    var out = 'contact,locale,source,createdAt\\n' + rows.map(function(r){
-      return [r.contact,r.locale,r.source,r.createdAt].map(function(v){ return '"'+String(v||'').replace(/"/g,'""')+'"'; }).join(',');
+    var out = '\\uFEFFcontact,locale,source,createdAt\\n' + rows.map(function(r){
+      return [r.contact,r.locale,r.source,r.createdAt].map(csvCell).join(',');
     }).join('\\n');
     var blob = new Blob([out], {type:'text/csv'});
     var a = document.createElement('a');
@@ -6039,13 +6064,12 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
       );
       if (cutoff && ts && ts < cutoff) return;
       totalBilledMinutes += 1;
-      totalRetailBdt += (Number(data.retailRateBdt) || 20.0);
+      totalRetailBdt += (Number(data.retailBdt ?? data.retailRateBdt) || 20.0);
       totalGeminiCostUsd += (Number(data.geminiCostUsd) || 0.035);
     });
 
     const totalGeminiCostBdt = totalGeminiCostUsd * 120.0;
     const netProfitBdt = totalRetailBdt - totalGeminiCostBdt;
-    const profitMarginPercent = totalRetailBdt > 0 ? ((netProfitBdt / totalRetailBdt) * 100).toFixed(1) : '0.0';
 
     // 2. Aggregate recharge transactions
     const rechargesSnap = await firestoreDb.collection('recharge_transactions').limit(5000).get();
@@ -6059,16 +6083,32 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
       if (cutoff && ts && ts < cutoff) return;
       const amount = Number(data.amountPaid) || 0;
       const currency = String(data.currency || 'BDT').toUpperCase();
+      const freeCredit =
+        data.packId === 'admin_topup' ||
+        data.packId === 'admin_trial' ||
+        data.paymentMethod === 'Admin Manual Credit' ||
+        data.paymentMethod === 'Admin Trial Grant' ||
+        amount <= 0;
       // USD/USDT rows store the USD list price; the official pack prices map
       // to BDT at 120. BDT rows are already in taka.
       totalRechargeRevenueBdt +=
         currency === 'USD' || currency === 'USDT' ? amount * 120 : amount;
-      totalPaidMinutesPurchased += (Number(data.minutesAdded) || 0);
+      if (!freeCredit) {
+        totalPaidMinutesPurchased += (Number(data.minutesAdded) || 0);
+      }
     });
 
     // 3. User count
     const usersSnap = await firestoreDb.collection('users').limit(1000).get();
     const totalUsers = usersSnap.size;
+
+    // Combined revenue and gross profit (call margin + recharge sales).
+    const totalRevenueBdt = totalRetailBdt + totalRechargeRevenueBdt;
+    const totalProfitBdt = netProfitBdt + totalRechargeRevenueBdt;
+    const totalMarginPercent =
+      totalRevenueBdt > 0
+        ? ((totalProfitBdt / totalRevenueBdt) * 100).toFixed(1)
+        : '0.0';
 
     // 4. Active users in the selected window (all-time means everyone)
     let activeUsers = totalUsers;
@@ -6096,7 +6136,9 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
         totalGeminiCostUsd: Number(totalGeminiCostUsd.toFixed(4)),
         totalGeminiCostBdt: Math.round(totalGeminiCostBdt),
         netProfitBdt: Math.round(netProfitBdt),
-        profitMarginPercent: `${profitMarginPercent}%`,
+        totalProfitBdt: Math.round(totalProfitBdt),
+        totalRevenueBdt,
+        profitMarginPercent: `${totalMarginPercent}%`,
         totalRechargeRevenueBdt,
         totalPaidMinutesPurchased,
         rangeDays: days,
@@ -6168,10 +6210,10 @@ app.get('/api/admin/wallets', authenticateAdmin, async (req, res) => {
       walletsList.push({
         userId: userDoc.id,
         name,
-        phone,
+        phoneMasked: maskAdminPhone(phone),
         balanceMinutes: wData ? (wData.balanceMinutes || 0) : 0,
-        trialMinutes: wData ? (wData.trialMinutes || 0) : 20,
-        trialActive: wData ? (wData.trialActive ?? true) : true,
+        trialMinutes: wData ? (wData.trialMinutes || 0) : 0,
+        trialActive: wData ? (wData.trialActive ?? false) : false,
         trialExpiresAt: wData?.trialExpiresAt || null,
         totalMinutesUsed: wData ? (wData.totalMinutesUsed || 0) : 0,
         updatedAt: wData?.updatedAt || null,
@@ -6242,7 +6284,12 @@ app.get('/api/admin/recharges', authenticateAdmin, async (req, res) => {
 
     const recharges = [];
     snap.forEach((doc) => {
-      recharges.push({ id: doc.id, ...doc.data() });
+      const data = doc.data() || {};
+      recharges.push({
+        id: doc.id,
+        ...data,
+        userPhone: maskAdminPhone(data.userPhone),
+      });
     });
 
     return res.json({ success: true, count: recharges.length, recharges });
@@ -6487,6 +6534,17 @@ app.get('/api/admin/p2p-transfers', authenticateAdmin, async (req, res) => {
       snapPayments.forEach(doc => payments.push({ id: doc.id, ...doc.data() }));
     }
 
+    transfers = transfers.map((row) => ({
+      ...row,
+      senderPhone: maskAdminPhone(row.senderPhone),
+      recipientPhone: maskAdminPhone(row.recipientPhone),
+    }));
+    payments = payments.map((row) => ({
+      ...row,
+      senderPhone: maskAdminPhone(row.senderPhone),
+      recipientPhone: maskAdminPhone(row.recipientPhone),
+    }));
+
     let totalMinutes = 0;
     transfers.forEach(t => {
       if (t.status === 'completed' && Number(t.minutes)) {
@@ -6496,11 +6554,18 @@ app.get('/api/admin/p2p-transfers', authenticateAdmin, async (req, res) => {
 
     let totalBdt = 0;
     let totalCryptoUsdt = 0;
+    let pendingPaymentsCount = 0;
     payments.forEach(p => {
       const parseAmount = (value) => {
         const raw = typeof value === 'string' ? value.replace(/[^0-9.]/g, '') : Number(value);
         return parseFloat(raw) || 0;
       };
+      const status = String(p.status || '').toLowerCase();
+      if (status === 'pending') {
+        pendingPaymentsCount += 1;
+        return;
+      }
+      if (status !== 'verified' && status !== 'completed') return;
       const currency = String(p.currency || '').toUpperCase();
       const method = `${p.methodDisplay || ''} ${p.type || ''}`.toLowerCase();
       if (currency === 'BDT' || method.includes('bkash') || method.includes('nagad') || method.includes('mfs')) {
@@ -6520,6 +6585,7 @@ app.get('/api/admin/p2p-transfers', authenticateAdmin, async (req, res) => {
         totalCryptoUsdtAmount: totalCryptoUsdt,
         totalTransfersCount: transfers.length,
         totalPaymentsCount: payments.length,
+        pendingPaymentsCount,
       },
     });
   } catch (err) {
@@ -7555,6 +7621,9 @@ app.post('/api/admin/wallet/topup', authenticateAdmin, async (req, res) => {
       const txDoc = await transaction.get(txRef);
       if (txDoc.exists) {
         const existingTx = txDoc.data() || {};
+        if (existingTx.userId && existingTx.userId !== targetUid) {
+          return { conflict: true, transactionId: txId };
+        }
         return {
           alreadyProcessed: true,
           wallet: null,
@@ -7629,6 +7698,13 @@ app.post('/api/admin/wallet/topup', authenticateAdmin, async (req, res) => {
         transactionId: txId,
       };
     });
+
+    if (result.conflict) {
+      return res.status(409).json({
+        error: 'idempotency_key_conflict',
+        message: 'This idempotency key was already used for a different user.',
+      });
+    }
 
     if (result.alreadyProcessed) {
       console.log(`[Admin] Topup idempotent retry detected for ${txId}. Returning existing status.`);
@@ -8074,11 +8150,12 @@ app.get('/api/admin/users/:uid', authenticateAdmin, async (req, res) => {
         authPhone = authUser.phoneNumber || '';
       } catch (_) {}
     }
-    const [walletSnap, outgoing, incoming, billing] = await Promise.all([
+    const [walletSnap, outgoing, incoming, billingOut, billingIn] = await Promise.all([
       firestoreDb.collection('users').doc(uid).collection('wallet').doc('current').get(),
       firestoreDb.collection('calls').where('callerId', '==', uid).limit(20).get(),
       firestoreDb.collection('calls').where('calleeId', '==', uid).limit(20).get(),
-      firestoreDb.collection('call_billing_records').where('userId', '==', uid).limit(20).get().catch(() => null),
+      firestoreDb.collection('call_billing_records').where('callerId', '==', uid).limit(20).get().catch(() => null),
+      firestoreDb.collection('call_billing_records').where('calleeId', '==', uid).limit(20).get().catch(() => null),
     ]);
 
     const calls = [];
@@ -8093,7 +8170,7 @@ app.get('/api/admin/users/:uid', authenticateAdmin, async (req, res) => {
         createdAt: c.createdAt || null,
       });
     }
-    calls.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    calls.sort((a, b) => dateValue(b.createdAt) - dateValue(a.createdAt));
 
     // Resolve the other party's display name for the admin call list.
     const peerIds = [
@@ -8126,15 +8203,28 @@ app.get('/api/admin/users/:uid', authenticateAdmin, async (req, res) => {
       call.peerName = peerNames.get(peerId) || '';
     }
 
-    const ledger = (billing?.docs || []).map((doc) => {
-      const b = doc.data() || {};
-      return {
-        id: doc.id,
-        minutes: b.minutes || b.deductedMinutes || 0,
-        cost: b.cost || 0,
-        at: b.createdAt || b.timestamp || null,
-      };
-    });
+    const ledgerDocs = [...(billingOut?.docs || []), ...(billingIn?.docs || [])];
+    const seenLedgerIds = new Set();
+    const ledger = ledgerDocs
+      .filter((doc) => {
+        if (seenLedgerIds.has(doc.id)) return false;
+        seenLedgerIds.add(doc.id);
+        return true;
+      })
+      .map((doc) => {
+        const b = doc.data() || {};
+        return {
+          id: doc.id,
+          callId: b.callId || '',
+          minuteIndex: b.minuteIndex || 0,
+          minutes: 1,
+          revenueBdt: b.retailBdt ?? b.retailRateBdt ?? 0,
+          cost: b.geminiCostUsd || 0,
+          at: b.timestamp || b.createdAt || null,
+        };
+      })
+      .sort((a, b) => dateValue(b.at) - dateValue(a.at))
+      .slice(0, 20);
 
     res.json({
       user: {

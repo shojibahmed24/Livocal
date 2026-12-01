@@ -44,6 +44,11 @@ async function loadRows(firestore, name, orderField) {
   }
 }
 
+async function loadUnordered(firestore, name) {
+  const snap = await firestore.collection(name).limit(MAX_ROWS).get();
+  return snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+}
+
 async function loadAuthPhones(auth, rows) {
   const phones = new Map();
   if (!auth || typeof auth.getUsers !== 'function') return phones;
@@ -86,7 +91,7 @@ function rechargesCsv(rows) {
     rows: rows.map((row) => [
       row.transactionId || row.id,
       row.userId,
-      row.userPhone,
+      maskPhone(row.userPhone),
       row.packId,
       row.minutesAdded,
       row.amountPaid,
@@ -246,7 +251,7 @@ export async function buildExport({ firestore, auth, type, days }) {
     );
     table = paymentsCsv(rows);
   } else if (type === 'users') {
-    const rows = await loadRows(firestore, 'users', 'name');
+    const rows = await loadUnordered(firestore, 'users');
     const phones = await loadAuthPhones(auth, rows);
     table = usersCsv(rows, phones);
   } else {

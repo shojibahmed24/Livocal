@@ -318,7 +318,7 @@ let activeWalletsList = [];
         'wallets': 'mobNavWallets',
         'p2p': 'mobNavP2P',
         'recharges': 'mobNavRecharges',
-        'ledger': 'mobNavRecharges',
+        'ledger': 'mobNavLedger',
         'gateways': 'mobNavGateways',
         'users': 'mobNavUsers',
         'reports': 'mobNavReports',
@@ -390,10 +390,10 @@ let activeWalletsList = [];
         if (metricsRes.ok) {
           const data = await metricsRes.json();
           const m = data.metrics;
-          document.getElementById('kpiRevenue').innerText = `৳${(m.totalRetailBdt + m.totalRechargeRevenueBdt).toLocaleString()}`;
+          document.getElementById('kpiRevenue').innerText = `৳${(m.totalRevenueBdt ?? (m.totalRetailBdt + m.totalRechargeRevenueBdt)).toLocaleString()}`;
           document.getElementById('kpiGeminiCost').innerText = `৳${m.totalGeminiCostBdt.toLocaleString()}`;
           document.getElementById('kpiGeminiCostUsd').innerText = `$${m.totalGeminiCostUsd} USD (@$0.035/min ≈ ৳4.2)`;
-          document.getElementById('kpiProfit').innerText = `৳${(m.netProfitBdt + m.totalRechargeRevenueBdt).toLocaleString()}`;
+          document.getElementById('kpiProfit').innerText = `৳${(m.totalProfitBdt ?? (m.netProfitBdt + m.totalRechargeRevenueBdt)).toLocaleString()}`;
           document.getElementById('kpiMargin').innerText = `Margin: ${m.profitMarginPercent}`;
           document.getElementById('kpiBilledMinutes').innerText = `${m.totalBilledMinutes.toLocaleString()} min`;
           const active = typeof m.activeUsers === 'number' ? m.activeUsers : m.totalUsers;
@@ -514,7 +514,12 @@ let activeWalletsList = [];
       tbody.innerHTML = records.map(r => {
         const ledgerDate = toDate(r.timestamp);
         const timeStr = ledgerDate
-          ? escapeHtml(ledgerDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }))
+          ? escapeHtml(ledgerDate.toLocaleString([], {
+              month: 'short',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            }))
           : '—';
         const rawCall = r.callId || '';
         const shortCall = rawCall.length > 14 ? rawCall.substring(0, 12) + '...' : rawCall;
@@ -530,7 +535,7 @@ let activeWalletsList = [];
             <td><span class="badge badge-info">Min #${Number(r.minuteIndex) || 1}</span></td>
             <td>${Number(r.durationSeconds) || 60}s</td>
             <td style="color:#fb7185; font-weight:600;">$${Number(r.geminiCostUsd) || 0.035}</td>
-            <td style="color:#34d399; font-weight:600;">৳${Number(r.retailRateBdt) || 20.0}</td>
+            <td style="color:#34d399; font-weight:600;">৳${Number(r.retailBdt ?? r.retailRateBdt) || 20.0}</td>
             <td style="color:#38bdf8; font-weight:bold;">+৳${Number(r.netProfitBdt) || 15.8}</td>
             <td><span class="badge badge-success">✓ Settled</span></td>
           </tr>
@@ -551,12 +556,13 @@ let activeWalletsList = [];
         const trialBadge = isTrialActive
           ? `<span class="badge badge-success">Active (${Number(w.trialMinutes) || 0}m)</span>`
           : `<span class="badge badge-danger">Expired</span>`;
-        const userTarget = escapeHtml(w.phone || w.userId || '');
+        const userTarget = escapeHtml(w.userId || '');
+        const phoneLabel = w.phoneMasked || '—';
 
         return `
           <tr>
             <td><strong>${escapeHtml(w.name || 'Freelancer')}</strong></td>
-            <td><code style="color:var(--text-main); font-weight:bold;">${escapeHtml(w.phone || '-')}</code></td>
+            <td><code style="color:var(--text-main); font-weight:bold;">${escapeHtml(phoneLabel)}</code></td>
             <td><span style="font-weight:700; color:#34d399; font-size:14.5px;">💎 ${Number(w.balanceMinutes) || 0}m</span></td>
             <td>⏱️ ${Number(w.trialMinutes) || 0}m</td>
             <td>${trialBadge}</td>
@@ -579,7 +585,7 @@ let activeWalletsList = [];
         return;
       }
       const filtered = activeWalletsList.filter(w =>
-        (w.phone && w.phone.toLowerCase().includes(query)) ||
+        (w.phoneMasked && w.phoneMasked.toLowerCase().includes(query)) ||
         (w.name && w.name.toLowerCase().includes(query)) ||
         (w.userId && w.userId.toLowerCase().includes(query))
       );
@@ -612,7 +618,7 @@ let activeWalletsList = [];
             <td><code style="color:var(--accent); font-weight:600;" title="${escapeHtml(rawTx)}">${escapeHtml(shortTx || '-')}</code></td>
             <td><code>${escapeHtml(rc.userPhone || rc.userId || '-')}</code></td>
             <td><span class="badge badge-info">${escapeHtml(rc.packId || 'Custom')}</span></td>
-            <td style="color:#34d399; font-weight:bold;">+${Number(rc.minutesAdded) || 0}m</td>
+            <td style="color:${refunded ? '#94a3b8' : '#34d399'}; font-weight:bold; text-decoration:${refunded ? 'line-through' : 'none'};">+${Number(rc.minutesAdded) || 0}m</td>
             <td style="font-weight:700;">${curr}</td>
             <td>${escapeHtml(rc.paymentMethod || 'Manual')}</td>
             <td>${statusHtml}</td>
@@ -984,6 +990,12 @@ let activeWalletsList = [];
       const currentPhone = document.getElementById('topupPhone').value;
       if (currentPhone !== identifier) {
         document.getElementById('topupIdempotencyKey').value = '';
+        document.getElementById('topupTrial').value = 'false';
+        document.getElementById('topupTrialNote').style.display = 'none';
+        document.getElementById('topupMinutes').value = '';
+        document.getElementById('topupAmount').value = '';
+        document.getElementById('topupNotes').value = '';
+        document.querySelectorAll('.chip-item').forEach(b => b.classList.remove('active'));
       }
       document.getElementById('topupPhone').value = identifier;
       openTopUpModal();
@@ -994,7 +1006,7 @@ let activeWalletsList = [];
       // Sticky idempotency key preserved during modal close to prevent duplicate credits on reopen
     }
 
-    function selectMinuteChip(mins, trial) {
+    function selectMinuteChip(mins, trial, el) {
       const isTrial = trial === true;
       document.getElementById('topupTrial').value = isTrial ? 'true' : 'false';
       document.getElementById('topupMinutes').value = mins;
@@ -1005,7 +1017,7 @@ let activeWalletsList = [];
       if (mins === 500) document.getElementById('topupAmount').value = '7200';
 
       document.querySelectorAll('.chip-item').forEach(b => b.classList.remove('active'));
-      event.target.classList.add('active');
+      if (el) el.classList.add('active');
     }
 
     function clearTrialChip() {
@@ -1452,7 +1464,7 @@ let activeWalletsList = [];
       if (!ts) return;
       for (var j = 0; j < days.length; j++) {
         if (ts >= days[j].start && ts < days[j].end) {
-          days[j].total += Number(r.retailRateBdt) || 0;
+          days[j].total += Number(r.retailBdt ?? r.retailRateBdt) || 0;
           break;
         }
       }

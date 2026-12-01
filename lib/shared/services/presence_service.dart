@@ -14,14 +14,17 @@ class PresenceService {
   PresenceService._();
 
   static const Duration _minInterval = Duration(minutes: 5);
-  static DateTime? _lastPing;
+  static final Map<String, DateTime> _lastPingByUid = {};
 
   static Future<void> ping() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || uid.isEmpty) return;
     final now = DateTime.now();
-    if (_lastPing != null && now.difference(_lastPing!) < _minInterval) {
+    final lastPing = _lastPingByUid[uid];
+    if (lastPing != null && now.difference(lastPing) < _minInterval) {
       return;
     }
-    _lastPing = now;
+    _lastPingByUid[uid] = now;
     try {
       final token = await FirebaseAuth.instance.currentUser?.getIdToken();
       if (token == null || token.isEmpty) return;

@@ -15,6 +15,17 @@ function fmt(value) {
     : esc(value);
 }
 
+function statusLabel(value) {
+  return (
+    {
+      waiting_admin: 'Waiting for support',
+      waiting_buyer: 'Waiting for buyer',
+      resolved: 'Resolved',
+      open: 'Open',
+    }[String(value || '').toLowerCase()] || String(value || 'open')
+  );
+}
+
 export function renderAdminSupport({
   threads = [],
   selected = null,
@@ -28,7 +39,7 @@ export function renderAdminSupport({
           (t) => `<a class="thread${selected?.id === t.id ? ' active' : ''}"
             href="/admin/support?thread=${encodeURIComponent(t.id)}">
             <strong>${esc(t.subject || 'Support')}</strong>
-            <span>${esc(t.buyerName || t.buyerUid || '')} · ${esc(t.status || 'open')}</span>
+            <span>${esc(t.buyerName || t.buyerUid || '')} · ${esc(statusLabel(t.status))}</span>
             <span>${fmt(t.lastMessageAt || t.createdAt)}</span>
           </a>`
         )
@@ -38,7 +49,7 @@ export function renderAdminSupport({
   const detail = selected
     ? `<div class="thread-head">
          <div><h2>${esc(selected.subject)}</h2>
-         <p class="muted">${esc(selected.buyerName || selected.buyerUid)} · ${esc(selected.status)}</p></div>
+         <p class="muted">${esc(selected.buyerName || selected.buyerUid)} · ${esc(statusLabel(selected.status))}</p></div>
          <form method="POST" action="/admin/support/${encodeURIComponent(selected.id)}/resolve">
            <input type="hidden" name="csrf" value="${esc(csrf)}">
            <button class="btn" type="submit">Mark resolved</button>

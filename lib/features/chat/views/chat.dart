@@ -1197,7 +1197,7 @@ class _ChatInputContainerState extends ConsumerState<ChatInputContainer>
       other: widget.other,
       contactName: widget.otherUserContactName,
       onPaymentConfirmed: (amount, note,
-          [method, txId, paymentRecordId, clientMessageId]) {
+          [method, txId, paymentRecordId, clientMessageId, displayAmount]) {
         final methodStr =
             (method != null && method.isNotEmpty) ? ' via $method' : '';
         final refStr = (txId != null && txId.isNotEmpty) ? ' (Ref: $txId)' : '';
@@ -1205,8 +1205,12 @@ class _ChatInputContainerState extends ConsumerState<ChatInputContainer>
             ? ' [id:$paymentRecordId]'
             : '';
         final noteStr = note.isNotEmpty ? '\nNote: $note' : '';
+        final shownAmount =
+            (displayAmount != null && displayAmount.isNotEmpty)
+                ? '৳$displayAmount'
+                : '\$$amount';
         final paymentMsg =
-            '💰 Payment sent: \$$amount$methodStr$refStr$idStr$noteStr';
+            '💰 Payment sent: $shownAmount$methodStr$refStr$idStr$noteStr';
         ref.read(chatControllerProvider.notifier).sendMessageNoAttachments(
               Message(
                 id: clientMessageId ?? const Uuid().v4(),

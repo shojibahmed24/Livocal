@@ -112,9 +112,10 @@ h2 { font-size: 15px; }
 .link-btn { border: 0; background: none; color: var(--green); font: inherit; font-size: 12px; cursor: pointer; padding: 0; }
 .link-btn.danger { color: #ff9b9b; }
 .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 10.5px; text-transform: capitalize; border: 1px solid var(--line); color: var(--muted); }
-.badge-pending { color: #ffd58a; border-color: rgba(245,158,11,.4); background: rgba(245,158,11,.08); }
-.badge-confirmed, .badge-open { color: #9ff0cd; border-color: rgba(24,201,139,.4); background: rgba(24,201,139,.08); }
-.badge-cancelled, .badge-resolved { color: #ffb4b4; border-color: rgba(239,68,68,.35); background: rgba(239,68,68,.07); }
+.badge-pending, .badge-waiting_admin { color: #ffd58a; border-color: rgba(245,158,11,.4); background: rgba(245,158,11,.08); }
+.badge-confirmed, .badge-open, .badge-waiting_buyer { color: #9ff0cd; border-color: rgba(24,201,139,.4); background: rgba(24,201,139,.08); }
+.badge-cancelled, .badge-resolved, .badge-refunded, .badge-rejected, .badge-flagged { color: #ffb4b4; border-color: rgba(239,68,68,.35); background: rgba(239,68,68,.07); }
+.badge-verified, .badge-completed, .badge-approved { color: #9ff0cd; border-color: rgba(24,201,139,.4); background: rgba(24,201,139,.08); }
 .form { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
 .form label { font-size: 11px; text-transform: uppercase; letter-spacing: .7px; color: var(--muted); margin-top: 6px; }
 .form input, .form select, .form textarea {

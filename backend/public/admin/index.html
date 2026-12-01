@@ -152,7 +152,7 @@
       <!-- Net Gross Profit -->
       <div class="kpi-card" style="--kpi-color: #38bdf8;">
         <div class="kpi-header">
-          <span class="kpi-title">Net Profit</span>
+          <span class="kpi-title">Gross Profit</span>
           <span class="kpi-icon">📈</span>
         </div>
         <div class="kpi-value" id="kpiProfit" style="color:#38bdf8;">৳0</div>
@@ -384,12 +384,12 @@
           <div style="background: rgba(236, 72, 153, 0.08); border: 1px solid rgba(236, 72, 153, 0.2); border-radius: 12px; padding: 14px;">
             <div style="font-size: 11px; text-transform: uppercase; color: #f472b6; font-weight: 700;">MFS P2P Volume (BDT)</div>
             <div id="p2pKpiBdt" style="font-size: 24px; font-weight: 800; color: #fff; margin-top: 4px;">৳0</div>
-            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">bKash &amp; Nagad</div>
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Verified bKash &amp; Nagad</div>
           </div>
           <div style="background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 12px; padding: 14px;">
             <div style="font-size: 11px; text-transform: uppercase; color: var(--accent); font-weight: 700;">Crypto P2P Volume (USDT)</div>
             <div id="p2pKpiUsdt" style="font-size: 24px; font-weight: 800; color: #fff; margin-top: 4px;">$0 USDT</div>
-            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">TRC-20, BEP-20 &amp; Binance</div>
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Verified TRC-20, BEP-20 &amp; Binance</div>
           </div>
           <div style="background: rgba(148, 163, 184, 0.08); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 12px; padding: 14px;">
             <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Total P2P Events</div>
@@ -495,7 +495,7 @@
             <thead>
               <tr>
                 <th>Call Session ID</th>
-                <th>Time</th>
+                <th>Date / Time</th>
                 <th>Caller UID</th>
                 <th>Callee UID</th>
                 <th>Minute Tick</th>
@@ -805,7 +805,12 @@
 
     <button class="mobile-nav-item" id="mobNavRecharges" onclick="switchTab('recharges')">
       <span class="icon">💳</span>
-      <span>Ledger</span>
+      <span>Recharges</span>
+    </button>
+
+    <button class="mobile-nav-item" id="mobNavLedger" onclick="switchTab('ledger')">
+      <span class="icon">📊</span>
+      <span>Call Ledger</span>
     </button>
 
     <button class="mobile-nav-item" id="mobNavGateways" onclick="switchTab('gateways')">
@@ -857,10 +862,10 @@
           <label class="form-label">Minutes to Credit</label>
           <input type="number" id="topupMinutes" class="form-control" placeholder="Enter minutes amount (e.g. 180)" min="1" required oninput="clearTrialChip()">
           <div class="chips-selector">
-            <button type="button" class="chip-item" onclick="selectMinuteChip(20, true)">+20m Trial (14d)</button>
-            <button type="button" class="chip-item" onclick="selectMinuteChip(60, false)">+60m (Starter)</button>
-            <button type="button" class="chip-item active" onclick="selectMinuteChip(180, false)">+180m (Pro)</button>
-            <button type="button" class="chip-item" onclick="selectMinuteChip(500, false)">+500m (Agency)</button>
+            <button type="button" class="chip-item" onclick="selectMinuteChip(20, true, this)">+20m Trial (14d)</button>
+            <button type="button" class="chip-item" onclick="selectMinuteChip(60, false, this)">+60m (Starter)</button>
+            <button type="button" class="chip-item active" onclick="selectMinuteChip(180, false, this)">+180m (Pro)</button>
+            <button type="button" class="chip-item" onclick="selectMinuteChip(500, false, this)">+500m (Agency)</button>
           </div>
           <div id="topupTrialNote" style="display:none; margin-top:8px; font-size:12px; color:var(--accent);">
             Trial grant: 20 minutes for 14 days. Paid balance is not changed.
