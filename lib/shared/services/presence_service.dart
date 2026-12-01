@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:livocal/shared/constants/app_config.dart';
+import 'package:livocal/shared/services/app_check_service.dart';
 
 /// Lightweight "app opened" heartbeat for the admin Active Users metric.
 ///
@@ -24,14 +25,15 @@ class PresenceService {
     try {
       final token = await FirebaseAuth.instance.currentUser?.getIdToken();
       if (token == null || token.isEmpty) return;
+      final headers = await AppCheckService.withAppCheck({
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+        'x-client-platform': defaultTargetPlatform.name,
+      });
       await http
           .post(
             Uri.parse(AppConfig.presencePingUrl),
-            headers: {
-              'Authorization': 'Bearer $token',
-              'Content-Type': 'application/json',
-              'x-client-platform': defaultTargetPlatform.name,
-            },
+            headers: headers,
             body: '{}',
           )
           .timeout(const Duration(seconds: 5));

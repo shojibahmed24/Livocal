@@ -1006,6 +1006,7 @@ const APP_CHECK_ENFORCE = process.env.APP_CHECK_ENFORCE === 'true';
 const APP_CHECK_PROTECTED_PATHS = new Set([
   '/api/translate',
   '/api/contacts/match',
+  '/api/presence/ping',
   '/api/wallet/init-or-get',
   '/api/wallet/balance',
   '/api/wallet/deduct-minute',
@@ -1015,6 +1016,16 @@ const APP_CHECK_PROTECTED_PATHS = new Set([
   '/api/wallet/recipient-payment-settings',
   '/api/wallet/my-payment-settings',
   '/api/wallet/payment-request',
+  '/api/ai/proposal',
+  '/api/ai/summary',
+  '/api/call/summary',
+  '/api/call/review',
+  '/api/media/image',
+  '/api/media/file',
+  '/api/files/upload',
+  '/api/profile/username',
+  '/api/share/invoice',
+  '/api/share/proposal',
 ]);
 
 async function verifyAppCheckToken(rawToken) {
