@@ -133,7 +133,7 @@ class BookingService {
     booking.startAt = startAt;
     booking.endAt = newEnd;
     await _saveLocal(booking);
-    await _push(booking);
+    await _push(booking, notifyStatus: 'rescheduled');
     return true;
   }
 
@@ -254,7 +254,7 @@ class BookingService {
     await IsarDb.isar.writeTxn(() => IsarDb.isar.bookings.put(booking));
   }
 
-  static Future<void> _push(Booking booking) async {
+  static Future<void> _push(Booking booking, {String? notifyStatus}) async {
     try {
       await _remote.doc(booking.remoteId).update({
         'status': booking.status,
@@ -263,8 +263,12 @@ class BookingService {
       });
       booking.synced = true;
       await IsarDb.isar.writeTxn(() => IsarDb.isar.bookings.put(booking));
-      if (booking.status == 'confirmed' || booking.status == 'cancelled') {
-        _notifyBuyer(booking, booking.status);
+      final status = notifyStatus ??
+          ((booking.status == 'confirmed' || booking.status == 'cancelled')
+              ? booking.status
+              : null);
+      if (status != null) {
+        _notifyBuyer(booking, status);
       }
     } catch (e) {
       debugPrint('[BookingService] push failed: $e');

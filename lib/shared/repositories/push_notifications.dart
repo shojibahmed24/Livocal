@@ -287,6 +287,12 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     return;
   }
 
+  // 1b. Booking reschedule alerts are display-only; the OS notification is
+  // enough, and the bookings screen refreshes from Firestore when opened.
+  if (data['type'] == 'RESCHEDULE_REQUEST') {
+    return;
+  }
+
   // 2. Remote Delete for Everyone / Purge synchronization in background
   if (data['type'] == 'DELETE_MESSAGE' || data['type'] == 'PURGE_EXPIRED') {
     final msgId = data['messageId'] as String?;

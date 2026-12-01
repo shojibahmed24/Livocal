@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:livocal/shared/services/play_packs.dart';
@@ -99,11 +102,22 @@ class PlayBillingService {
 
   /// Starts the Play purchase sheet. The caller must send the returned
   /// purchase to the backend for verification before crediting minutes.
+  /// One-way account id sent to Play so a token cannot be credited to a
+  /// different Livocal account. The server computes the same SHA-256.
+  static String? get _accountIdHash {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || uid.isEmpty) return null;
+    return sha256.convert(utf8.encode(uid)).toString();
+  }
+
   Future<bool> buy(ProductDetails product) async {
     if (!enabled) return false;
     try {
       return await _iap.buyConsumable(
-        purchaseParam: PurchaseParam(productDetails: product),
+        purchaseParam: PurchaseParam(
+          productDetails: product,
+          applicationUserName: _accountIdHash,
+        ),
         autoConsume: false,
       );
     } catch (e) {

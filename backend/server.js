@@ -3827,6 +3827,35 @@ app.post(
         },
         { merge: true }
       );
+
+      // Alert the host even when the app is backgrounded; the bookings screen
+      // also live-refreshes through Firestore when it is open.
+      try {
+        if (messagingService && booking.hostUid) {
+          const tokenDoc = await firestoreDb
+            .collection('fcmTokens')
+            .doc(booking.hostUid)
+            .get();
+          const token = tokenDoc.exists ? tokenDoc.data()?.token : null;
+          if (token) {
+            await messagingService.send({
+              token,
+              notification: {
+                title: 'New reschedule request',
+                body: 'A buyer requested a new time for a booking.',
+              },
+              data: {
+                type: 'RESCHEDULE_REQUEST',
+                bookingId: booking.id,
+              },
+              android: { priority: 'high' },
+            });
+          }
+        }
+      } catch (pushErr) {
+        console.warn('[Buyer] reschedule push failed:', pushErr.message);
+      }
+
       return res.redirect(
         303,
         `/buyer/bookings/${encodeURIComponent(booking.id)}?rescheduled=1`

@@ -210,6 +210,21 @@ test('pending request replaces the form and shows the requested time', () => {
   assert.doesNotMatch(html, /name="newDate"/);
 });
 
+test('past bookings do not show the reschedule form', () => {
+  const html = renderBookingDetail({
+    buyer,
+    csrf: 'csrf',
+    booking: {
+      ...baseBooking,
+      startAt: '2020-01-01T04:00:00.000Z',
+      endAt: '2020-01-01T05:00:00.000Z',
+    },
+    lang: 'en',
+  });
+  assert.doesNotMatch(html, /name="newDate"/);
+  assert.match(html, /already in the past/);
+});
+
 test('bookings list shows a pending reschedule line', () => {
   const html = renderBookings({
     buyer,
