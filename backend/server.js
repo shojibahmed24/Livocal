@@ -5461,8 +5461,12 @@ const authenticateAdmin = async (req, res, next) => {
   return res.status(403).json({ error: 'Forbidden: Valid Admin credentials or x-admin-secret header required' });
 };
 
-// User (Firebase ID token) OR Admin (x-admin-secret / admin claim) Authentication Middleware
+// User (Firebase ID token) OR Admin (session cookie / x-admin-secret / admin
+// claim) Authentication Middleware.
 const authenticateUserOrAdmin = async (req, res, next) => {
+  const sessionCookie = readCookie(req, ADMIN_SESSION_COOKIE);
+  if (sessionCookie && verifyAdminSession(sessionCookie)) return next();
+
   const providedSecret = req.headers['x-admin-secret'];
   if (providedSecret && safeCompareSecrets(providedSecret, effectiveAdminSecret)) {
     return next();
@@ -5847,19 +5851,52 @@ app.get('/api/admin/wallets', authenticateAdmin, async (req, res) => {
   try {
     const search = (req.query.search || '').trim().toLowerCase();
     const usersSnap = await firestoreDb.collection('users').limit(100).get();
-    const walletsList = [];
 
-    for (const userDoc of usersSnap.docs) {
+    // Phone numbers live in Firebase Auth, not the shared users document.
+    const authPhones = new Map();
+    if (authService) {
+      const uids = usersSnap.docs.map((doc) => doc.id);
+      for (let i = 0; i < uids.length; i += 100) {
+        try {
+          const result = await authService.getUsers(
+            uids.slice(i, i + 100).map((uid) => ({ uid }))
+          );
+          for (const user of result.users || []) {
+            if (user.phoneNumber) authPhones.set(user.uid, user.phoneNumber);
+          }
+        } catch (err) {
+          console.warn('[AdminWallets] phone lookup failed:', err.message);
+        }
+      }
+    }
+
+    const walletSnaps = await Promise.all(
+      usersSnap.docs.map((userDoc) =>
+        firestoreDb
+          .collection('users')
+          .doc(userDoc.id)
+          .collection('wallet')
+          .doc('current')
+          .get()
+      )
+    );
+
+    const walletsList = [];
+    for (let index = 0; index < usersSnap.docs.length; index += 1) {
+      const userDoc = usersSnap.docs[index];
       const uData = userDoc.data();
-      const phone = uData.phone?.formattedNumber || uData.phone?.number || '';
+      const phone =
+        uData.phone?.formattedNumber ||
+        uData.phone?.number ||
+        authPhones.get(userDoc.id) ||
+        '';
       const name = uData.name || 'Anonymous';
 
       if (search && !phone.toLowerCase().includes(search) && !name.toLowerCase().includes(search) && !userDoc.id.includes(search)) {
         continue;
       }
 
-      const walletDoc = await firestoreDb.collection('users').doc(userDoc.id).collection('wallet').doc('current').get();
-      const wData = walletDoc.exists ? walletDoc.data() : null;
+      const wData = walletSnaps[index].exists ? walletSnaps[index].data() : null;
 
       walletsList.push({
         userId: userDoc.id,
@@ -7575,12 +7612,34 @@ app.get('/api/admin/users', authenticateAdmin, async (req, res) => {
 
   try {
     const snap = await firestoreDb.collection('users').limit(500).get();
+
+    // The shared users/{uid} document deliberately omits the phone number.
+    // Resolve it from Firebase Auth in batches for the admin view.
+    const authPhones = new Map();
+    if (authService) {
+      const uids = snap.docs.map((doc) => doc.id);
+      for (let i = 0; i < uids.length; i += 100) {
+        try {
+          const result = await authService.getUsers(
+            uids.slice(i, i + 100).map((uid) => ({ uid }))
+          );
+          for (const user of result.users || []) {
+            if (user.phoneNumber) authPhones.set(user.uid, user.phoneNumber);
+          }
+        } catch (err) {
+          console.warn('[AdminUsers] phone lookup failed:', err.message);
+        }
+      }
+    }
+
     const rows = [];
     for (const doc of snap.docs) {
       const d = doc.data() || {};
-      const rawPhone = typeof d.phone === 'string'
+      const rawPhone = (typeof d.phone === 'string'
         ? d.phone
-        : (d.phone && typeof d.phone === 'object' ? `${d.phone.code || ''}${d.phone.number || ''}` : '');
+        : (d.phone && typeof d.phone === 'object' ? `${d.phone.code || ''}${d.phone.number || ''}` : ''))
+        || authPhones.get(doc.id)
+        || '';
       const name = String(d.name || '');
       const haystack = `${name} ${rawPhone} ${doc.id}`.toLowerCase();
       if (q && !haystack.includes(q)) continue;
@@ -7614,6 +7673,13 @@ app.get('/api/admin/users/:uid', authenticateAdmin, async (req, res) => {
     if (!userSnap.exists) return res.status(404).json({ error: 'User not found' });
 
     const d = userSnap.data() || {};
+    let authPhone = '';
+    if (authService) {
+      try {
+        const authUser = await authService.getUser(uid);
+        authPhone = authUser.phoneNumber || '';
+      } catch (_) {}
+    }
     const [walletSnap, outgoing, incoming, billing] = await Promise.all([
       firestoreDb.collection('users').doc(uid).collection('wallet').doc('current').get(),
       firestoreDb.collection('calls').where('callerId', '==', uid).limit(20).get(),
@@ -7653,6 +7719,7 @@ app.get('/api/admin/users/:uid', authenticateAdmin, async (req, res) => {
         activityStatus: d.activityStatus || 'offline',
         spokenLanguage: d.spokenLanguage || '',
         defaultDisappearingTimer: d.defaultDisappearingTimer || 'Off',
+        phoneMasked: authPhone ? `••••${authPhone.slice(-4)}` : '',
       },
       wallet: walletSnap.exists ? walletSnap.data() : null,
       calls: calls.slice(0, 20),
