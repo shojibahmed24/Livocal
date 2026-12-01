@@ -2328,10 +2328,10 @@ app.post('/api/public/waitlist', waitlistLimiter, async (req, res) => {
 
   const compact = raw.replace(/[\s-]/g, '');
   const isPhone = /^(\+?8801[3-9]\d{8}|01[3-9]\d{8})$/.test(compact);
-  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw);
+  const isEmailContact = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw);
 
   let contact;
-  if (isEmail) {
+  if (isEmailContact) {
     contact = raw.toLowerCase();
   } else if (isPhone) {
     contact = compact.startsWith('0')
@@ -2365,8 +2365,7 @@ app.post('/api/public/waitlist', waitlistLimiter, async (req, res) => {
     if (isEmail(contact)) {
       const template = waitlistEmail(locale);
       // Never let an email-provider problem turn a saved signup into a 500.
-      setImmediate(() => {
-        try {
+      setImmediate(() => {        try {
           sendEmailOnce({
             firestore: firestoreDb,
             dedupeKey: `waitlist_${id}`,
@@ -2386,11 +2385,7 @@ app.post('/api/public/waitlist', waitlistLimiter, async (req, res) => {
     return res.json({ ok: true });
   } catch (err) {
     console.error('[Waitlist] write failed:', err.message);
-    return res.status(500).json({
-      ok: false,
-      error: 'failed',
-      detail: String(err.message || '').slice(0, 160),
-    });
+    return res.status(500).json({ ok: false, error: 'failed' });
   }
 });
 
