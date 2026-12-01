@@ -90,7 +90,18 @@ export async function sendEmailOnce({
       createdAt: new Date().toISOString(),
     });
   } catch (_) {
-    return { ok: false, skipped: 'duplicate' };
+    const existing = ref.get ? await ref.get().catch(() => null) : null;
+    const data = existing?.exists ? existing.data() || {} : {};
+    if (data.status !== 'failed') {
+      return { ok: false, skipped: 'duplicate' };
+    }
+    // A previous provider failure may be retried once the event is repeated.
+    await ref
+      .set(
+        { status: 'sending', updatedAt: new Date().toISOString() },
+        { merge: true }
+      )
+      .catch(() => {});
   }
   const result = await sendEmail(options);
   await ref

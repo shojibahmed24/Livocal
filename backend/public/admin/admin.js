@@ -986,6 +986,52 @@ let activeWalletsList = [];
       }
     }
 
+    let topupPreviewTimer = null;
+
+    function scheduleTopupPreview() {
+      clearTimeout(topupPreviewTimer);
+      topupPreviewTimer = setTimeout(previewTopupTarget, 450);
+    }
+
+    async function previewTopupTarget() {
+      const el = document.getElementById('topupTargetPreview');
+      const input = document.getElementById('topupPhone');
+      if (!el || !input) return;
+      const query = input.value.trim();
+      if (!query) {
+        el.style.display = 'none';
+        return;
+      }
+      const secret = getAdminSecret();
+      try {
+        const res = await fetch(
+          '/api/admin/users?q=' + encodeURIComponent(query) + '&limit=5',
+          { headers: secret ? { 'x-admin-secret': secret } : {} }
+        );
+        if (!res.ok) {
+          el.style.display = 'none';
+          return;
+        }
+        const data = await res.json();
+        const users = data.users || [];
+        if (users.length === 1) {
+          const user = users[0];
+          el.textContent =
+            `Target: ${user.name || 'Unnamed'} · ${user.phoneMasked || 'no phone'} · ${user.id.slice(0, 10)}…`;
+          el.style.color = 'var(--accent)';
+        } else if (users.length > 1) {
+          el.textContent = `${users.length} users match — refine the phone or paste the UID.`;
+          el.style.color = '#fbbf24';
+        } else {
+          el.textContent = 'No matching user yet.';
+          el.style.color = 'var(--text-muted)';
+        }
+        el.style.display = 'block';
+      } catch (_) {
+        el.style.display = 'none';
+      }
+    }
+
     function openTopUpForUser(identifier) {
       const currentPhone = document.getElementById('topupPhone').value;
       if (currentPhone !== identifier) {
@@ -998,6 +1044,7 @@ let activeWalletsList = [];
         document.querySelectorAll('.chip-item').forEach(b => b.classList.remove('active'));
       }
       document.getElementById('topupPhone').value = identifier;
+      scheduleTopupPreview();
       openTopUpModal();
     }
 
