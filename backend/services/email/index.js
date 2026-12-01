@@ -20,10 +20,14 @@ export function emailConfigured() {
 }
 
 export function emailStatus() {
+  const keyConfigured = Boolean(process.env.RESEND_API_KEY?.trim());
+  const fromConfigured = Boolean(process.env.EMAIL_FROM?.trim());
   return {
     provider: 'resend',
-    configured: emailConfigured(),
-    from: process.env.EMAIL_FROM?.trim() ? 'configured' : '',
+    configured: keyConfigured && fromConfigured,
+    keyConfigured,
+    fromConfigured,
+    from: fromConfigured ? 'configured' : '',
   };
 }
 
