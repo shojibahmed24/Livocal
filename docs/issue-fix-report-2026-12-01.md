@@ -1,7 +1,7 @@
 # Livocal issue-fix report — 2026-12-01
 
 Branch: `main`  
-Latest commit: `48bf0eb` (`fix: resolve audit findings in admin, buyer and billing`)
+Latest commit: `feacdcf` (`fix(admin): target preview and retryable email dedupe`)
 
 ## What was fixed
 
@@ -52,6 +52,10 @@ Latest commit: `48bf0eb` (`fix: resolve audit findings in admin, buyer and billi
 - Presence heartbeat throttle is per user UID, so switching accounts no longer
   misses the new user's ping.
 - Mobile admin nav has a separate **Call Ledger** entry.
+- Top-up modal shows the resolved target name / masked phone / UID before
+  confirming.
+- A failed Resend send can be retried when the same event repeats; `email_log`
+  keeps the dedupe key.
 
 ## What was already fixed earlier
 
@@ -91,21 +95,17 @@ Live checks after deploy:
    still cap at 100 and users at 500.
 2. **Email templates are English-only**; buyer/app locale is not passed into
    booking/support templates yet.
-3. **Email dedupe retry** — if Resend fails after the `email_log` document is
-   created, the failed send is not retried automatically.
-4. **Top-up target preview** — the modal does not show the resolved user name /
-   balance before confirming.
-5. **App Check enforcement** — owner must complete release signing, Play
+3. **App Check enforcement** — owner must complete release signing, Play
    internal-testing upload, Play Integrity registration and set
    `APP_CHECK_ENFORCE=true`.
-6. **Resend live email** — owner must add `RESEND_API_KEY` / `EMAIL_FROM` in
+4. **Resend live email** — owner must add `RESEND_API_KEY` / `EMAIL_FROM` in
    Render and verify the domain.
-7. **Twilio global OTP** — `otp.globalConfigured=false`.
-8. **Play Billing live** — flag off; Play Console products/service account and
+5. **Twilio global OTP** — `otp.globalConfigured=false`.
+6. **Play Billing live** — flag off; Play Console products/service account and
    real purchase test outstanding.
-9. **Real-device call test** — still required on the user's phone.
-10. **App build** — chat MFS display amount, presence heartbeat and new buyer
-    features need a fresh app build/install.
+7. **Real-device call test** — still required on the user's phone.
+8. **App build** — chat MFS display amount, presence heartbeat and new buyer
+   features need a fresh app build/install.
 
 ## Notes
 
