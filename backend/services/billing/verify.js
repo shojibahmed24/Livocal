@@ -65,6 +65,7 @@ export async function verifyPlayPurchase({
         alreadyCredited: true,
         minutes: Number(data.minutes) || 0,
         balance: Number(data.balanceAfter) || 0,
+        purchaseTokenHash: tokenHash,
       },
     };
   }
@@ -128,6 +129,7 @@ export async function verifyPlayPurchase({
       alreadyCredited: credit.already,
       minutes: credit.minutes,
       balance: credit.balance,
+      purchaseTokenHash: tokenHash,
     },
   };
 }

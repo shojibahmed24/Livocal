@@ -15,10 +15,14 @@ import { buildExport } from './services/admin/export.js';
 import { reverseRecharge, ReverseError } from './services/billing/reverse.js';
 import {
   bookingEmail,
-  buyerEmail,
+  bookingReminderEmail,
+  buyerContact,
+  emailConfigured,
   emailStatus,
   isEmail,
+  paymentReceiptEmail,
   publicUrl,
+  rechargeReceiptEmail,
   sendEmailOnce,
   supportReplyEmail,
   waitlistEmail,
@@ -812,16 +816,17 @@ app.post('/admin/support/:id/reply', express.urlencoded({ extended: false, limit
           params: { subject: thread.subject || 'Support' },
           link: `/buyer/support/${encodeURIComponent(req.params.id)}`,
         });
-        const recipient = await buyerEmail(firestoreDb, thread.buyerUid);
-        if (recipient) {
+        const contact = await buyerContact(firestoreDb, thread.buyerUid);
+        if (contact.email) {
           const template = supportReplyEmail({
             subject: thread.subject || 'Support',
             link: publicUrl(`/buyer/support/${encodeURIComponent(req.params.id)}`),
+            locale: thread.locale || contact.locale || 'en',
           });
           sendEmailOnce({
             firestore: firestoreDb,
             dedupeKey: `support_${req.params.id}_${messageRef.id}`,
-            to: recipient,
+            to: contact.email,
             subject: template.subject,
             html: template.html,
             text: template.text,
@@ -3035,6 +3040,7 @@ app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
       guestName,
       guestContact,
       guestEmail: isEmail(guestContact) ? guestContact.toLowerCase() : '',
+      locale: String(body.locale || 'en').toLowerCase().slice(0, 2),
       note,
       startAt: startAt.toISOString(),
       endAt: endAt.toISOString(),
@@ -3078,6 +3084,7 @@ app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
         hostName: host.profile.displayName || 'Freelancer',
         startAt,
         link: publicUrl('/'),
+        locale: String(body.locale || 'en'),
       });
       sendEmailOnce({
         firestore: firestoreDb,
@@ -3184,9 +3191,12 @@ app.post('/api/buyer/booking-status', authenticateRequest, pushLimiter, async (r
     );
 
     try {
+      const contact = booking.buyerUid
+        ? await buyerContact(firestoreDb, booking.buyerUid)
+        : { email: '', locale: 'en' };
       const recipient = isEmail(booking.guestContact)
         ? booking.guestContact
-        : await buyerEmail(firestoreDb, booking.buyerUid);
+        : contact.email;
       if (recipient) {
         const emailKind = {
           confirmed: 'confirmed',
@@ -3203,6 +3213,7 @@ app.post('/api/buyer/booking-status', authenticateRequest, pushLimiter, async (r
               ? `/buyer/bookings/${encodeURIComponent(bookingId)}`
               : '/buyer/login'
           ),
+          locale: booking.locale || contact.locale || 'en',
         });
         sendEmailOnce({
           firestore: firestoreDb,
@@ -3311,6 +3322,42 @@ function dateIso(value) {
 function maskAdminPhone(value) {
   const text = String(value || '').trim();
   return text ? `••••${text.slice(-4)}` : '';
+}
+
+async function emailRechargeReceipt({
+  uid,
+  minutes,
+  amount,
+  currency = 'BDT',
+  method = 'Livocal',
+  reference = '',
+  trial = false,
+  dedupeKey,
+}) {
+  try {
+    const contact = await buyerContact(firestoreDb, uid);
+    if (!contact.email) return;
+    const template = rechargeReceiptEmail({
+      minutes,
+      amount,
+      currency,
+      method,
+      reference,
+      trial,
+      locale: contact.locale,
+    });
+    await sendEmailOnce({
+      firestore: firestoreDb,
+      dedupeKey,
+      to: contact.email,
+      subject: template.subject,
+      html: template.html,
+      text: template.text,
+      tag: template.tag,
+    });
+  } catch (emailErr) {
+    console.warn('[Email] recharge receipt failed:', emailErr.message);
+  }
 }
 
 async function buyerPageProfile(req) {
@@ -4197,6 +4244,7 @@ app.post('/buyer/support', requireBuyerPage, async (req, res) => {
     const threadRef = await firestoreDb.collection('support_threads').add({
       buyerUid: req.buyerProfile.uid,
       buyerName: req.buyerProfile.displayName || '',
+      locale: req.buyerLang || 'en',
       subject,
       category,
       status: 'waiting_admin',
@@ -5219,6 +5267,15 @@ app.post(
           '[Play Billing] rejected:',
           result.body?.reason || result.body?.error
         );
+      } else if (!result.body?.alreadyCredited) {
+        void emailRechargeReceipt({
+          uid: req.user.uid,
+          minutes: result.body?.minutes || 0,
+          amount: 0,
+          method: 'Google Play',
+          reference: productId,
+          dedupeKey: `play_receipt_${req.user.uid}_${result.body?.purchaseTokenHash || productId}`,
+        });
       }
       return res.status(result.status).json(result.body);
     } catch (err) {
@@ -5996,6 +6053,15 @@ app.post('/api/wallet/recharge', authenticateAdmin, async (req, res) => {
     }
 
     console.log(`[SaaS Billing] Admin recharged ${minutesToAdd} minutes for user ${targetUid}. New balance: ${result.wallet.balanceMinutes} mins.`);
+    void emailRechargeReceipt({
+      uid: targetUid,
+      minutes: minutesToAdd,
+      amount: amountPaid,
+      currency: currency || 'BDT',
+      method: paymentMethod || 'Admin Direct Credit',
+      reference: txId,
+      dedupeKey: `recharge_receipt_${txId}`,
+    });
     return res.json({ success: true, wallet: result.wallet, transactionId: txId });
   } catch (err) {
     console.error('[SaaS Billing] Error processing wallet recharge:', err.message);
@@ -7210,6 +7276,10 @@ app.post('/api/admin/payment-request/action', authenticateAdmin, async (req, res
       let minutesCredited = 0;
       let targetUser = '';
       let paymentMethodUsed = '';
+      let paymentAmount = 0;
+      let paymentCurrency = 'BDT';
+      let paymentPack = '';
+      let paymentTrx = '';
 
       await firestoreDb.runTransaction(async (transaction) => {
         // 1. Fetch payment request inside transaction to lock and prevent race condition
@@ -7226,6 +7296,10 @@ app.post('/api/admin/payment-request/action', authenticateAdmin, async (req, res
         targetUser = pData.userId;
         minutesCredited = Number(pData.minutes) || 0;
         paymentMethodUsed = pData.paymentMethod || 'bKash';
+        paymentAmount = Number(pData.amount) || 0;
+        paymentCurrency = pData.currency || 'BDT';
+        paymentPack = pData.packName || pData.packId || 'Minutes';
+        paymentTrx = pData.trxId || '';
 
         // 2. Atomically verify and redeem promo code inside transaction
         if (pData.promoCode) {
@@ -7299,6 +7373,32 @@ app.post('/api/admin/payment-request/action', authenticateAdmin, async (req, res
       });
 
       console.log(`[Admin] Payment ${requestId} APPROVED atomically. ${minutesCredited} mins credited to ${targetUser} (${paymentMethodUsed}).`);
+      try {
+        const contact = await buyerContact(firestoreDb, targetUser);
+        if (contact.email) {
+          const template = paymentReceiptEmail({
+            minutes: minutesCredited,
+            amount: paymentAmount,
+            currency: paymentCurrency,
+            method: `${paymentMethodUsed}${paymentPack ? ' · ' + paymentPack : ''}`,
+            reference: paymentTrx,
+            locale: contact.locale,
+          });
+          sendEmailOnce({
+            firestore: firestoreDb,
+            dedupeKey: `payment_receipt_${requestId}`,
+            to: contact.email,
+            subject: template.subject,
+            html: template.html,
+            text: template.text,
+            tag: template.tag,
+          }).catch((emailErr) => {
+            console.warn('[Admin] payment receipt email failed:', emailErr.message);
+          });
+        }
+      } catch (emailErr) {
+        console.warn('[Admin] payment receipt lookup failed:', emailErr.message);
+      }
       return res.json({ success: true, status: 'approved', minutesCredited });
     } else if (action === 'reject') {
       await firestoreDb.runTransaction(async (transaction) => {
@@ -7748,6 +7848,16 @@ app.post('/api/admin/wallet/topup', authenticateAdmin, async (req, res) => {
         ? `[Admin] Activated 20-minute trial for user ${targetUid}`
         : `[Admin] Successfully topped up ${minutesToAdd} minutes for user ${targetUid}`
     );
+    void emailRechargeReceipt({
+      uid: targetUid,
+      minutes: isTrial ? 20 : minutesToAdd,
+      amount: isTrial ? 0 : Number(amount) || 0,
+      currency: 'BDT',
+      method: isTrial ? 'Admin Trial Grant' : 'Admin Manual Credit',
+      reference: txId,
+      trial: isTrial,
+      dedupeKey: `recharge_receipt_${txId}`,
+    });
     return res.json({
       success: true,
       trial: isTrial,
@@ -11327,6 +11437,49 @@ setInterval(() => {
   cleanupExpiredBuyerLinks(firestoreDb).catch(() => {});
 }, 10 * 60 * 1000).unref();
 
+async function runBookingReminderJob() {
+  if (!firestoreDb || !emailConfigured()) return;
+  const now = Date.now();
+  const horizon = now + 24 * 60 * 60 * 1000;
+  try {
+    const snap = await firestoreDb
+      .collection('bookings')
+      .where('status', '==', 'confirmed')
+      .limit(500)
+      .get();
+    for (const doc of snap.docs) {
+      const row = doc.data() || {};
+      const start = Date.parse(row.startAt);
+      if (!Number.isFinite(start) || start <= now || start > horizon) continue;
+      let to = isEmail(row.guestContact) ? row.guestContact : '';
+      let locale = row.locale || 'en';
+      if (!to && row.buyerUid) {
+        const contact = await buyerContact(firestoreDb, row.buyerUid);
+        to = contact.email;
+        locale = contact.locale || locale;
+      }
+      if (!to) continue;
+      const template = bookingReminderEmail({
+        hostName: row.hostName || 'Freelancer',
+        startAt: row.startAt,
+        link: publicUrl(`/buyer/bookings/${encodeURIComponent(doc.id)}`),
+        locale,
+      });
+      await sendEmailOnce({
+        firestore: firestoreDb,
+        dedupeKey: `booking_reminder_${doc.id}_${new Date(start).toISOString().slice(0, 10)}`,
+        to,
+        subject: template.subject,
+        html: template.html,
+        text: template.text,
+        tag: template.tag,
+      }).catch(() => {});
+    }
+  } catch (err) {
+    console.warn('[Email] booking reminder job failed:', err.message);
+  }
+}
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log('===============================================================');
   console.log(`🚀 Livocal Gemini Live Relay Gateway running on port ${PORT}`);
@@ -11339,6 +11492,10 @@ server.listen(PORT, '0.0.0.0', () => {
 
   // Trigger one-time legacy user payment PII scrub and isolation
   autoRunPaymentPiiMigrationOnBoot();
+
+  // Booking reminders for confirmed bookings starting within 24h.
+  setTimeout(() => { void runBookingReminderJob(); }, 60 * 1000).unref?.();
+  setInterval(() => { void runBookingReminderJob(); }, 30 * 60 * 1000).unref?.();
 
   // Auto-enforce and verify live Firestore Rules & TTL deployment on boot
   if (serviceAccount) {

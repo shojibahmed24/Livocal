@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import {
   bookingEmail,
+  bookingReminderEmail,
+  buyerContact,
   buyerEmail,
   emailConfigured,
   isEmail,
+  paymentReceiptEmail,
+  rechargeReceiptEmail,
   sendEmail,
   sendEmailOnce,
   supportReplyEmail,
@@ -86,6 +90,75 @@ await test('templates cover waitlist, booking and support', async () => {
   assert.match(booking.html, /Rahim/);
   const support = supportReplyEmail({ subject: 'Payment', link: 'https://x' });
   assert.equal(support.subject, 'Livocal support replied');
+});
+
+await test('localizes booking, support and RTL copy', async () => {
+  const bn = bookingEmail({
+    kind: 'confirmed',
+    hostName: 'Rahim',
+    startAt: '2026-12-02T10:00:00Z',
+    link: 'https://livocal.app/x',
+    locale: 'bn',
+  });
+  assert.equal(bn.subject, 'বুকিং কনফার্ম হয়েছে');
+  const ar = bookingEmail({
+    kind: 'cancelled',
+    hostName: 'Rahim',
+    startAt: '2026-12-02T10:00:00Z',
+    link: 'https://livocal.app/x',
+    locale: 'ar',
+  });
+  assert.match(ar.html, /dir="rtl"/);
+  const support = supportReplyEmail({
+    subject: 'Payment',
+    link: 'https://x',
+    locale: 'es',
+  });
+  assert.match(support.subject, /soporte/i);
+});
+
+await test('builds payment, recharge, trial and reminder receipts', async () => {
+  const payment = paymentReceiptEmail({
+    minutes: 60,
+    amount: 1200,
+    currency: 'BDT',
+    method: 'bKash',
+    reference: 'TRX123',
+    locale: 'bn',
+  });
+  assert.match(payment.subject, /রিসিপ্ট/);
+  const recharge = rechargeReceiptEmail({
+    minutes: 20,
+    amount: 0,
+    method: 'Admin Manual Credit',
+    reference: 'tx_1',
+  });
+  assert.equal(recharge.subject, 'Recharge receipt');
+  const trial = rechargeReceiptEmail({ trial: true, minutes: 20, locale: 'fr' });
+  assert.match(trial.subject, /Essai gratuit/);
+  const reminder = bookingReminderEmail({
+    hostName: 'Rahim',
+    startAt: '2026-12-02T10:00:00Z',
+    link: 'https://livocal.app/x',
+    locale: 'de',
+  });
+  assert.match(reminder.subject, /Buchungserinnerung/);
+});
+
+await test('buyerContact returns email and language', async () => {
+  const fake = {
+    collection: (name) => ({
+      doc: () => ({
+        get: async () =>
+          name === 'buyers'
+            ? { exists: true, data: () => ({ email: 'B@Example.com', language: 'bn' }) }
+            : { exists: false, data: () => ({}) },
+      }),
+    }),
+  };
+  const contact = await buyerContact(fake, 'u1');
+  assert.equal(contact.email, 'b@example.com');
+  assert.equal(contact.locale, 'bn');
 });
 
 await test('buyerEmail only returns a valid stored email', async () => {

@@ -153,6 +153,7 @@ export function renderBookingPage({ profile, days, username }) {
   </header>
 
   <form id="bookingForm">
+    <input type="hidden" id="bookingLocale" name="locale" value="en">
     <section class="card" id="slotCard">
       <h2>Pick a time</h2>
       ${days.length ? `<div class="days" id="dayTabs">${dayButtons}</div>${daySections}<div class="tz" id="tzLine">Times are shown in your local timezone.</div>` : '<p class="empty">No open slots right now. Please check back later.</p>'}
@@ -230,6 +231,7 @@ export function renderBookingPage({ profile, days, username }) {
           guestName: form.guestName.value,
           guestContact: form.guestContact.value,
           note: form.note.value,
+          locale: (navigator.language || 'en').slice(0, 2),
           slot: slot.value
         })
       });
