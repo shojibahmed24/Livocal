@@ -594,6 +594,16 @@ export function renderSupportThread({ buyer, csrf, thread, messages = [], lang =
   return layout({ title: thread.subject, buyer, csrf, active: 'support', body, lang });
 }
 
+const EMAIL_LABELS = {
+  en: 'Email (optional)',
+  bn: 'ইমেইল (ঐচ্ছিক)',
+  hi: 'ईमेल (वैकल्पिक)',
+  ar: 'البريد الإلكتروني (اختياري)',
+  es: 'Correo electrónico (opcional)',
+  fr: 'E-mail (facultatif)',
+  de: 'E-Mail (optional)',
+};
+
 export function renderBuyerProfile({ buyer, csrf, message = '', error = '', lang = 'en' }) {
   const body = `<section class="card narrow">
     <h2>${esc(t(lang, 'profileTitle'))}</h2>
@@ -602,6 +612,8 @@ export function renderBuyerProfile({ buyer, csrf, message = '', error = '', lang
       <input type="hidden" name="csrf" value="${esc(csrf)}">
       <label>${esc(t(lang, 'displayName'))}</label>
       <input name="displayName" value="${esc(buyer.displayName || '')}" maxlength="80" required>
+      <label>${esc(EMAIL_LABELS[lang] || EMAIL_LABELS.en)}</label>
+      <input name="email" type="email" value="${esc(buyer.email || '')}" maxlength="120" autocomplete="email">
       <label>${esc(t(lang, 'language'))}</label>
       <select name="language">
         ${buyerLangOptions(lang).replace(

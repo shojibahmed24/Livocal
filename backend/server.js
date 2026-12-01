@@ -11,6 +11,18 @@ import { renderRoomPage } from './pages/room_page.js';
 import { renderAppHub } from './pages/app_page.js';
 import { renderDeleteAccountPage } from './pages/legal_page.js';
 import { renderLanding } from './pages/landing_page.js';
+import { buildExport } from './services/admin/export.js';
+import { reverseRecharge, ReverseError } from './services/billing/reverse.js';
+import {
+  bookingEmail,
+  buyerEmail,
+  emailStatus,
+  isEmail,
+  publicUrl,
+  sendEmail,
+  supportReplyEmail,
+  waitlistEmail,
+} from './services/email/index.js';
 import { activeProvider, AzureTranslationSession, azurePairSupported } from './services/translation/index.js';
 import {
   cleanupExpiredOtps,
@@ -791,6 +803,20 @@ app.post('/admin/support/:id/reply', express.urlencoded({ extended: false, limit
           params: { subject: thread.subject || 'Support' },
           link: `/buyer/support/${encodeURIComponent(req.params.id)}`,
         });
+        const recipient = await buyerEmail(firestoreDb, thread.buyerUid);
+        if (recipient) {
+          const template = supportReplyEmail({
+            subject: thread.subject || 'Support',
+            link: publicUrl(`/buyer/support/${encodeURIComponent(req.params.id)}`),
+          });
+          sendEmail({
+            to: recipient,
+            subject: template.subject,
+            html: template.html,
+            text: template.text,
+            tag: template.tag,
+          }).catch(() => {});
+        }
       } catch (notifyErr) {
         console.warn('[AdminSupport] notification failed:', notifyErr.message);
       }
@@ -1228,6 +1254,7 @@ app.get('/health', async (req, res) => {
     joinSecretConfigured: Boolean(JOIN_SECRET_ENV),
     joinSecretMode: JOIN_SECRET_ENV ? 'env' : 'ephemeral',
     otp: otpStatus(),
+    email: emailStatus(),
     adminTotpEnabled: ADMIN_TOTP_ENABLED,
     adminSessionConfigured: ADMIN_SESSION_CONFIGURED,
     buyerPortalEnabled: BUYER_PORTAL_ENABLED,
@@ -1294,6 +1321,48 @@ app.post('/api/auth/otp/verify', otpVerifyLimiter, async (req, res) => {
     return sendOtpError(res, err);
   }
 });
+
+// Presence heartbeat used by the admin "Active Users" metric. This is kept
+// outside users/{uid} so a user's last-active time is never readable by other
+// authenticated clients.
+const presenceLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.uid || req.ip,
+  message: { error: 'Too many presence updates.' },
+});
+
+app.post(
+  '/api/presence/ping',
+  authenticateRequest,
+  presenceLimiter,
+  async (req, res) => {
+    if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
+    const uid = String(req.user?.uid || '');
+    if (!uid) return res.status(401).json({ error: 'unauthorized' });
+    const now = new Date().toISOString();
+    try {
+      await firestoreDb
+        .collection('presence')
+        .doc(uid)
+        .set(
+          {
+            uid,
+            lastActiveAt: now,
+            platform: String(req.headers['x-client-platform'] || 'app').slice(0, 32),
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+      return res.json({ ok: true });
+    } catch (err) {
+      console.warn('[Presence] ping failed:', err.message);
+      return res.status(500).json({ error: 'failed' });
+    }
+  }
+);
 
 // Legacy service descriptor, now on /api (the root is the landing page).
 app.get('/api', (req, res) => {
@@ -2268,6 +2337,16 @@ app.post('/api/public/waitlist', waitlistLimiter, async (req, res) => {
       },
       { merge: true }
     );
+    if (isEmail(contact)) {
+      const template = waitlistEmail(locale);
+      sendEmail({
+        to: contact,
+        subject: template.subject,
+        html: template.html,
+        text: template.text,
+        tag: 'waitlist',
+      }).catch(() => {});
+    }
     return res.json({ ok: true });
   } catch (err) {
     console.error('[Waitlist] write failed:', err.message);
@@ -2957,6 +3036,22 @@ app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
       console.error('[Booking] push failed:', pushErr.message);
     }
 
+    if (isEmail(guestContact)) {
+      const template = bookingEmail({
+        kind: 'request',
+        hostName: host.profile.displayName || 'Freelancer',
+        startAt,
+        link: publicUrl('/'),
+      });
+      sendEmail({
+        to: guestContact,
+        subject: template.subject,
+        html: template.html,
+        text: template.text,
+        tag: template.tag,
+      }).catch(() => {});
+    }
+
     return res.json({
       ok: true,
       id: created.id,
@@ -3049,6 +3144,40 @@ app.post('/api/buyer/booking-status', authenticateRequest, pushLimiter, async (r
       },
       { merge: true }
     );
+
+    try {
+      const recipient = isEmail(booking.guestContact)
+        ? booking.guestContact
+        : await buyerEmail(firestoreDb, booking.buyerUid);
+      if (recipient) {
+        const emailKind = {
+          confirmed: 'confirmed',
+          cancelled: 'cancelled',
+          rescheduled: 'rescheduled',
+          reschedule_declined: 'declined',
+        }[status];
+        const template = bookingEmail({
+          kind: emailKind,
+          hostName: booking.hostName || 'Freelancer',
+          startAt: booking.startAt,
+          link: publicUrl(
+            booking.buyerUid
+              ? `/buyer/bookings/${encodeURIComponent(bookingId)}`
+              : '/buyer/login'
+          ),
+        });
+        sendEmail({
+          to: recipient,
+          subject: template.subject,
+          html: template.html,
+          text: template.text,
+          tag: template.tag,
+        }).catch(() => {});
+      }
+    } catch (emailErr) {
+      console.warn('[Buyer] booking email failed:', emailErr.message);
+    }
+
     return res.json({ ok: true, notified: true });
   } catch (err) {
     console.error('[Buyer] booking notification error:', err.message);
@@ -4105,8 +4234,12 @@ app.post('/buyer/profile', requireBuyerPage, async (req, res) => {
   const displayName = String(req.body?.displayName || '').trim().slice(0, 80);
   const language = buyerLang(String(req.body?.language || 'bn'));
   const timezone = String(req.body?.timezone || '').trim().slice(0, 64);
+  const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 120);
   if (!displayName) {
     return res.status(400).send('Display name is required');
+  }
+  if (email && !isEmail(email)) {
+    return res.status(400).send('Enter a valid email address');
   }
   try {
     await firestoreDb
@@ -4117,6 +4250,7 @@ app.post('/buyer/profile', requireBuyerPage, async (req, res) => {
           displayName,
           language,
           timezone: timezone || 'Asia/Dhaka',
+          email,
           updatedAt: new Date().toISOString(),
         },
         { merge: true }
@@ -5901,6 +6035,7 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
 
     rechargesSnap.forEach((doc) => {
       const data = doc.data();
+      if (data.status === 'refunded' || data.refundStatus === 'refunded') return;
       const ts = toMillis(data.createdAt || data.timestamp);
       if (cutoff && ts && ts < cutoff) return;
       const amount = Number(data.amountPaid) || 0;
@@ -5916,10 +6051,27 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
     const usersSnap = await firestoreDb.collection('users').limit(1000).get();
     const totalUsers = usersSnap.size;
 
+    // 4. Active users in the selected window (all-time means everyone)
+    let activeUsers = totalUsers;
+    if (cutoff) {
+      try {
+        const activeSnap = await firestoreDb
+          .collection('presence')
+          .where('lastActiveAt', '>=', new Date(cutoff).toISOString())
+          .count()
+          .get();
+        activeUsers = Math.min(activeSnap.data().count || 0, totalUsers);
+      } catch (activeErr) {
+        console.warn('[Admin] active user count failed:', activeErr.message);
+        activeUsers = 0;
+      }
+    }
+
     return res.json({
       success: true,
       metrics: {
         totalUsers,
+        activeUsers,
         totalBilledMinutes,
         totalRetailBdt,
         totalGeminiCostUsd: Number(totalGeminiCostUsd.toFixed(4)),
@@ -6080,6 +6232,43 @@ app.get('/api/admin/recharges', authenticateAdmin, async (req, res) => {
     return res.status(500).json({ error: 'Failed to fetch recharges' });
   }
 });
+
+// Reverse a completed recharge. Minutes only; money refunds stay manual.
+app.post(
+  '/api/admin/recharges/:id/reverse',
+  authenticateAdmin,
+  async (req, res) => {
+    if (!firestoreDb) {
+      return res.status(503).json({ error: 'Firestore unavailable' });
+    }
+    try {
+      const result = await reverseRecharge({
+        firestore: firestoreDb,
+        rechargeId: req.params.id,
+        reason: req.body?.reason,
+        admin: req.adminUser?.uid || 'admin',
+        ip: req.ip || '',
+      });
+      return res.json({
+        success: true,
+        rechargeId: req.params.id,
+        refundedMinutes: result.minutes,
+        balanceMinutes: result.newBalance,
+        message: 'Minutes reversed. Process any money refund separately.',
+      });
+    } catch (err) {
+      if (err instanceof ReverseError) {
+        return res.status(err.status).json({
+          error: err.code,
+          message: err.message,
+          ...err.extra,
+        });
+      }
+      console.error('[Admin] Reverse recharge failed:', err.message);
+      return res.status(500).json({ error: 'Reverse failed' });
+    }
+  }
+);
 
 // P2P In-Chat Minute Transfer (Atomic User A -> User B) with Idempotency Protection
 app.post('/api/wallet/p2p-transfer', authenticateRequest, async (req, res) => {
@@ -6289,13 +6478,16 @@ app.get('/api/admin/p2p-transfers', authenticateAdmin, async (req, res) => {
     let totalBdt = 0;
     let totalCryptoUsdt = 0;
     payments.forEach(p => {
-      const rawAmt = typeof p.amount === 'string' ? p.amount.replace(/[^0-9.]/g, '') : Number(p.amount);
-      const numAmt = parseFloat(rawAmt) || 0;
-      const method = (p.type || p.methodDisplay || '').toLowerCase();
-      if (method.includes('bkash') || method.includes('nagad') || (p.currency || '').toUpperCase() === 'BDT') {
-        totalBdt += numAmt;
-      } else if (method.includes('crypto') || method.includes('usdt') || method.includes('binance') || (p.currency || '').toUpperCase() === 'USDT') {
-        totalCryptoUsdt += numAmt;
+      const parseAmount = (value) => {
+        const raw = typeof value === 'string' ? value.replace(/[^0-9.]/g, '') : Number(value);
+        return parseFloat(raw) || 0;
+      };
+      const currency = String(p.currency || '').toUpperCase();
+      const method = `${p.methodDisplay || ''} ${p.type || ''}`.toLowerCase();
+      if (currency === 'BDT' || method.includes('bkash') || method.includes('nagad') || method.includes('mfs')) {
+        totalBdt += parseAmount(p.bdtAmount ?? p.amount);
+      } else if (currency === 'USDT' || method.includes('crypto') || method.includes('binance')) {
+        totalCryptoUsdt += parseAmount(p.amount);
       }
     });
 
@@ -7980,6 +8172,51 @@ app.get('/api/admin/users/:uid/phone', authenticateAdmin, async (req, res) => {
   } catch (err) {
     console.error('[AdminUsers] phone reveal failed:', err.message);
     return res.status(404).json({ error: 'user_not_found' });
+  }
+});
+
+/**
+ * GET /api/admin/export/:type?days=
+ * CSV exports for the financial tables and the user directory.
+ */
+app.get('/api/admin/export/:type', authenticateAdmin, async (req, res) => {
+  if (!firestoreDb) return res.status(503).json({ error: 'Firestore unavailable' });
+  const type = String(req.params.type || '').replace(/\.csv$/i, '');
+  if (!['recharges', 'ledger', 'p2p', 'payments', 'users'].includes(type)) {
+    return res.status(404).json({ error: 'unknown_export' });
+  }
+  try {
+    const result = await buildExport({
+      firestore: firestoreDb,
+      auth: authService,
+      type,
+      days: req.query.days,
+    });
+    if (!result) return res.status(404).json({ error: 'unknown_export' });
+    firestoreDb
+      .collection('admin_audit')
+      .add({
+        action: 'export_csv',
+        type,
+        rows: result.rowCount,
+        days: Number(req.query.days) || 0,
+        admin: req.adminUser?.uid || 'admin',
+        ip: req.ip || '',
+        at: new Date().toISOString(),
+        atMs: Date.now(),
+        ua: String(req.headers['user-agent'] || '').slice(0, 180),
+      })
+      .catch(() => {});
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${result.filename}"`
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(result.csv);
+  } catch (err) {
+    console.error('[Admin] CSV export failed:', err.message);
+    return res.status(500).json({ error: 'export_failed' });
   }
 });
 

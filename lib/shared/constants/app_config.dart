@@ -113,6 +113,9 @@ class AppConfig {
   static String get missingContactsHelpUrl =>
       '$relayHttpBaseUrl/help/missing-contacts';
 
+  static String get presencePingUrl =>
+      '$relayHttpBaseUrl/api/presence/ping';
+
   static String get walletInitOrGetUrl =>
       '$relayHttpBaseUrl/api/wallet/init-or-get';
 

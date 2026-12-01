@@ -45,6 +45,7 @@ import 'package:livocal/features/home/views/settings_screen.dart';
 import 'package:livocal/features/freelancer/views/bookings_screen.dart';
 import 'package:livocal/features/settings/services/block_service.dart';
 import 'package:livocal/shared/services/mute_service.dart';
+import 'package:livocal/shared/services/presence_service.dart';
 import 'package:livocal/shared/services/crash_reporting.dart';
 import 'package:camera/camera.dart';
 import 'package:livocal/features/home/views/status_tab.dart';
@@ -82,6 +83,7 @@ class _HomePageState extends ConsumerState<HomePage>
         ref.read(firebaseFirestoreRepositoryProvider).setActivityStatus(
             userId: widget.user.id,
             statusValue: UserActivityStatus.online.value);
+        unawaited(PresenceService.ping());
         ref.read(chatControllerProvider.notifier).flushPendingOutbox();
         break;
       default:
@@ -100,6 +102,7 @@ class _HomePageState extends ConsumerState<HomePage>
       userId: widget.user.id,
       statusValue: UserActivityStatus.online.value,
     );
+    unawaited(PresenceService.ping());
 
     // Opportunistically flush pending offline outbox messages
     ref.read(chatControllerProvider.notifier).flushPendingOutbox();

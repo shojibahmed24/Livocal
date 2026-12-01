@@ -177,12 +177,12 @@
       <!-- Registered Freelancers -->
       <div class="kpi-card" style="--kpi-color: #a855f7;">
         <div class="kpi-header">
-          <span class="kpi-title">Registered Users</span>
+          <span class="kpi-title">Active Users</span>
           <span class="kpi-icon">👥</span>
         </div>
         <div class="kpi-value" id="kpiUsers">0</div>
         <div class="kpi-subtext">
-          <span>All-time freelancer accounts</span>
+          <span id="kpiUsersSub">of 0 registered · all time</span>
         </div>
       </div>
     </div>
@@ -225,6 +225,7 @@
             <option value="30">Last 30 days</option>
             <option value="90">Last 90 days</option>
           </select>
+          <button class="btn btn-secondary" onclick="exportCurrentTable()"><span>⬇</span> Export CSV</button>
           <button class="btn btn-secondary" onclick="fetchDashboardData()"><span>🔄</span> Refresh</button>
         </div>
       </div>
@@ -881,6 +882,28 @@
           <button type="submit" class="btn btn-primary" id="btnSubmitTopup">Confirm & Credit Minutes</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Reverse recharge minutes -->
+  <div class="modal-backdrop" id="reverseRechargeModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title">↩ Reverse recharge minutes</div>
+        <button class="modal-close-btn" onclick="closeReverseRecharge()">&times;</button>
+      </div>
+      <p id="reverseRechargeInfo" style="font-size:13px;color:var(--text-muted);margin:0 0 14px;"></p>
+      <div class="form-group">
+        <label class="form-label">Reason (required)</label>
+        <textarea id="reverseRechargeReason" class="form-control" rows="3" placeholder="e.g. Duplicate credit, chargeback, admin correction"></textarea>
+      </div>
+      <div style="font-size:12px;color:#fbbf24;margin-bottom:14px;">
+        This removes minutes from the wallet only. Any bKash / Google Play money refund must be processed separately.
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" class="btn btn-secondary" onclick="closeReverseRecharge()">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btnReverseRecharge" onclick="submitReverseRecharge()">Reverse minutes</button>
+      </div>
     </div>
   </div>
 

@@ -13,6 +13,33 @@ let activeWalletsList = [];
         .replace(/'/g, '&#39;');
     }
 
+    // Firestore Timestamps arrive as {seconds,_seconds} over JSON; a plain
+    // new Date(object) produces "Invalid Date".
+    function toDate(value) {
+      if (value === null || value === undefined || value === '') return null;
+      if (value instanceof Date) {
+        return isNaN(value.getTime()) ? null : value;
+      }
+      if (typeof value === 'object') {
+        if (typeof value.toDate === 'function') {
+          try { return value.toDate(); } catch (e) {}
+        }
+        const seconds = value.seconds ?? value._seconds;
+        if (typeof seconds === 'number') return new Date(seconds * 1000);
+      }
+      if (typeof value === 'number') {
+        const numeric = new Date(value);
+        return isNaN(numeric.getTime()) ? null : numeric;
+      }
+      const parsed = new Date(String(value).replace(' ', 'T'));
+      return isNaN(parsed.getTime()) ? null : parsed;
+    }
+
+    function formatDateTime(value) {
+      const date = toDate(value);
+      return date ? date.toLocaleString() : '—';
+    }
+
     function getAdminSecret() {
       return sessionStorage.getItem('livocal_admin_secret') || '';
     }
@@ -191,6 +218,55 @@ let activeWalletsList = [];
       setTimeout(() => { window.location.href = '/admin/login'; }, 1200);
     }
 
+    async function exportCurrentTable() {
+      const tab = window.currentAdminTab || 'payments';
+      const allowed = {
+        payments: 'payments',
+        recharges: 'recharges',
+        ledger: 'ledger',
+        p2p: 'p2p',
+        users: 'users',
+      };
+      const type = allowed[tab];
+      if (!type) {
+        showToast('CSV export is available for Payments, Recharges, Ledger, P2P and Users.', true);
+        return;
+      }
+      const days = getMetricsDays();
+      const url = '/api/admin/export/' + type +
+        (days && days !== '0' ? '?days=' + encodeURIComponent(days) : '');
+      try {
+        const secret = getAdminSecret();
+        const res = await fetch(url, {
+          headers: secret ? { 'x-admin-secret': secret } : {},
+        });
+        if (
+          res.status === 401 ||
+          res.status === 403 ||
+          res.status === 429
+        ) {
+          handleAdminAuthFailure(res.status);
+          return;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const blob = await res.blob();
+        const disposition = res.headers.get('Content-Disposition') || '';
+        const match = disposition.match(/filename="([^"]+)"/);
+        const filename = match ? match[1] : 'livocal-' + type + '.csv';
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        showToast('Exported ' + filename);
+      } catch (err) {
+        showToast('Export failed: ' + err.message, true);
+      }
+    }
+
     function copyText(txt) {
       navigator.clipboard.writeText(txt);
       showToast(`Copied to clipboard: ${txt}`);
@@ -320,7 +396,14 @@ let activeWalletsList = [];
           document.getElementById('kpiProfit').innerText = `৳${(m.netProfitBdt + m.totalRechargeRevenueBdt).toLocaleString()}`;
           document.getElementById('kpiMargin').innerText = `Margin: ${m.profitMarginPercent}`;
           document.getElementById('kpiBilledMinutes').innerText = `${m.totalBilledMinutes.toLocaleString()} min`;
-          document.getElementById('kpiUsers').innerText = `${m.totalUsers.toLocaleString()}`;
+          const active = typeof m.activeUsers === 'number' ? m.activeUsers : m.totalUsers;
+          document.getElementById('kpiUsers').innerText = `${active.toLocaleString()}`;
+          const usersSub = document.getElementById('kpiUsersSub');
+          if (usersSub) {
+            usersSub.textContent = days && days !== '0'
+              ? `of ${m.totalUsers.toLocaleString()} registered · last ${days} days`
+              : `of ${m.totalUsers.toLocaleString()} registered · all time`;
+          }
         }
 
         // 2. Billing Ledger (the chart needs more rows than the table shows)
@@ -407,7 +490,11 @@ let activeWalletsList = [];
           rawP2PRecords = [
             ...transfers.map(t => ({ ...t, kind: 'minute_transfer' })),
             ...payments.map(p => ({ ...p, kind: 'payment' }))
-          ].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+          ].sort((a, b) => {
+            const bt = toDate(b.createdAt)?.getTime() || 0;
+            const at = toDate(a.createdAt)?.getTime() || 0;
+            return bt - at;
+          });
 
           filterP2PTable();
         }
@@ -425,7 +512,10 @@ let activeWalletsList = [];
       }
 
       tbody.innerHTML = records.map(r => {
-        const timeStr = r.timestamp ? escapeHtml(new Date(r.timestamp).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' })) : '-';
+        const ledgerDate = toDate(r.timestamp);
+        const timeStr = ledgerDate
+          ? escapeHtml(ledgerDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }))
+          : '—';
         const rawCall = r.callId || '';
         const shortCall = rawCall.length > 14 ? rawCall.substring(0, 12) + '...' : rawCall;
         const callerStr = r.callerId ? r.callerId.substring(0, 10) : '-';
@@ -456,7 +546,8 @@ let activeWalletsList = [];
       }
 
       tbody.innerHTML = wallets.map(w => {
-        const isTrialActive = w.trialActive && (!w.trialExpiresAt || new Date(w.trialExpiresAt) > new Date());
+        const trialExpiry = toDate(w.trialExpiresAt);
+        const isTrialActive = w.trialActive && (!trialExpiry || trialExpiry > new Date());
         const trialBadge = isTrialActive
           ? `<span class="badge badge-success">Active (${Number(w.trialMinutes) || 0}m)</span>`
           : `<span class="badge badge-danger">Expired</span>`;
@@ -469,7 +560,7 @@ let activeWalletsList = [];
             <td><span style="font-weight:700; color:#34d399; font-size:14.5px;">💎 ${Number(w.balanceMinutes) || 0}m</span></td>
             <td>⏱️ ${Number(w.trialMinutes) || 0}m</td>
             <td>${trialBadge}</td>
-            <td style="font-size:12px; color:var(--text-muted);">${w.trialExpiresAt ? escapeHtml(new Date(w.trialExpiresAt).toLocaleDateString()) : '-'}</td>
+            <td style="font-size:12px; color:var(--text-muted);">${trialExpiry ? escapeHtml(trialExpiry.toLocaleDateString()) : '—'}</td>
             <td>${Number(w.totalMinutesUsed) || 0}m</td>
             <td>
               <button class="btn btn-secondary btn-wallet-topup" data-target="${userTarget}" style="padding:4px 10px; font-size:12px;">
@@ -503,12 +594,18 @@ let activeWalletsList = [];
       }
 
       tbody.innerHTML = recharges.map(rc => {
-        const dateStr = rc.createdAt ? escapeHtml(new Date(rc.createdAt).toLocaleString()) : '-';
+        const dateStr = escapeHtml(formatDateTime(rc.createdAt));
         const curr = ['USDT', 'USD'].includes(String(rc.currency || '').toUpperCase())
           ? `$${Number(rc.amountPaid) || 0} ${rc.currency}`
           : `৳${Number(rc.amountPaid) || 0}`;
         const rawTx = rc.transactionId || '';
         const shortTx = rawTx.length > 20 ? rawTx.substring(0, 18) + '...' : rawTx;
+        const refunded = rc.status === 'refunded' || rc.refundStatus === 'refunded';
+        const statusHtml = refunded
+          ? '<span class="badge badge-danger">↩ Refunded</span>'
+          : '<span class="badge badge-success">✓ Completed</span>' +
+            '<button class="btn btn-secondary" style="margin-left:6px;padding:3px 8px;font-size:11px;" ' +
+            `onclick="openReverseRecharge('${escapeHtml(rc.id)}',${Number(rc.minutesAdded) || 0},'${escapeHtml(shortTx || '')}')">Reverse</button>`;
 
         return `
           <tr>
@@ -518,7 +615,7 @@ let activeWalletsList = [];
             <td style="color:#34d399; font-weight:bold;">+${Number(rc.minutesAdded) || 0}m</td>
             <td style="font-weight:700;">${curr}</td>
             <td>${escapeHtml(rc.paymentMethod || 'Manual')}</td>
-            <td><span class="badge badge-success">✓ Completed</span></td>
+            <td>${statusHtml}</td>
             <td style="font-size:12px; color:var(--text-muted);">${dateStr}</td>
           </tr>
         `;
@@ -533,7 +630,7 @@ let activeWalletsList = [];
       }
 
       tbody.innerHTML = requests.map(r => {
-        const timeStr = r.createdAt ? escapeHtml(new Date(r.createdAt).toLocaleString()) : '-';
+        const timeStr = escapeHtml(formatDateTime(r.createdAt));
         let statusBadge = `<span class="badge badge-warning">⏳ Pending</span>`;
         if (r.status === 'approved') {
           statusBadge = `<span class="badge badge-success">✓ Approved</span>`;
@@ -679,21 +776,24 @@ let activeWalletsList = [];
       }
 
       tbody.innerHTML = records.map(r => {
-        const timeStr = r.createdAt ? escapeHtml(new Date(r.createdAt).toLocaleString()) : '-';
+        const timeStr = escapeHtml(formatDateTime(r.createdAt || r.timestamp));
         const isTransfer = r.kind === 'minute_transfer';
 
         // Method Badge
         let methodHtml = `<span class="badge" style="background:rgba(16,185,129,0.15); color:#34d399;">⚡ Wallet Minutes</span>`;
         if (!isTransfer) {
-          const m = (r.type || r.methodDisplay || '').toLowerCase();
+          const m = `${r.methodDisplay || ''} ${r.type || ''}`.toLowerCase();
+          const network = String(r.cryptoNetwork || '').toLowerCase();
           if (m.includes('bkash')) {
             methodHtml = `<span class="badge badge-bkash">📱 bKash</span>`;
           } else if (m.includes('nagad')) {
             methodHtml = `<span class="badge badge-nagad">📱 Nagad</span>`;
           } else if (m.includes('binance')) {
             methodHtml = `<span class="badge badge-binance">🟡 Binance Pay</span>`;
+          } else if (m.includes('mfs')) {
+            methodHtml = `<span class="badge badge-info">📲 MFS</span>`;
           } else {
-            methodHtml = `<span class="badge badge-crypto">💎 Crypto USDT</span>`;
+            methodHtml = `<span class="badge badge-crypto">💎 ${escapeHtml(network ? network.toUpperCase() : 'Crypto USDT')}</span>`;
           }
         }
 
@@ -706,8 +806,14 @@ let activeWalletsList = [];
         if (isTransfer) {
           amountHtml = `<span style="color:#34d399; font-weight:800; font-size:14px;">⚡ +${Number(r.minutes) || 0}m</span>`;
         } else {
-          const amt = r.amount ? escapeHtml(String(r.amount)) : '0';
-          amountHtml = `<span style="font-weight:800; font-size:14px; color:#fff;">${amt}</span>`;
+          const currency = String(r.currency || 'BDT').toUpperCase();
+          const rawAmount = currency === 'BDT'
+            ? (r.bdtAmount ?? r.amount)
+            : r.amount;
+          const display = currency === 'BDT'
+            ? `৳${escapeHtml(String(rawAmount ?? 0))}`
+            : `${escapeHtml(String(rawAmount ?? 0))} ${escapeHtml(currency)}`;
+          amountHtml = `<span style="font-weight:800; font-size:14px; color:#fff;">${display}</span>`;
         }
 
         // TrxID / Ref
@@ -721,18 +827,23 @@ let activeWalletsList = [];
           : '-';
 
         // Status Badge
-        let statusBadge = `<span class="badge badge-success">✓ Completed</span>`;
-        if (r.status === 'reported') {
+        const status = String(r.status || '').toLowerCase();
+        let statusBadge = `<span class="badge" style="background:rgba(148,163,184,0.15);color:var(--text-muted);">${escapeHtml(status || 'unknown')}</span>`;
+        if (status === 'pending') {
+          statusBadge = `<span class="badge badge-warning">⏳ Pending</span>`;
+        } else if (status === 'completed') {
+          statusBadge = `<span class="badge badge-success">✓ Completed</span>`;
+        } else if (status === 'reported') {
           statusBadge = `<span class="badge badge-warning">⏳ Reported</span>`;
-        } else if (r.status === 'verified') {
+        } else if (status === 'verified') {
           statusBadge = `<span class="badge badge-success">✓ Verified</span>`;
-        } else if (r.status === 'flagged') {
+        } else if (status === 'flagged') {
           statusBadge = `<span class="badge badge-danger">⚠️ Flagged</span>`;
         }
 
         // Action Buttons
         let actionsHtml = `<span style="font-size:11px; color:var(--text-muted);">-</span>`;
-        if (!isTransfer && (r.status === 'reported' || r.status === 'flagged')) {
+        if (!isTransfer && ['pending', 'reported', 'flagged'].includes(status)) {
           actionsHtml = `
             <div style="display:flex; gap:4px;">
               <button class="btn btn-primary btn-p2p-verify" data-id="${escapeHtml(r.id)}" style="padding:3px 8px; font-size:11px;">✓ Verify</button>
@@ -969,6 +1080,64 @@ let activeWalletsList = [];
       }
     }
 
+    let pendingReverse = null;
+
+    function openReverseRecharge(id, minutes, label) {
+      pendingReverse = { id, minutes, label };
+      document.getElementById('reverseRechargeInfo').textContent =
+        `${label || id} · ${minutes} minutes will be removed from the wallet.`;
+      document.getElementById('reverseRechargeReason').value = '';
+      document.getElementById('reverseRechargeModal').classList.add('active');
+    }
+
+    function closeReverseRecharge() {
+      pendingReverse = null;
+      document.getElementById('reverseRechargeModal').classList.remove('active');
+    }
+
+    async function submitReverseRecharge() {
+      if (!pendingReverse) return;
+      const reason = document.getElementById('reverseRechargeReason').value.trim();
+      if (reason.length < 5) {
+        showToast('Please enter a reason of at least 5 characters.', true);
+        return;
+      }
+      const btn = document.getElementById('btnReverseRecharge');
+      btn.disabled = true;
+      btn.innerText = 'Reversing...';
+      try {
+        const secret = getAdminSecret();
+        const res = await fetch(
+          '/api/admin/recharges/' + encodeURIComponent(pendingReverse.id) + '/reverse',
+          {
+            method: 'POST',
+            headers: Object.assign(
+              { 'Content-Type': 'application/json' },
+              secret ? { 'x-admin-secret': secret } : {}
+            ),
+            body: JSON.stringify({ reason }),
+          }
+        );
+        if (res.status === 401 || res.status === 403 || res.status === 429) {
+          handleAdminAuthFailure(res.status);
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.message || data.error || 'Reverse failed', true);
+          return;
+        }
+        showToast(`Reversed ${data.refundedMinutes}m. New balance: ${data.balanceMinutes}m.`);
+        closeReverseRecharge();
+        fetchDashboardData();
+      } catch (err) {
+        showToast('Reverse failed: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Reverse minutes';
+      }
+    }
+
     function openEditGatewaysModal() {
       document.getElementById('egBkash').value = (document.getElementById('gwBkash').innerText || '').trim();
       document.getElementById('egNagad').value = (document.getElementById('gwNagad').innerText || '').trim();
@@ -1105,6 +1274,7 @@ let activeWalletsList = [];
 
   var TAB_ORDER = ['overview', 'payments', 'wallets', 'p2p', 'recharges', 'ledger', 'gateways'];
   var currentTab = 'payments';
+  window.currentAdminTab = currentTab;
 
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
@@ -1162,6 +1332,7 @@ let activeWalletsList = [];
       }
       _origSwitchTab(tabId);
       currentTab = tabId;
+      window.currentAdminTab = tabId;
       document.querySelectorAll('.side-nav-item').forEach(function (b) { b.classList.remove('active'); });
       var sb = document.getElementById('sideNav' + cap(tabId));
       if (sb) sb.classList.add('active');
@@ -1277,8 +1448,8 @@ let activeWalletsList = [];
     }
     (ledgerCache || []).forEach(function (r) {
       if (!r.timestamp) return;
-      var ts = new Date(r.timestamp).getTime();
-      if (!Number.isFinite(ts)) return;
+      var ts = toDate(r.timestamp)?.getTime() || 0;
+      if (!ts) return;
       for (var j = 0; j < days.length; j++) {
         if (ts >= days[j].start && ts < days[j].end) {
           days[j].total += Number(r.retailRateBdt) || 0;
@@ -1314,7 +1485,8 @@ let activeWalletsList = [];
     box.innerHTML = recs.map(function (r, idx) {
       var caller = esc((r.callerId || '-').toString().substring(0, 12));
       var callee = esc((r.calleeId || '-').toString().substring(0, 12));
-      var t = r.timestamp ? new Date(r.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+      var activityDate = toDate(r.timestamp);
+      var t = activityDate ? activityDate.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
       var profit = Number(r.netProfitBdt) || 0;
       return '<div class="ov-act" style="animation-delay:' + (idx * 0.06) + 's">' +
         '<span class="ov-act-ico">📞</span>' +
@@ -1558,9 +1730,8 @@ let activeWalletsList = [];
 
         function timeAgo(value) {
           if (!value) return '—';
-          var d = (typeof value === 'number') ? new Date(value)
-            : new Date(String(value).replace(' ', 'T'));
-          if (isNaN(d.getTime())) return String(value);
+          var d = toDate(value);
+          if (!d) return '—';
           var mins = Math.round((Date.now() - d.getTime()) / 60000);
           if (mins < 1) return 'just now';
           if (mins < 60) return mins + 'm ago';
@@ -1698,9 +1869,8 @@ let activeWalletsList = [];
               if (v === true) return 'Yes';
               if (v === false) return 'No';
               if (v && typeof v === 'object') {
-                var secs = v.seconds || v._seconds;
-                if (secs) return new Date(secs * 1000).toLocaleString();
-                return JSON.stringify(v);
+                var parsed = toDate(v);
+                return parsed ? parsed.toLocaleString() : JSON.stringify(v);
               }
               return v == null ? '—' : String(v);
             }
@@ -1825,6 +1995,7 @@ let activeWalletsList = [];
               ['Gemini key', h.hasApiKey ? 'CONFIGURED' : 'MISSING', !!h.hasApiKey],
               ['TURN', h.hasTurn ? (h.turnProvider || 'configured') : 'NOT SET', !!h.hasTurn],
               ['App Check', h.appCheckEnforced ? 'ENFORCED' : 'OFF', !!h.appCheckEnforced],
+              ['Email', h.email && h.email.configured ? 'RESEND' : 'OFF', !!(h.email && h.email.configured)],
               ['Live model', h.liveModel || '—', true],
               ['Text model', h.textModel || '—', true],
               ['Uptime', (h.uptime || 0) + 's', true],
