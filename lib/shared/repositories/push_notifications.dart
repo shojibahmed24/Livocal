@@ -60,6 +60,12 @@ class PushNotificationsRepo {
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       debugPrint(
           '[PushNotificationsRepo] Foreground notification received: ${message.data}');
+      if (message.data['type'] == 'ROOM_INCOMING_CALL') {
+        // Foreground: CallKit still rings so a host on another screen does
+        // not miss a browser buyer.
+        _showRoomIncomingCall(message.data);
+        return;
+      }
       final contactId = message.data['authorId'] as String? ??
           message.data['senderId'] as String? ??
           message.data['callerId'] as String?;
@@ -160,6 +166,41 @@ class PushNotificationsRepo {
   }
 }
 
+/// Stores the host-room URL for this call and shows the native incoming-call
+/// screen. Called from both the foreground listener and the background
+/// isolate so a browser buyer always rings the freelancer's phone.
+Future<void> _showRoomIncomingCall(Map<String, dynamic> data) async {
+  final callId = (data['callId'] ?? '').toString();
+  final roomUrl = (data['roomUrl'] ?? '').toString();
+  if (callId.isEmpty || roomUrl.isEmpty) {
+    debugPrint('[PushNotificationsRepo] ROOM_INCOMING_CALL missing callId/url');
+    return;
+  }
+  try {
+    if (SharedPref.isInitialized) {
+      await SharedPref.instance.setString('room_call_url_$callId', roomUrl);
+      await SharedPref.instance.setString(
+          'room_call_guest_$callId', (data['guestUrl'] ?? '').toString());
+      await SharedPref.instance.setString(
+          'room_call_name_$callId', (data['hostName'] ?? 'Livocal').toString());
+    }
+  } catch (e) {
+    debugPrint('[PushNotificationsRepo] room call cache error: $e');
+  }
+
+  try {
+    await CallKitService().showIncomingCall(
+      callId: callId,
+      callerName: (data['guestName'] ?? 'Browser guest').toString(),
+      callerPhone: 'Browser',
+      subtitle: 'Guest call from your profile',
+    );
+  } catch (e, st) {
+    debugPrint(
+        '[PushNotificationsRepo] room CallKit show error: $e\n$st');
+  }
+}
+
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -179,6 +220,13 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   }
 
   final data = message.data;
+
+  // Browser guest room ring: the buyer joined the public room and the host
+  // app is not connected, so wake the phone with the native call UI.
+  if (data['type'] == 'ROOM_INCOMING_CALL') {
+    await _showRoomIncomingCall(data);
+    return;
+  }
 
   // 1. Wake up phone for Incoming Voice Call
   if (data['type'] == 'INCOMING_CALL') {
@@ -236,6 +284,14 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       debugPrint(
           '[PushNotificationsRepo] CallKitService showIncomingCall error: $e\n$st');
     }
+    return;
+  }
+
+  // 1b. Booking alerts are display-only; the OS notification is enough, and
+  // the bookings screen refreshes from Firestore when it opens.
+  if (data['type'] == 'RESCHEDULE_REQUEST' ||
+      data['type'] == 'BOOKING_REQUEST' ||
+      data['type'] == 'BOOKING_CANCELLED') {
     return;
   }
 

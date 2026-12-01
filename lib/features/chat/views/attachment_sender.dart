@@ -148,17 +148,21 @@ class _AttachmentMessageSenderState
       );
 
       final chatId = getChatId(self.id, other.id);
-      final disappearingTimer = SharedPref.instance.getString('chat_disappearing_$chatId') ??
+      final disappearingTimer = SharedPref.instance
+              .getString('chat_disappearing_$chatId') ??
           SharedPref.instance.getString('contact_disappearing_${other.id}') ??
           SharedPref.instance.getString('privacy_disappearing') ??
           'Off';
       Timestamp? expiresAt;
       if (disappearingTimer == '24 hours') {
-        expiresAt = Timestamp.fromDate(DateTime.now().add(const Duration(hours: 24)));
+        expiresAt =
+            Timestamp.fromDate(DateTime.now().add(const Duration(hours: 24)));
       } else if (disappearingTimer == '7 days') {
-        expiresAt = Timestamp.fromDate(DateTime.now().add(const Duration(days: 7)));
+        expiresAt =
+            Timestamp.fromDate(DateTime.now().add(const Duration(days: 7)));
       } else if (disappearingTimer == '90 days') {
-        expiresAt = Timestamp.fromDate(DateTime.now().add(const Duration(days: 90)));
+        expiresAt =
+            Timestamp.fromDate(DateTime.now().add(const Duration(days: 90)));
       }
 
       ref.read(chatControllerProvider.notifier).sendMessageWithAttachments(
@@ -170,20 +174,19 @@ class _AttachmentMessageSenderState
               receiverId: other.id,
               timestamp: Timestamp.now(),
               expiresAt: expiresAt,
-              disappearingDuration: disappearingTimer != 'Off' ? disappearingTimer : null,
+              disappearingDuration:
+                  disappearingTimer != 'Off' ? disappearingTimer : null,
               attachment: attachment..uploadStatus = UploadStatus.uploading,
             ),
           );
     }
 
     if (!mounted) return;
-    try {
-      Navigator.of(context).popUntil((route) => route.settings.name == 'chat');
-    } catch (e, st) {
-      debugPrint('[AttachmentMessageSender] popUntil route error: $e\n$st');
-      if (Navigator.of(context).canPop()) {
-        Navigator.of(context).pop();
-      }
+    // The sender is always pushed on top of the chat; popping once returns
+    // there. `popUntil(name == 'chat')` used to pop every route when the chat
+    // route had no name, leaving a black screen.
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
     }
   }
 
@@ -325,7 +328,8 @@ class _AttachmentMessageSenderState
                                                   : const Color.fromARGB(
                                                       255, 242, 251, 254),
                                               borderRadius:
-                                                  BorderRadius.circular(AppRadius.large),
+                                                  BorderRadius.circular(
+                                                      AppRadius.large),
                                             ),
                                             child: Text(
                                               other.name,
@@ -343,21 +347,26 @@ class _AttachmentMessageSenderState
                                           Material(
                                             color: Colors.transparent,
                                             child: InkWell(
-                                              borderRadius: BorderRadius.circular(24),
+                                              borderRadius:
+                                                  BorderRadius.circular(24),
                                               onTap: () {
                                                 HapticFeedback.lightImpact();
                                                 sendAttachments();
                                               },
                                               child: Container(
-                                                padding: const EdgeInsets.all(12),
+                                                padding:
+                                                    const EdgeInsets.all(12),
                                                 decoration: BoxDecoration(
                                                   shape: BoxShape.circle,
                                                   color: AppColors.primary,
                                                   boxShadow: [
                                                     BoxShadow(
-                                                      color: AppColors.primary.withValues(alpha: 0.35),
+                                                      color: AppColors.primary
+                                                          .withValues(
+                                                              alpha: 0.35),
                                                       blurRadius: 8,
-                                                      offset: const Offset(0, 2),
+                                                      offset:
+                                                          const Offset(0, 2),
                                                     ),
                                                   ],
                                                 ),

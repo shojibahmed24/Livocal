@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart' as fba;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
+import 'package:livocal/features/auth/views/auth_complete.dart';
 import 'package:livocal/features/auth/views/user_details.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
@@ -185,6 +188,42 @@ class VerificationController {
 
       if (success) {
         SharedPref.instance.setInt('resendTime', 0);
+        final isNewUser =
+            SharedPref.instance.getBool('otp_is_new_user') ?? true;
+
+        if (!isNewUser) {
+          final uid = fba.FirebaseAuth.instance.currentUser?.uid;
+          if (uid != null) {
+            try {
+              final doc = await FirebaseFirestore.instance
+                  .collection('users')
+                  .doc(uid)
+                  .get();
+              if (doc.exists) {
+                final data = Map<String, dynamic>.from(doc.data() ?? {});
+                data['id'] = uid;
+                data['phone'] = phone.toMap();
+                data['name'] = data['name'] ?? phone.formattedNumber;
+                data['avatarUrl'] = data['avatarUrl'] ?? '';
+                data['activityStatus'] = data['activityStatus'] ?? 'Offline';
+                final user = User.fromMap(data);
+                if (context.mounted) {
+                  Navigator.of(context).pushAndRemoveUntil(
+                    MaterialPageRoute(
+                      builder: (context) => AuthCompletePage(user: user),
+                    ),
+                    (route) => false,
+                  );
+                }
+                return;
+              }
+            } catch (e) {
+              debugPrint(
+                  '[VerificationController] existing user load error: $e');
+            }
+          }
+        }
+
         if (context.mounted) {
           Navigator.of(context).pushAndRemoveUntil(
             MaterialPageRoute(

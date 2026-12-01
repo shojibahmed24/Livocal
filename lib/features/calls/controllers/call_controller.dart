@@ -7,6 +7,7 @@ import 'package:livocal/features/chat/models/call_log_helper.dart';
 import 'package:livocal/features/chat/models/message.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
+import 'package:livocal/features/freelancer/services/time_tracking_service.dart';
 import 'package:livocal/shared/utils/abc.dart';
 
 import 'package:flutter/foundation.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:livocal/shared/utils/navigator_key.dart';
 import 'package:livocal/features/calls/views/active_call_screen.dart';
+import 'package:livocal/features/freelancer/views/guest_call_screen.dart';
 import 'package:livocal/features/calls/models/call_language.dart';
 import 'package:livocal/features/calls/models/call_model.dart';
 import 'package:livocal/features/calls/repositories/call_repository.dart';
@@ -184,6 +186,67 @@ class CallController extends StateNotifier<CallControllerState> {
     }
   }
 
+  String _t(String key) {
+    try {
+      final lang = ref?.read(appLocaleProvider).languageCode ?? 'en';
+      return AppStrings.get(key, lang);
+    } catch (_) {
+      return AppStrings.get(key, 'en');
+    }
+  }
+
+  /// A CallKit accept for a browser guest room is not a Firestore call
+  /// session: open the owner-only host page stored by the push handler.
+  Future<void> openBrowserGuestRoom(String callId) async {
+    final hostUrl =
+        SharedPref.instance.getString('room_call_url_$callId') ?? '';
+    final guestUrl =
+        SharedPref.instance.getString('room_call_guest_$callId') ?? '';
+    final hostName =
+        SharedPref.instance.getString('room_call_name_$callId') ?? 'Livocal';
+    await CallKitService().endCall(callId);
+    if (GuestCallScreen.activeRoomId == callId) {
+      // The host room is already open; accepting just returns to it.
+      return;
+    }
+    if (hostUrl.isEmpty) {
+      debugPrint('[CallController] room call $callId has no cached host URL');
+      return;
+    }
+    final nav = appNavigatorKey.currentState;
+    if (nav == null) return;
+    nav.push(
+      MaterialPageRoute(
+        builder: (_) => GuestCallScreen(
+          handle: callId,
+          displayName: hostName,
+          hostUrlOverride: hostUrl,
+          guestUrlOverride: guestUrl,
+          t: _t,
+        ),
+      ),
+    );
+  }
+
+  /// Tells the waiting browser guest that the host declined, so the page does
+  /// not sit on "Ringing…" forever.
+  Future<void> declineBrowserGuestRoom(String callId) async {
+    final hostUrl =
+        SharedPref.instance.getString('room_call_url_$callId') ?? '';
+    final token = Uri.tryParse(hostUrl)?.queryParameters['t'] ?? '';
+    await CallKitService().endCall(callId);
+    if (token.isEmpty) return;
+    try {
+      await http.post(
+        Uri.parse('${AppConfig.relayHttpBaseUrl}/api/room/decline'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'token': token}),
+      ).timeout(const Duration(seconds: 8));
+    } catch (e) {
+      debugPrint('[CallController] room decline error: $e');
+    }
+  }
+
   String get _currentAppLang {
     try {
       if (ref != null) {
@@ -206,11 +269,19 @@ class CallController extends StateNotifier<CallControllerState> {
       CallKitService().init(
         onAccept: (callId) async {
           debugPrint('[CallController] CallKit onAccept for $callId');
+          if (callId.startsWith('room_')) {
+            await openBrowserGuestRoom(callId);
+            return;
+          }
           await acceptAndConnectCall(callId: callId);
           navigateToActiveCall();
         },
         onDecline: (callId) {
           CallKitService().endCall(callId);
+          if (callId.startsWith('room_')) {
+            declineBrowserGuestRoom(callId);
+            return;
+          }
           debugPrint('[CallController] CallKit onDecline for $callId');
           if (state.activeSession?.callId == callId &&
               state.activeSession?.status == CallStateStatus.ringing) {
@@ -219,6 +290,10 @@ class CallController extends StateNotifier<CallControllerState> {
         },
         onTimeout: (callId) {
           CallKitService().endCall(callId);
+          if (callId.startsWith('room_')) {
+            declineBrowserGuestRoom(callId);
+            return;
+          }
           debugPrint('[CallController] CallKit onTimeout for $callId');
           if (state.activeSession?.callId == callId &&
               state.activeSession?.status == CallStateStatus.ringing) {
@@ -247,9 +322,13 @@ class CallController extends StateNotifier<CallControllerState> {
           if (isAccepted && callId != null && callId.isNotEmpty) {
             debugPrint(
                 '[CallController] Resuming accepted CallKit call $callId on app launch');
-            acceptAndConnectCall(callId: callId).then((_) {
-              navigateToActiveCall();
-            });
+            if (callId.startsWith('room_')) {
+              openBrowserGuestRoom(callId);
+            } else {
+              acceptAndConnectCall(callId: callId).then((_) {
+                navigateToActiveCall();
+              });
+            }
           } else {
             debugPrint(
                 '[CallController] Stale or ringing CallKit call $callId (isAccepted: $isAccepted), suppressing ghost auto-answer');
@@ -1691,6 +1770,25 @@ class CallController extends StateNotifier<CallControllerState> {
         }
 
         lastEndedRecord = record;
+
+        try {
+          final ownerId =
+              current.isIncoming ? current.calleeId : current.callerId;
+          final clientId =
+              current.isIncoming ? current.callerId : current.calleeId;
+          if (!isMissed) {
+            await TimeTrackingService.recordCall(
+              ownerUid: ownerId,
+              callId: current.callId,
+              clientUid: clientId,
+              clientName: current.peerName,
+              durationSeconds: duration,
+              at: record.timestamp,
+            );
+          }
+        } catch (e) {
+          debugPrint('[CallController] time tracking failed: $e');
+        }
       }
 
       await _cleanupActiveResources();

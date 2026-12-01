@@ -9,7 +9,6 @@ import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 import 'package:livocal/theme/app_colors.dart';
-import 'package:livocal/shared/utils/shared_pref.dart';
 import 'package:livocal/shared/ui/livocal_buttons.dart';
 import 'package:livocal/shared/ui/livocal_card.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fba;
@@ -50,32 +49,10 @@ class _PaymentSettingsScreenState extends ConsumerState<PaymentSettingsScreen> {
     super.dispose();
   }
 
-  String _prefKey(String uid, String field) => 'payment_${uid}_$field';
-
   Future<void> _loadExistingSettings() async {
     final authUid = fba.FirebaseAuth.instance.currentUser?.uid;
     final uid =
         (authUid != null && authUid.isNotEmpty) ? authUid : widget.user.id;
-
-    // 1. Immediately populate from user-scoped local cache so UI is responsive
-    try {
-      final localBinance =
-          SharedPref.instance.getString(_prefKey(uid, 'binancePayId')) ?? '';
-      final localTrc20 =
-          SharedPref.instance.getString(_prefKey(uid, 'cryptoUsdtTrc20')) ?? '';
-      final localBep20 =
-          SharedPref.instance.getString(_prefKey(uid, 'cryptoUsdtBep20')) ?? '';
-      final localBkash =
-          SharedPref.instance.getString(_prefKey(uid, 'bkashNumber')) ?? '';
-      final localNagad =
-          SharedPref.instance.getString(_prefKey(uid, 'nagadNumber')) ?? '';
-
-      if (localBinance.isNotEmpty) _binancePayController.text = localBinance;
-      if (localTrc20.isNotEmpty) _trc20Controller.text = localTrc20;
-      if (localBep20.isNotEmpty) _bep20Controller.text = localBep20;
-      if (localBkash.isNotEmpty) _bkashController.text = localBkash;
-      if (localNagad.isNotEmpty) _nagadController.text = localNagad;
-    } catch (_) {}
 
     try {
       final firestore = FirebaseFirestore.instance;
@@ -118,20 +95,6 @@ class _PaymentSettingsScreenState extends ConsumerState<PaymentSettingsScreen> {
 
           _isLoading = false;
         });
-
-        // Mirror remote data into user-scoped cache
-        try {
-          await SharedPref.instance.setString(
-              _prefKey(uid, 'binancePayId'), _binancePayController.text);
-          await SharedPref.instance.setString(
-              _prefKey(uid, 'cryptoUsdtTrc20'), _trc20Controller.text);
-          await SharedPref.instance.setString(
-              _prefKey(uid, 'cryptoUsdtBep20'), _bep20Controller.text);
-          await SharedPref.instance
-              .setString(_prefKey(uid, 'bkashNumber'), _bkashController.text);
-          await SharedPref.instance
-              .setString(_prefKey(uid, 'nagadNumber'), _nagadController.text);
-        } catch (_) {}
       }
     } catch (e) {
       debugPrint('[PaymentSettings] Error loading remote settings: $e');
@@ -217,23 +180,8 @@ class _PaymentSettingsScreenState extends ConsumerState<PaymentSettingsScreen> {
       }
     }
 
-    // 3. Handle outcome: update local cache and dismiss ONLY on verified remote success
+    // 3. Handle outcome and dismiss ONLY on verified remote success
     if (remoteSaved) {
-      try {
-        await SharedPref.instance
-            .setString(_prefKey(uid, 'binancePayId'), binancePay);
-        await SharedPref.instance
-            .setString(_prefKey(uid, 'cryptoUsdtTrc20'), trc20);
-        await SharedPref.instance
-            .setString(_prefKey(uid, 'cryptoUsdtBep20'), bep20);
-        await SharedPref.instance
-            .setString(_prefKey(uid, 'bkashNumber'), bkash);
-        await SharedPref.instance
-            .setString(_prefKey(uid, 'nagadNumber'), nagad);
-      } catch (e) {
-        debugPrint('[PaymentSettings] Local save warning: $e');
-      }
-
       if (mounted) {
         setState(() => _isSaving = false);
         showSnackBar(

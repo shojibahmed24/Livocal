@@ -5,7 +5,6 @@ import 'package:audio_session/audio_session.dart';
 import 'package:camera/camera.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_sound/flutter_sound.dart';
@@ -20,11 +19,11 @@ import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/repositories/compression_service.dart';
 import 'package:livocal/shared/repositories/firebase_firestore.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
-import 'package:livocal/shared/repositories/upload_service.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/text_safe.dart';
 import 'package:livocal/shared/utils/attachment_utils.dart';
 import 'package:livocal/shared/utils/storage_paths.dart';
+import 'package:livocal/shared/utils/navigator_key.dart';
 import 'package:livocal/shared/widgets/camera.dart';
 
 import '../../../shared/repositories/download_service.dart';
@@ -34,6 +33,7 @@ import '../../../shared/utils/shared_pref.dart';
 import '../../../features/settings/services/block_service.dart';
 import '../../../shared/widgets/gallery.dart';
 import '../models/attachement.dart';
+import '../services/chat_media_upload_service.dart';
 import '../views/attachment_sender.dart';
 
 final chatControllerProvider =
@@ -579,56 +579,50 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
   }
 
   Future<void> uploadAttachment(Message message) async {
-    await UploadService.upload(
-      taskId: message.id,
-      file: message.attachment!.file!,
-      path:
-          'attachments/${message.senderId}/${message.receiverId}/${message.attachment!.fileName}',
-      onUploadDone: (snapshot) async =>
-          await uploadCompleteHandler(snapshot, message),
-      onUploadError: () async => await stopUpload(message),
-    );
-
-    message.attachment!.uploadStatus = UploadStatus.uploading;
-    await IsarDb.updateMessage(message.id, attachment: message.attachment);
+    final attachment = message.attachment!;
+    attachment.uploadStatus = UploadStatus.uploading;
+    await IsarDb.updateMessage(message.id, attachment: attachment);
+    try {
+      final url = await ChatMediaUploadService.upload(
+        attachment.file!,
+        attachment.type,
+        peerId: message.receiverId,
+      );
+      if (attachment.uploadStatus != UploadStatus.uploading) return;
+      await uploadCompleteHandler(url, message);
+    } catch (e) {
+      debugPrint('[ChatController] attachment upload failed: $e');
+      await stopUpload(message);
+    }
   }
 
   Future<void> uploadCompleteHandler(
-    TaskSnapshot snapshot,
+    String url,
     Message message,
   ) async {
-    final url = await snapshot.ref.getDownloadURL();
+    message
+      ..status = MessageStatus.sent
+      ..attachment!.url = url
+      ..attachment!.uploadStatus = UploadStatus.uploaded;
 
-    ref
-        .read(firebaseFirestoreRepositoryProvider)
-        .sendMessage(
-          message
-            ..status = MessageStatus.sent
-            ..attachment!.url = url
-            ..attachment!.uploadStatus = UploadStatus.uploaded,
-        )
-        .then((_) async {
+    try {
+      await ref.read(firebaseFirestoreRepositoryProvider).sendMessage(message);
       await IsarDb.updateMessage(
         message.id,
         status: MessageStatus.sent,
-        attachment: message.attachment!
-          ..url = url
-          ..uploadStatus = UploadStatus.uploaded,
+        attachment: message.attachment!,
       );
-
       ref.read(pushNotificationsRepoProvider).sendPushNotification(message);
-    }).catchError((e) {
+    } catch (e) {
       debugPrint('Media message upload complete but firestore send failed: $e');
-      IsarDb.updateMessage(message.id, status: MessageStatus.pending);
-    });
+      await IsarDb.updateMessage(message.id, status: MessageStatus.pending);
+    }
   }
 
   Future<void> stopUpload(Message message) async {
     if (message.attachment!.uploadStatus == UploadStatus.notUploading) {
       return;
     }
-
-    await UploadService.cancelUpload(message.id);
     await IsarDb.updateMessage(
       message.id,
       attachment: message.attachment!..uploadStatus = UploadStatus.notUploading,
@@ -637,7 +631,7 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
 
   Future<void> downloadAttachment(
     Message message,
-    void Function(TaskSnapshot) onComplete,
+    void Function() onComplete,
     void Function() onError,
   ) async {
     await DownloadService.download(
@@ -743,7 +737,7 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
         return await attachmentsFuture;
       }
 
-      if (!mounted || !context.mounted) return null;
+      if (!mounted) return null;
       navigateToAttachmentSender(context, attachmentsFuture);
       return null;
     } catch (e) {
@@ -759,21 +753,16 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
   Future<void> pickAudioFiles(
     BuildContext context,
   ) async {
-    final key = showLoading(context);
     try {
       List<File>? files = await pickFiles(type: FileType.audio);
       if (files == null || files.isEmpty) return;
 
       final attachmentsFuture = createAttachmentsFromFiles(files);
 
-      if (!mounted || !context.mounted) return;
+      if (!mounted) return;
       navigateToAttachmentSender(context, attachmentsFuture);
     } catch (e) {
       debugPrint('Error in pickAudioFiles: $e');
-    } finally {
-      if (context.mounted && key.currentContext != null) {
-        Navigator.pop(key.currentContext!);
-      }
     }
   }
 
@@ -781,9 +770,13 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
     BuildContext context, {
     bool returnAttachments = false,
   }) async {
-    final key = showLoading(context);
     try {
       List<File>? files = await pickFiles(type: FileType.any);
+      debugPrint('[pickDocuments] files=${files?.length}');
+      debugPrint(
+        '[pickDocuments] mounted=$mounted ctx=${context.mounted} '
+        'return=$returnAttachments',
+      );
       if (files == null || files.isEmpty) return null;
 
       final attachmentsFuture = createAttachmentsFromFiles(
@@ -795,16 +788,12 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
         return await attachmentsFuture;
       }
 
-      if (!mounted || !context.mounted) return null;
+      if (!mounted) return null;
       navigateToAttachmentSender(context, attachmentsFuture);
       return null;
     } catch (e) {
       debugPrint('Error in pickDocuments: $e');
       return null;
-    } finally {
-      if (context.mounted && key.currentContext != null) {
-        Navigator.pop(key.currentContext!);
-      }
     }
   }
 
@@ -860,12 +849,15 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
     BuildContext context,
     Future<List<Attachment>> attachments,
   ) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => AttachmentMessageSender(
-          attachmentsFuture: attachments,
-        ),
+    final route = MaterialPageRoute(
+      builder: (_) => AttachmentMessageSender(
+        attachmentsFuture: attachments,
       ),
     );
+    // The bottom sheet context can be deactivated while the system file picker
+    // is open; use the root navigator when possible so the sender still opens.
+    final nav = appNavigatorKey.currentState;
+    if (nav == null) return;
+    nav.push(route);
   }
 }

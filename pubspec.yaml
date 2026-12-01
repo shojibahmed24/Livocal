@@ -59,6 +59,15 @@ dependencies:
   crypto: ^3.0.3
   firebase_app_check: ^0.2.2
   package_info_plus: ^9.0.1
+  pdf: ^3.12.0
+  flutter_local_notifications: 22.3.3
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
+  qr_flutter: ^4.1.0
+  app_links: ^7.2.2
+  webview_flutter: ^4.14.1
+  webview_flutter_android: ^4.14.1
+  in_app_purchase: ^3.3.1
 
 dev_dependencies:
   flutter_test:
@@ -91,6 +100,10 @@ flutter:
     - assets/images/dark/chat_bg.png
     - assets/images/chat_bg.png
     - assets/images/logo.png
+    - assets/fonts/NotoSansBengali-Regular.ttf
+    - assets/fonts/NotoSansBengali-Bold.ttf
+    - assets/fonts/NotoSans-Regular.ttf
+    - assets/fonts/NotoSans-Bold.ttf
     - assets/images/avatar.png
 
   fonts:

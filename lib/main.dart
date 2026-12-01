@@ -12,6 +12,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:livocal/shared/repositories/push_notifications.dart';
+import 'package:livocal/shared/repositories/wallet_repository.dart';
+import 'package:livocal/shared/services/play_billing_service.dart';
 import 'package:livocal/features/auth/data/repositories/auth_repository.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 import 'package:livocal/shared/utils/abc.dart';
@@ -30,6 +32,7 @@ import 'package:livocal/features/settings/services/block_service.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/services/native_channel.dart';
 import 'package:livocal/shared/utils/navigator_key.dart';
+import 'package:livocal/features/freelancer/services/deep_link_service.dart';
 import 'package:livocal/theme/theme.dart';
 
 void main() async {
@@ -80,6 +83,8 @@ void main() async {
     ),
   );
 
+  unawaited(DeepLinkService.init());
+  unawaited(_warmUpRelay());
   unawaited(_bootstrapDeferred());
 }
 
@@ -105,10 +110,10 @@ Future<void> _bootstrapDeferred() async {
   if (appCheckEnabled) {
     await _safeBootstrap(() async {
       await FirebaseAppCheck.instance.activate(
-        androidProvider: kDebugMode
-            ? AndroidProvider.debug
-            : AndroidProvider.playIntegrity,
-        appleProvider: kDebugMode ? AppleProvider.debug : AppleProvider.deviceCheck,
+        androidProvider:
+            kDebugMode ? AndroidProvider.debug : AndroidProvider.playIntegrity,
+        appleProvider:
+            kDebugMode ? AppleProvider.debug : AppleProvider.deviceCheck,
       );
     }, 'app check');
   }
@@ -126,6 +131,27 @@ Future<void> _bootstrapDeferred() async {
     _safeBootstrap(DeviceStorage.init, 'device storage'),
   ]);
 
+  // App-scoped Play purchase recovery: verifies and consumes purchases even
+  // when the recharge sheet was closed or the app was restarted mid-payment.
+  if (PlayBillingService.enabled) {
+    unawaited(
+      PlayBillingService.instance.start(
+        onVerify: (purchase) async {
+          final result = await WalletRepository().verifyPlayPurchase(
+            productId: purchase.productID,
+            purchaseToken: purchase.verificationData.serverVerificationData,
+          );
+          return PlayCreditOutcome(
+            credited: result.success,
+            alreadyCredited: result.alreadyCredited,
+            minutes: result.minutes,
+            message: result.message,
+          );
+        },
+      ),
+    );
+  }
+
   unawaited(BlockService.syncFromFirestore());
   NativeChannel.createNotificationChannels();
 
@@ -137,11 +163,12 @@ Future<void> _bootstrapDeferred() async {
   // Render free instances cold-start in 10-30s. Wake the relay while the user
   // is still on the login/home screen so the first translated call does not
   // pay the cold-start penalty (and fail its 15s connect timeout).
-  unawaited(_warmUpRelay());
 }
 
 Future<void> _warmUpRelay() async {
   try {
+    // Pick the custom domain when it answers, otherwise the Render host.
+    await AppConfig.resolveRelay();
     await http
         .get(Uri.parse('${AppConfig.relayHttpBaseUrl}/health'))
         .timeout(const Duration(seconds: 8));

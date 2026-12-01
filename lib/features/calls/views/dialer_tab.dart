@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/calls/controllers/call_controller.dart';
 import 'package:livocal/features/calls/models/call_model.dart';
 import 'package:livocal/features/calls/views/widgets/different_language_call_sheet.dart';
+import 'package:livocal/features/chat/views/contact_profile_screen.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/repositories/firebase_firestore.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
@@ -33,6 +34,7 @@ class _DialerTabState extends ConsumerState<DialerTab> {
   String _number = '';
   User? _match;
   bool _looking = false;
+  bool _isSelf = false;
   Timer? _debounce;
 
   static const int _maxDigits = 15;
@@ -49,7 +51,10 @@ class _DialerTabState extends ConsumerState<DialerTab> {
 
   void _append(String digit) {
     if (_number.length >= _maxDigits) return;
-    setState(() => _number += digit);
+    setState(() {
+      _number += digit;
+      _isSelf = false;
+    });
     _scheduleLookup();
   }
 
@@ -64,6 +69,7 @@ class _DialerTabState extends ConsumerState<DialerTab> {
     setState(() {
       _number = _number.substring(0, _number.length - 1);
       _match = null;
+      _isSelf = false;
     });
     _scheduleLookup();
   }
@@ -72,6 +78,7 @@ class _DialerTabState extends ConsumerState<DialerTab> {
     setState(() {
       _number = '';
       _match = null;
+      _isSelf = false;
     });
   }
 
@@ -83,6 +90,7 @@ class _DialerTabState extends ConsumerState<DialerTab> {
       _number =
           pasted.length > _maxDigits ? pasted.substring(0, _maxDigits) : pasted;
       _match = null;
+      _isSelf = false;
     });
     _scheduleLookup();
   }
@@ -94,9 +102,30 @@ class _DialerTabState extends ConsumerState<DialerTab> {
       input: _number,
     )?.e164;
     if (e164 == null) {
-      if (mounted && _match != null) setState(() => _match = null);
+      if (mounted && _match != null) {
+        setState(() {
+          _match = null;
+          _isSelf = false;
+        });
+      }
       return;
     }
+
+    // The caller's own number should never read "Not on Livocal yet".
+    if (PhoneNormalizer.sameNumber(
+      e164,
+      widget.user.phone.getFormattedNumber(),
+    )) {
+      if (mounted) {
+        setState(() {
+          _match = widget.user;
+          _isSelf = true;
+          _looking = false;
+        });
+      }
+      return;
+    }
+
     _debounce = Timer(const Duration(milliseconds: 350), () async {
       if (!mounted) return;
       setState(() => _looking = true);
@@ -112,9 +141,22 @@ class _DialerTabState extends ConsumerState<DialerTab> {
       if (!mounted) return;
       setState(() {
         _match = found;
+        _isSelf = false;
         _looking = false;
       });
     });
+  }
+
+  void _openProfile(User user) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ContactProfileScreen(
+          self: widget.user,
+          other: user,
+          contactName: user.name,
+        ),
+      ),
+    );
   }
 
   Future<User?> _resolveTarget(String raw) async {
@@ -266,11 +308,15 @@ class _DialerTabState extends ConsumerState<DialerTab> {
           if (match != null)
             _SuggestionTile(
               name: match.name,
-              subtitle: match.phone.getFormattedNumber(),
+              subtitle:
+                  _isSelf ? s.thisIsYou : match.phone.getFormattedNumber(),
               avatarUrl: match.avatarUrl,
-              chip: s.onLivocal,
-              chipTone: ChipTone.accent,
-              onTap: () => _placeCall(context, _number, known: match),
+              chip: _isSelf ? s.thisIsYou : s.onLivocal,
+              chipTone: _isSelf ? ChipTone.brand : ChipTone.accent,
+              onTapProfile: _isSelf ? () {} : () => _openProfile(match),
+              onTapCall: _isSelf
+                  ? null
+                  : () => _placeCall(context, _number, known: match),
             )
           else if (_number.replaceAll(RegExp(r'\D'), '').length >= 6)
             _SuggestionTile(
@@ -279,7 +325,8 @@ class _DialerTabState extends ConsumerState<DialerTab> {
               avatarUrl: '',
               chip: s.call,
               chipTone: ChipTone.brand,
-              onTap: () => _placeCall(context, _number),
+              onTapProfile: null,
+              onTapCall: () => _placeCall(context, _number),
             ),
         ],
       );
@@ -414,7 +461,13 @@ class _DialerTabState extends ConsumerState<DialerTab> {
                   onPressed: () =>
                       _placeCall(context, record.peerPhone, known: peer),
                 ),
-                onTap: () => _placeCall(context, record.peerPhone, known: peer),
+                onTap: () {
+                  if (peer.id.isEmpty) {
+                    _placeCall(context, record.peerPhone, known: peer);
+                  } else {
+                    _openProfile(peer);
+                  }
+                },
               );
             },
           ),
@@ -627,7 +680,8 @@ class _SuggestionTile extends StatelessWidget {
   final String avatarUrl;
   final String chip;
   final ChipTone chipTone;
-  final VoidCallback onTap;
+  final VoidCallback? onTapProfile;
+  final VoidCallback? onTapCall;
 
   const _SuggestionTile({
     required this.name,
@@ -635,7 +689,8 @@ class _SuggestionTile extends StatelessWidget {
     required this.avatarUrl,
     required this.chip,
     required this.chipTone,
-    required this.onTap,
+    this.onTapCall,
+    this.onTapProfile,
   });
 
   @override
@@ -646,7 +701,7 @@ class _SuggestionTile extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: onTap,
+          onTap: onTapProfile ?? onTapCall,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
             child: Row(
@@ -683,7 +738,13 @@ class _SuggestionTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                PillChip(label: chip, tone: chipTone),
+                if (onTapCall != null)
+                  GestureDetector(
+                    onTap: onTapCall,
+                    child: PillChip(label: chip, tone: chipTone),
+                  )
+                else
+                  PillChip(label: chip, tone: chipTone),
               ],
             ),
           ),

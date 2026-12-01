@@ -11,7 +11,6 @@ import 'package:open_file_plus/open_file_plus.dart';
 import 'package:livocal/features/chat/views/widgets/attachment_renderers.dart';
 import 'package:livocal/features/chat/views/widgets/painters.dart';
 import 'package:livocal/features/chat/views/widgets/progress_btn.dart';
-import 'package:livocal/shared/repositories/download_service.dart';
 import 'package:livocal/shared/services/media_download_policy.dart';
 import 'package:livocal/shared/repositories/upload_service.dart';
 import 'package:livocal/shared/utils/storage_paths.dart';
@@ -1265,7 +1264,6 @@ class DownloadingAttachment extends ConsumerStatefulWidget {
 class _DownloadingAttachmentState extends ConsumerState<DownloadingAttachment> {
   late bool isDownloading;
   late bool clientIsSender;
-  Stream<TaskSnapshot>? downloadStream;
 
   @override
   void initState() {
@@ -1284,15 +1282,13 @@ class _DownloadingAttachmentState extends ConsumerState<DownloadingAttachment> {
     final allowed = await MediaDownloadPolicy.allow(attachment.type);
     if (!mounted || !allowed) return;
     setState(() => isDownloading = true);
-    if (DownloadService.getDownloadStream(widget.message.id) == null) {
-      download();
-    }
+    download();
   }
 
   Future<void> download() async {
     await ref.read(chatControllerProvider.notifier).downloadAttachment(
       widget.message,
-      (_) {
+      () {
         widget.onDone();
       },
       () {
@@ -1301,13 +1297,7 @@ class _DownloadingAttachmentState extends ConsumerState<DownloadingAttachment> {
       },
     );
 
-    final stream = DownloadService.getDownloadStream(widget.message.id);
-    if (stream != null) {
-      downloadStream = stream;
-      setState(() => isDownloading = true);
-    } else {
-      setState(() => isDownloading = false);
-    }
+    if (mounted) setState(() => isDownloading = false);
   }
 
   Future<void> cancel() async {
@@ -1319,8 +1309,12 @@ class _DownloadingAttachmentState extends ConsumerState<DownloadingAttachment> {
 
   @override
   Widget build(BuildContext context) {
-    if (downloadStream == null && isDownloading) {
-      return const SizedBox(width: 10, height: 10);
+    if (isDownloading) {
+      return const SizedBox(
+        width: 22,
+        height: 22,
+        child: CircularProgressIndicator(strokeWidth: 2.5),
+      );
     }
 
     const overlayColor = Color.fromARGB(150, 0, 0, 0);
@@ -1377,35 +1371,7 @@ class _DownloadingAttachmentState extends ConsumerState<DownloadingAttachment> {
       overlayColor: widget.showSize ? overlayColor : Colors.transparent,
     );
 
-    return StreamBuilder(
-      stream: downloadStream,
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) {
-          return noProgressIndicator;
-        }
-
-        final snapData = snapshot.data!;
-
-        switch (snapData.state) {
-          case TaskState.running:
-            return ProgressCancelBtn(
-              onTap: cancel,
-              progressValue: snapData.bytesTransferred / snapData.totalBytes,
-              overlayColor: widget.showSize ? overlayColor : Colors.transparent,
-            );
-          case TaskState.success:
-            return const CircularProgressIndicator(
-              strokeWidth: 3.0,
-            );
-          case TaskState.error:
-            return const CircularProgressIndicator(
-              strokeWidth: 3.0,
-            );
-          default:
-            return noProgressIndicator;
-        }
-      },
-    );
+    return noProgressIndicator;
   }
 }
 
@@ -1434,12 +1400,7 @@ class _UploadingAttachmentState extends ConsumerState<UploadingAttachment> {
     isUploading =
         widget.message.attachment!.uploadStatus == UploadStatus.uploading;
     if (isUploading) {
-      final stream = UploadService.getUploadStream(widget.message.id);
-      if (stream != null) {
-        uploadStream = stream;
-      } else {
-        isUploading = false;
-      }
+      uploadStream = UploadService.getUploadStream(widget.message.id);
     }
 
     clientIsSender = ref.read(chatControllerProvider.notifier).self.id ==
@@ -1454,29 +1415,23 @@ class _UploadingAttachmentState extends ConsumerState<UploadingAttachment> {
 
     isUploading =
         widget.message.attachment!.uploadStatus == UploadStatus.uploading;
-
     if (isUploading) {
-      final stream = UploadService.getUploadStream(widget.message.id);
-      if (stream != null) {
-        uploadStream = stream;
-      } else {
-        isUploading = false;
-      }
+      uploadStream = UploadService.getUploadStream(widget.message.id);
     }
   }
 
   Future<void> upload() async {
+    setState(() => isUploading = true);
     await ref
         .read(chatControllerProvider.notifier)
         .uploadAttachment(widget.message);
 
-    final stream = UploadService.getUploadStream(widget.message.id);
-    if (stream != null) {
-      uploadStream = stream;
-      setState(() => isUploading = true);
-    } else {
-      setState(() => isUploading = false);
-    }
+    if (!mounted) return;
+    setState(() {
+      isUploading =
+          widget.message.attachment!.uploadStatus == UploadStatus.uploading;
+      uploadStream = UploadService.getUploadStream(widget.message.id);
+    });
   }
 
   Future<void> stopUpload() async {
@@ -1492,7 +1447,7 @@ class _UploadingAttachmentState extends ConsumerState<UploadingAttachment> {
 
     const overlayColor = Color.fromARGB(150, 0, 0, 0);
 
-    if (!isUploading || uploadStream == null) {
+    if (!isUploading) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1543,6 +1498,10 @@ class _UploadingAttachmentState extends ConsumerState<UploadingAttachment> {
       onTap: stopUpload,
       overlayColor: widget.showSize ? overlayColor : Colors.transparent,
     );
+
+    if (uploadStream == null) {
+      return noProgressIndicator;
+    }
 
     return StreamBuilder(
       stream: uploadStream,

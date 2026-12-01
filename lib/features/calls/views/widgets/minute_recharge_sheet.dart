@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/models/user_wallet.dart';
 import 'package:livocal/shared/repositories/wallet_repository.dart';
+import 'package:livocal/shared/services/play_billing_service.dart';
+import 'package:livocal/shared/services/play_packs.dart';
 import 'package:livocal/shared/ui/livocal_buttons.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
@@ -54,6 +59,10 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
   Map<String, dynamic>? _depositInfo;
   bool _isLoadingDepositInfo = true;
   String? _depositInfoError;
+  StreamSubscription<PlayPurchaseEvent>? _playEvents;
+  Map<String, ProductDetails> _playProducts = <String, ProductDetails>{};
+  bool _playAvailable = false;
+  bool _playLoading = false;
 
   double get _selectedPackAmountUsdt {
     if (_selectedPackId == 'starter_60') return 10.0;
@@ -84,6 +93,122 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
     super.initState();
     _senderPhoneController.text = widget.user.phoneNumber;
     _fetchDepositInfo();
+    if (PlayBillingService.enabled) {
+      _playEvents = PlayBillingService.instance.events.listen(_onPlayEvent);
+      _initPlayBilling();
+    }
+  }
+
+  Future<void> _initPlayBilling() async {
+    setState(() => _playLoading = true);
+    try {
+      final available = await PlayBillingService.instance.isAvailable();
+      final products = available
+          ? await PlayBillingService.instance.loadProducts()
+          : const <ProductDetails>[];
+      if (!mounted) return;
+      setState(() {
+        _playAvailable = available && products.isNotEmpty;
+        _playProducts = {for (final product in products) product.id: product};
+        _playLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _playAvailable = false;
+        _playLoading = false;
+      });
+    }
+  }
+
+  ProductDetails? _playProductForSelectedPack() {
+    final pack = PlayPacks.byPackId(_selectedPackId);
+    if (pack == null) return null;
+    return _playProducts[pack.productId];
+  }
+
+  Future<void> _processPlayPurchase() async {
+    final product = _playProductForSelectedPack();
+    if (product == null) {
+      showSnackBar(
+        context: context,
+        content: AppStrings.tr(ref, 'googlePlayPackUnavailable'),
+        type: SnacBarType.error,
+      );
+      return;
+    }
+    setState(() => _isProcessing = true);
+    final started = await PlayBillingService.instance.buy(product);
+    if (!started && mounted) {
+      setState(() => _isProcessing = false);
+      showSnackBar(
+        context: context,
+        content: AppStrings.tr(ref, 'googlePlayOpenFailed'),
+        type: SnacBarType.error,
+      );
+    }
+  }
+
+  void _onPlayEvent(PlayPurchaseEvent event) {
+    if (!mounted) return;
+    switch (event.type) {
+      case PlayPurchaseEventType.pending:
+        setState(() => _isProcessing = false);
+        showSnackBar(
+          context: context,
+          content: AppStrings.tr(ref, 'googlePlayPending'),
+          type: SnacBarType.info,
+        );
+        break;
+      case PlayPurchaseEventType.canceled:
+        setState(() => _isProcessing = false);
+        showSnackBar(
+          context: context,
+          content: AppStrings.tr(ref, 'googlePlayCanceled'),
+          type: SnacBarType.error,
+        );
+        break;
+      case PlayPurchaseEventType.error:
+        setState(() => _isProcessing = false);
+        showSnackBar(
+          context: context,
+          content: event.message ?? AppStrings.tr(ref, 'googlePlayFailed'),
+          type: SnacBarType.error,
+        );
+        break;
+      case PlayPurchaseEventType.failed:
+        setState(() => _isProcessing = false);
+        showSnackBar(
+          context: context,
+          content: event.message ?? AppStrings.tr(ref, 'googlePlayVerifyFailed'),
+          type: SnacBarType.error,
+        );
+        break;
+      case PlayPurchaseEventType.credited:
+        setState(() => _isProcessing = false);
+        widget.onRecharged?.call();
+        showSnackBar(
+          context: context,
+          content: AppStrings.trParams(
+            ref,
+            'googlePlayMinutesAdded',
+            {'minutes': '${event.minutes}'},
+          ),
+          type: SnacBarType.info,
+        );
+        Navigator.of(context).pop();
+        break;
+      case PlayPurchaseEventType.alreadyCredited:
+        setState(() => _isProcessing = false);
+        widget.onRecharged?.call();
+        showSnackBar(
+          context: context,
+          content: AppStrings.tr(ref, 'googlePlayAlreadyCredited'),
+          type: SnacBarType.info,
+        );
+        Navigator.of(context).pop();
+        break;
+    }
   }
 
   Future<void> _fetchDepositInfo() async {
@@ -118,6 +243,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
 
   @override
   void dispose() {
+    _playEvents?.cancel();
     _promoController.dispose();
     _senderPhoneController.dispose();
     _trxIdController.dispose();
@@ -555,10 +681,20 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                     ),
                   ],
                 ),
+                if (_playAvailable) ...[
+                  const SizedBox(height: 8),
+                  _buildPaymentMethodTile(
+                    title: 'Google Play',
+                    subtitle: AppStrings.tr(ref, 'googlePlaySubtitle'),
+                    icon: Icons.shop_rounded,
+                    isDark: isDark,
+                  ),
+                ],
                 const SizedBox(height: 12),
 
                 // Promo / Voucher Code Button / Field
-                if (!_showPromoField)
+                if (_selectedPaymentMethod != 'Google Play') ...[
+                  if (!_showPromoField)
                   InkWell(
                     onTap: () => setState(() => _showPromoField = true),
                     child: Padding(
@@ -640,10 +776,12 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                       ),
                     ],
                   ),
+                ],
                 const SizedBox(height: 14),
 
                 // Real Payment Instructions Box (bKash / Binance Pay / Crypto USDT)
-                Container(
+                if (_selectedPaymentMethod != 'Google Play')
+                  Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: isDark
@@ -985,6 +1123,8 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                     ],
                   ),
                 ),
+                if (_selectedPaymentMethod == 'Google Play')
+                  _buildPlayPurchaseBox(isDark: isDark, textColor: textColor),
               ],
             ),
           ),
@@ -993,14 +1133,105 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
 
           // Primary Recharge Action Button
           PrimaryButton(
-            label: _selectedPaymentMethod == 'bKash / Nagad'
-                ? AppStrings.trParams(ref, 'submitPaymentBdt',
-                    {'amount': _selectedPackAmount.toStringAsFixed(0)})
-                : AppStrings.trParams(ref, 'submitPaymentUsdt',
-                    {'amount': _selectedPackAmountUsdt.toStringAsFixed(0)}),
+            label: _selectedPaymentMethod == 'Google Play'
+                ? AppStrings.tr(ref, 'buyWithGooglePlay')
+                : (_selectedPaymentMethod == 'bKash / Nagad'
+                    ? AppStrings.trParams(ref, 'submitPaymentBdt',
+                        {'amount': _selectedPackAmount.toStringAsFixed(0)})
+                    : AppStrings.trParams(ref, 'submitPaymentUsdt', {
+                        'amount': _selectedPackAmountUsdt.toStringAsFixed(0)
+                      })),
             loading: _isProcessing,
-            onPressed: _isProcessing ? null : _processRecharge,
+            onPressed: _isProcessing
+                ? null
+                : (_selectedPaymentMethod == 'Google Play'
+                    ? _processPlayPurchase
+                    : _processRecharge),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPlayPurchaseBox({
+    required bool isDark,
+    required Color textColor,
+  }) {
+    final pack = PlayPacks.byPackId(_selectedPackId);
+    final product = _playProductForSelectedPack();
+    final minutes = pack?.minutes ?? _selectedPackMinutes;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.shop_rounded,
+                  color: AppColors.primary, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                'Google Play',
+                style: TextStyle(
+                  color: textColor,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            AppStrings.trParams(
+              ref,
+              'googlePlayInfo',
+              {'minutes': '$minutes'},
+            ),
+            style: TextStyle(
+              color: isDark ? Colors.white70 : Colors.black54,
+              fontSize: 12.5,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                AppStrings.tr(ref, 'googlePlayPrice'),
+                style: TextStyle(
+                  color: isDark ? Colors.white60 : Colors.black54,
+                  fontSize: 12,
+                ),
+              ),
+              Text(
+                product?.price ??
+                    (_playLoading
+                        ? AppStrings.tr(ref, 'googlePlayLoading')
+                        : AppStrings.tr(ref, 'googlePlayUnavailable')),
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                ),
+              ),
+            ],
+          ),
+          if (product == null) ...[
+            const SizedBox(height: 8),
+            Text(
+              AppStrings.tr(ref, 'googlePlayPackUnavailable'),
+              style: TextStyle(
+                color: Colors.orange.shade700,
+                fontSize: 12,
+              ),
+            ),
+          ],
         ],
       ),
     );

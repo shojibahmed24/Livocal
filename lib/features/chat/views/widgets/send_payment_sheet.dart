@@ -155,38 +155,11 @@ class _SendPaymentSheetContentState
           '[PaymentSheet] Backend recipient-payment-settings error: $backendErr');
     }
 
-    // 2. Fallback to private wallet settings doc if permitted (never reads from public user doc)
-    try {
-      final firestore = FirebaseFirestore.instance;
-      Map<String, dynamic>? walletData;
-
-      try {
-        final walletDoc = await firestore
-            .collection('users')
-            .doc(otherId)
-            .collection('wallet')
-            .doc('payment_settings')
-            .get();
-        walletData = walletDoc.data();
-      } catch (e) {
-        debugPrint('[PaymentSheet] Error reading wallet settings doc: $e');
-      }
-
-      if (mounted) {
-        setState(() {
-          _recipientBinancePay = walletData?['binancePayId'] as String?;
-          _recipientTrc20 = walletData?['cryptoUsdtTrc20'] as String?;
-          _recipientBep20 = walletData?['cryptoUsdtBep20'] as String?;
-          _recipientBkash = walletData?['bkashNumber'] as String?;
-          _recipientNagad = walletData?['nagadNumber'] as String?;
-          _isLoadingRecipientSettings = false;
-        });
-      }
-    } catch (e) {
-      debugPrint(
-          '[PaymentSheet] _fetchRecipientPaymentSettings fallback error: $e');
-      if (mounted) setState(() => _isLoadingRecipientSettings = false);
-    }
+    // The direct Firestore fallback was removed: wallet rules intentionally
+    // deny reading another user's payment settings. If the backend rejects the
+    // request (no reply/payment context yet), the sheet still lets the sender
+    // type the receiving number manually.
+    if (mounted) setState(() => _isLoadingRecipientSettings = false);
   }
 
   @override

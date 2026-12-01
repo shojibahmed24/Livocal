@@ -47,6 +47,12 @@ import 'contact_profile_screen.dart';
 import 'widgets/chat_translation_sheet.dart';
 import 'widgets/send_payment_sheet.dart';
 import 'widgets/swipe_to_reply.dart';
+import 'package:livocal/features/freelancer/views/client_details_sheet.dart';
+import 'package:livocal/features/freelancer/views/invoice_editor_screen.dart';
+import 'package:livocal/features/freelancer/views/proposal_screen.dart';
+import 'package:livocal/features/freelancer/services/invoice_service.dart';
+import 'package:livocal/features/freelancer/services/quick_reply_service.dart';
+import 'package:livocal/features/freelancer/views/quick_replies_sheet.dart';
 import 'widgets/unread_banner.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
@@ -434,6 +440,36 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     ),
                   );
                   break;
+                case 'client_details':
+                  showClientDetailsSheet(
+                    context,
+                    ownerUid: self.id,
+                    peerUid: other.id,
+                    peerName: widget.otherUserContactName,
+                  );
+                  break;
+                case 'invoice':
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => InvoiceEditorScreen(
+                        user: self,
+                        clientUid: other.id,
+                        clientName: widget.otherUserContactName,
+                      ),
+                    ),
+                  );
+                  break;
+                case 'proposal':
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ProposalScreen(
+                        user: self,
+                        clientUid: other.id,
+                        clientName: widget.otherUserContactName,
+                      ),
+                    ),
+                  );
+                  break;
                 case 'search':
                   Navigator.of(context).push(
                     MaterialPageRoute(
@@ -586,6 +622,36 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 PopupMenuItem(
                   value: 'view_contact',
                   child: Text(AppStrings.tr(ref, 'viewContact')),
+                ),
+                PopupMenuItem(
+                  value: 'client_details',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.work_outline_rounded, size: 18),
+                      const SizedBox(width: 10),
+                      Text(AppStrings.tr(ref, 'clientDetails')),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'invoice',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.receipt_long_outlined, size: 18),
+                      const SizedBox(width: 10),
+                      Text(AppStrings.tr(ref, 'invoice')),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'proposal',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.auto_awesome_outlined, size: 18),
+                      const SizedBox(width: 10),
+                      Text(AppStrings.tr(ref, 'proposal')),
+                    ],
+                  ),
                 ),
                 PopupMenuItem(
                   value: 'mute',
@@ -1038,6 +1104,20 @@ class _ChatInputContainerState extends ConsumerState<ChatInputContainer>
         actions: [
           Semantics(
             button: true,
+            label: AppStrings.tr(ref, 'quickReplies'),
+            child: InkWell(
+              onTap: _insertQuickReply,
+              child: const SizedBox(
+                width: 44,
+                height: 44,
+                child: Center(
+                  child: Icon(Icons.bolt_rounded, size: 23),
+                ),
+              ),
+            ),
+          ),
+          Semantics(
+            button: true,
             label: AppStrings.tr(ref, 'attachFile'),
             child: InkWell(
               onTap: () {
@@ -1087,6 +1167,27 @@ class _ChatInputContainerState extends ConsumerState<ChatInputContainer>
         ]);
   }
 
+  /// Inserts a saved freelancer template into the composer.
+  Future<void> _insertQuickReply() async {
+    final lang = Localizations.localeOf(context).languageCode;
+    await QuickReplyService.ensureSeeded(widget.self.id, lang);
+    if (!mounted) return;
+
+    final body = await showQuickRepliesSheet(
+      context,
+      ownerUid: widget.self.id,
+      langCode: lang,
+    );
+    if (body == null || !mounted) return;
+
+    final controller = ref.read(chatControllerProvider).messageController;
+    final next =
+        controller.text.trim().isEmpty ? body : '${controller.text} $body';
+    controller.text = next;
+    controller.selection = TextSelection.collapsed(offset: next.length);
+    ref.read(chatControllerProvider.notifier).onTextChanged(next);
+  }
+
   /// Payment lives in the attachment sheet now: the composer only keeps the
   /// attach and camera icons so narrow screens are not crowded.
   void _openPaymentSheet(BuildContext context) {
@@ -1105,7 +1206,7 @@ class _ChatInputContainerState extends ConsumerState<ChatInputContainer>
             : '';
         final noteStr = note.isNotEmpty ? '\nNote: $note' : '';
         final paymentMsg =
-            '💰 Payment sent: \$amount$methodStr$refStr$idStr$noteStr';
+            '💰 Payment sent: \$$amount$methodStr$refStr$idStr$noteStr';
         ref.read(chatControllerProvider.notifier).sendMessageNoAttachments(
               Message(
                 id: clientMessageId ?? const Uuid().v4(),
@@ -1116,6 +1217,13 @@ class _ChatInputContainerState extends ConsumerState<ChatInputContainer>
                 timestamp: Timestamp.now(),
               ),
             );
+        // A matching sent invoice flips to Paid automatically.
+        InvoiceService.autoMarkPaid(
+          ownerUid: widget.self.id,
+          clientUid: widget.other.id,
+          amount: double.tryParse(amount.replaceAll(',', '')) ?? 0,
+          messageId: clientMessageId,
+        );
       },
     );
   }
