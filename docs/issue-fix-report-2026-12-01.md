@@ -1,7 +1,7 @@
 # Livocal issue-fix report — 2026-12-01
 
 Branch: `main`  
-Latest commit: `2601e19` (`feat(admin): scalable row limits for financial tables`)
+Latest commit: `4837449` (`fix(waitlist): restore email hook after local variable shadowing`)
 
 ## What was fixed
 
@@ -54,6 +54,9 @@ Latest commit: `2601e19` (`feat(admin): scalable row limits for financial tables
 - Mobile admin nav has a separate **Call Ledger** entry.
 - Financial tables have a **Show more** control; APIs accept up to 1000 rows
   (wallets/recharges/payments/P2P).
+- Waitlist signup no longer returns a 500 after saving: the local email regex
+  boolean shadowed the imported `isEmail()` helper. Confirmation email is now
+  queued after the response and rate-limiting uses the Cloudflare client IP.
 - Top-up modal shows the resolved target name / masked phone / UID before
   confirming.
 - A failed Resend send can be retried when the same event repeats; `email_log`
