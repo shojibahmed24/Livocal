@@ -1,0 +1,114 @@
+# Livocal issue-fix report — 2026-12-01
+
+Branch: `main`  
+Latest commit: `48bf0eb` (`fix: resolve audit findings in admin, buyer and billing`)
+
+## What was fixed
+
+### P0 — financial / security
+
+- **Call revenue field mismatch** — metrics, ledger table and revenue chart now read
+  `retailBdt` first, then fall back to `retailRateBdt`.
+- **P2P volume** — only `verified` / `completed` payments count toward BDT and
+  USDT volume; pending payments have their own `pendingPaymentsCount`.
+- **Phone privacy** — wallets, P2P and recharge APIs no longer return full phone
+  numbers. UI shows `••••3902`; CSV recharges are masked too. The audited
+  User Detail reveal remains the only full-number path.
+- **App Check gap** — `/api/wallet/play/verify` added to the protected path set.
+- **Paid-minute KPI** — free admin top-ups / trial grants are excluded from
+  `totalPaidMinutesPurchased`.
+- **Profit / margin** — added `totalRevenueBdt`, `totalProfitBdt` and a
+  consistent `profitMarginPercent`; admin card renamed to **Gross Profit**.
+
+### P1 — wrong data / status
+
+- Buyer receipts now use `bdtAmount` for BDT P2P payments instead of the USD
+  `amount` (৳120, not BDT 1).
+- Wallets with no wallet document no longer show a fake active 20-minute trial.
+- User Detail now queries call billing records by `callerId` / `calleeId` and
+  maps the actual ledger fields.
+- Refunded recharge rows show struck-through minutes instead of green `+20m`.
+- Buyer support and receipt badges now map technical statuses to readable
+  labels (`Waiting for support`, `Verified`, `Completed`, etc.).
+- A resolved support thread can be replied to again; the reply reopens it.
+- New guest bookings store `guestEmail`; buyer accounts can claim email-only
+  guest bookings.
+- Admin top-up idempotency key is now checked against the target user; reusing
+  a key for another user returns `409 idempotency_key_conflict`.
+- Top-up modal resets trial/minutes/amount when switching users.
+- MFS chat messages now show `৳120` (display amount passed from the payment
+  sheet) instead of `$1`; wallet/crypto still show USD.
+- Users CSV export no longer uses `orderBy('name')` (which dropped documents
+  without a name).
+- Admin user-detail calls sort by numeric timestamp.
+- Admin support page shows friendly status labels.
+
+### P2 — UX / hardening
+
+- Call ledger shows full date/time, not only clock time.
+- Trial chips pass the clicked element instead of relying on global `event`
+  (Firefox safe).
+- Waitlist CSV has formula-injection protection and a UTF-8 BOM.
+- Presence heartbeat throttle is per user UID, so switching accounts no longer
+  misses the new user's ping.
+- Mobile admin nav has a separate **Call Ledger** entry.
+
+## What was already fixed earlier
+
+- Admin auto-refresh lockout loop (`582fec3`).
+- Phone resolution from Firebase Auth for top-ups and real trial grants
+  (`1efa650`).
+- App Check coverage for AI/media/share/profile/presence (`66c2578`).
+- Email dedupe and Resend integration (`4528ff5`).
+- Active Users, CSV exports, recharge reversal, buyer email (`bbd9143`).
+
+## Verification
+
+- `flutter test` — **189/189 passed**
+- `flutter analyze` (targeted changed files) — **0 errors, 0 warnings**, 1 pre-existing info
+- `node --check` — clean for server, admin JS, buyer pages, admin support
+- Backend:
+  - `test:play` 15/15
+  - `test:reschedule` 14/14
+  - `test:buyer` 4/4
+  - `test:admin` 11/11
+  - `test:csv` 7/7
+  - `test:refund` 6/6
+  - `test:email` 7/7
+
+Live checks after deploy:
+
+- `/health` ok; `appCheckEnforced=false`; `email=resend/False`
+- `/api/admin/p2p-transfers` — verified BDT 0, pending 3, phones masked
+- `/api/admin/wallets` — no `phone` field, `phoneMasked=••••3902`
+- `/api/admin/metrics?days=30` — `totalRevenueBdt`, `totalProfitBdt`, margin present
+- admin HTML — Gross Profit card, mobile Call Ledger, chip `this`
+- buyer CSS — `badge-waiting_admin` present
+
+## Still open / not done in this pass
+
+1. **Pagination** for financial tables (wallets/recharges/P2P/payments) — APIs
+   still cap at 100 and users at 500.
+2. **Email templates are English-only**; buyer/app locale is not passed into
+   booking/support templates yet.
+3. **Email dedupe retry** — if Resend fails after the `email_log` document is
+   created, the failed send is not retried automatically.
+4. **Top-up target preview** — the modal does not show the resolved user name /
+   balance before confirming.
+5. **App Check enforcement** — owner must complete release signing, Play
+   internal-testing upload, Play Integrity registration and set
+   `APP_CHECK_ENFORCE=true`.
+6. **Resend live email** — owner must add `RESEND_API_KEY` / `EMAIL_FROM` in
+   Render and verify the domain.
+7. **Twilio global OTP** — `otp.globalConfigured=false`.
+8. **Play Billing live** — flag off; Play Console products/service account and
+   real purchase test outstanding.
+9. **Real-device call test** — still required on the user's phone.
+10. **App build** — chat MFS display amount, presence heartbeat and new buyer
+    features need a fresh app build/install.
+
+## Notes
+
+- `.superpowers/` remains untracked and was not committed.
+- Git push used the `shojibahmed24` GitHub account temporarily and restored the
+  previously active account afterwards.
