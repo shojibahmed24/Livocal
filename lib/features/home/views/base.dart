@@ -42,6 +42,7 @@ import '../../../shared/utils/storage_paths.dart';
 import '../../../theme/color_theme.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
 import 'package:livocal/features/home/views/settings_screen.dart';
+import 'package:livocal/features/freelancer/views/bookings_screen.dart';
 import 'package:livocal/features/settings/services/block_service.dart';
 import 'package:livocal/shared/services/mute_service.dart';
 import 'package:livocal/shared/services/crash_reporting.dart';
@@ -447,6 +448,19 @@ class _HomePageState extends ConsumerState<HomePage>
   }
 
   Future<void> handleNotificationClick(RemoteMessage message) async {
+    final type = message.data['type'];
+    if (type == 'BOOKING_REQUEST' ||
+        type == 'RESCHEDULE_REQUEST' ||
+        type == 'BOOKING_CANCELLED') {
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => BookingsScreen(user: widget.user),
+        ),
+      );
+      return;
+    }
+
     final authorId = message.data['authorId'] as String?;
     if (authorId == null || authorId.isEmpty) return;
 

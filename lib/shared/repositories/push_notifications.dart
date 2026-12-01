@@ -287,9 +287,11 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     return;
   }
 
-  // 1b. Booking reschedule alerts are display-only; the OS notification is
-  // enough, and the bookings screen refreshes from Firestore when opened.
-  if (data['type'] == 'RESCHEDULE_REQUEST') {
+  // 1b. Booking alerts are display-only; the OS notification is enough, and
+  // the bookings screen refreshes from Firestore when it opens.
+  if (data['type'] == 'RESCHEDULE_REQUEST' ||
+      data['type'] == 'BOOKING_REQUEST' ||
+      data['type'] == 'BOOKING_CANCELLED') {
     return;
   }
 
