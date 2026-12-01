@@ -70,6 +70,42 @@ export async function sendEmail({
   }
 }
 
+/**
+ * Sends at most once for a dedupe key. Used for booking/support events that can
+ * be retried by the client or the host app.
+ */
+export async function sendEmailOnce({
+  firestore,
+  dedupeKey,
+  ...options
+}) {
+  if (!firestore || !dedupeKey) return sendEmail(options);
+  const ref = firestore.collection('email_log').doc(dedupeKey);
+  try {
+    await ref.create({
+      dedupeKey,
+      to: options.to,
+      subject: options.subject,
+      status: 'sending',
+      createdAt: new Date().toISOString(),
+    });
+  } catch (_) {
+    return { ok: false, skipped: 'duplicate' };
+  }
+  const result = await sendEmail(options);
+  await ref
+    .set(
+      {
+        status: result.ok ? 'sent' : 'failed',
+        reason: result.reason || '',
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    )
+    .catch(() => {});
+  return result;
+}
+
 function esc(value) {
   return String(value == null ? '' : value)
     .replace(/&/g, '&amp;')

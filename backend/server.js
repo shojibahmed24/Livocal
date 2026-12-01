@@ -19,7 +19,7 @@ import {
   emailStatus,
   isEmail,
   publicUrl,
-  sendEmail,
+  sendEmailOnce,
   supportReplyEmail,
   waitlistEmail,
 } from './services/email/index.js';
@@ -779,7 +779,7 @@ app.post('/admin/support/:id/reply', express.urlencoded({ extended: false, limit
     const ref = firestoreDb.collection('support_threads').doc(String(req.params.id));
     const snap = await ref.get();
     if (!snap.exists) return res.status(404).send('Not found');
-    await ref.collection('messages').add({
+    const messageRef = await ref.collection('messages').add({
       senderUid: 'admin',
       senderRole: 'admin',
       body,
@@ -809,7 +809,9 @@ app.post('/admin/support/:id/reply', express.urlencoded({ extended: false, limit
             subject: thread.subject || 'Support',
             link: publicUrl(`/buyer/support/${encodeURIComponent(req.params.id)}`),
           });
-          sendEmail({
+          sendEmailOnce({
+            firestore: firestoreDb,
+            dedupeKey: `support_${req.params.id}_${messageRef.id}`,
             to: recipient,
             subject: template.subject,
             html: template.html,
@@ -2350,7 +2352,9 @@ app.post('/api/public/waitlist', waitlistLimiter, async (req, res) => {
     );
     if (isEmail(contact)) {
       const template = waitlistEmail(locale);
-      sendEmail({
+      sendEmailOnce({
+        firestore: firestoreDb,
+        dedupeKey: `waitlist_${id}`,
         to: contact,
         subject: template.subject,
         html: template.html,
@@ -3054,7 +3058,9 @@ app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
         startAt,
         link: publicUrl('/'),
       });
-      sendEmail({
+      sendEmailOnce({
+        firestore: firestoreDb,
+        dedupeKey: `booking_request_${created.id}`,
         to: guestContact,
         subject: template.subject,
         html: template.html,
@@ -3177,7 +3183,9 @@ app.post('/api/buyer/booking-status', authenticateRequest, pushLimiter, async (r
               : '/buyer/login'
           ),
         });
-        sendEmail({
+        sendEmailOnce({
+          firestore: firestoreDb,
+          dedupeKey: `booking_status_${bookingId}_${notifyKey}`,
           to: recipient,
           subject: template.subject,
           html: template.html,

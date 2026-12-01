@@ -5,6 +5,7 @@ import {
   emailConfigured,
   isEmail,
   sendEmail,
+  sendEmailOnce,
   supportReplyEmail,
   waitlistEmail,
 } from '../services/email/index.js';
@@ -97,6 +98,50 @@ await test('buyerEmail only returns a valid stored email', async () => {
   });
   assert.equal(await buyerEmail(fake({ email: 'B@Example.com' }), 'u1'), 'b@example.com');
   assert.equal(await buyerEmail(fake({ email: 'nope' }), 'u1'), '');
+});
+
+await test('dedupes repeated notifications', async () => {
+  process.env.RESEND_API_KEY = 're_test_key';
+  process.env.EMAIL_FROM = 'hello@livocal.app';
+  const logs = new Map();
+  const fakeDb = {
+    collection: () => ({
+      doc: (id) => ({
+        create: async (data) => {
+          if (logs.has(id)) throw new Error('exists');
+          logs.set(id, data);
+        },
+        set: async (data) => {
+          logs.set(id, { ...(logs.get(id) || {}), ...data });
+        },
+      }),
+    }),
+  };
+  let sends = 0;
+  const fakeFetch = async () => {
+    sends += 1;
+    return { ok: true, status: 200, text: async () => '{}' };
+  };
+  const first = await sendEmailOnce({
+    firestore: fakeDb,
+    dedupeKey: 'booking_1_confirmed',
+    to: 'buyer@example.com',
+    subject: 'Confirmed',
+    html: 'ok',
+    fetchImpl: fakeFetch,
+  });
+  const second = await sendEmailOnce({
+    firestore: fakeDb,
+    dedupeKey: 'booking_1_confirmed',
+    to: 'buyer@example.com',
+    subject: 'Confirmed',
+    html: 'ok',
+    fetchImpl: fakeFetch,
+  });
+  assert.equal(first.ok, true);
+  assert.equal(second.skipped, 'duplicate');
+  assert.equal(sends, 1);
+  assert.equal(logs.get('booking_1_confirmed').status, 'sent');
 });
 
 console.log(`\n${passed} email checks passed`);
