@@ -27,8 +27,8 @@
       --text-bright: #ffffff;
       --text-muted: #8b98ad;
       --text-faint: #5b6b82;
-      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+      --font-sans: 'Inter', 'Noto Sans Bengali', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Noto Sans Bengali', ui-monospace, monospace;
       --radius-sm: 8px;
       --radius-md: 12px;
       --radius-lg: 18px;
@@ -1849,3 +1849,16 @@
     [data-theme="light"] .status-pill.neutral { background: rgba(15, 23, 42, 0.05); }
 
     
+.metrics-range {
+  background: var(--bg-surface);
+  color: var(--text-main);
+  border: 1px solid var(--card-border, rgba(148,163,184,0.3));
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.metrics-range:focus {
+  border-color: var(--primary);
+}
