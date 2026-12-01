@@ -45,7 +45,7 @@ dependencies:
   firebase_messaging: ^14.6.5
   http: ^1.1.0
   visibility_detector: ^0.4.0+2
-  image: ^4.0.17
+  image: ^4.13.1
   audioplayers: ^5.1.0
   flutter_sound: ^9.30.0
   audio_session: ^0.2.4
