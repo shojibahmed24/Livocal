@@ -417,6 +417,17 @@ if (serviceAccount) {
 
 const app = express();
 app.set('trust proxy', 1); // Trust first-hop reverse proxy (Render / Cloud Run)
+
+// Cloudflare sits in front of Render. Prefer its connecting-IP header so one
+// visitor cannot exhaust an IP bucket shared by the proxy edge.
+function requestClientIp(req) {
+  const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+  if (cf) return cf;
+  const forwarded = String(req.headers['x-forwarded-for'] || '')
+    .split(',')[0]
+    .trim();
+  return forwarded || String(req.ip || 'unknown');
+}
 app.use(helmet({
   contentSecurityPolicy: false,
 }));
@@ -445,9 +456,7 @@ const ADMIN_LOGIN_MAX_FAILURES = 5;
 const adminLoginFailures = new Map();
 
 function adminLoginKey(req) {
-  return String(req.ip || req.headers['x-forwarded-for'] || 'unknown')
-    .split(',')[0]
-    .trim();
+  return requestClientIp(req);
 }
 
 function adminLoginBlocked(req) {
@@ -2295,6 +2304,8 @@ app.get('/app/:slug', async (req, res) => {
 const waitlistLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   max: 3,
+  keyGenerator: requestClientIp,
+  validate: { keyGeneratorIpFallback: false },
   standardHeaders: true,
   legacyHeaders: false,
   message: { ok: false, error: 'rate_limited' },
