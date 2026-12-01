@@ -3732,6 +3732,34 @@ app.post('/buyer/bookings/:id/cancel', requireBuyerPage, async (req, res) => {
         },
         { merge: true }
       );
+
+      // A cancelled booking frees a slot, so tell the host even when the app
+      // is backgrounded instead of waiting for the next inbox refresh.
+      try {
+        if (messagingService && booking.hostUid) {
+          const tokenDoc = await firestoreDb
+            .collection('fcmTokens')
+            .doc(booking.hostUid)
+            .get();
+          const token = tokenDoc.exists ? tokenDoc.data()?.token : null;
+          if (token) {
+            await messagingService.send({
+              token,
+              notification: {
+                title: 'Booking cancelled',
+                body: `${booking.buyerName || 'A buyer'} cancelled the booking.`,
+              },
+              data: {
+                type: 'BOOKING_CANCELLED',
+                bookingId: String(req.params.id),
+              },
+              android: { priority: 'high' },
+            });
+          }
+        }
+      } catch (pushErr) {
+        console.warn('[Buyer] cancel push failed:', pushErr.message);
+      }
     }
     return res.redirect(303, `/buyer/bookings/${encodeURIComponent(req.params.id)}`);
   } catch (err) {
@@ -5974,17 +6002,40 @@ app.get('/api/admin/billing-ledger', authenticateAdmin, async (req, res) => {
   if (!firestoreDb) return res.status(503).json({ error: 'Firestore service unavailable' });
 
   try {
+    const days = Math.min(
+      365,
+      Math.max(0, parseInt(req.query.days || '0', 10) || 0)
+    );
+    const cutoff = days > 0 ? Date.now() - days * 24 * 60 * 60 * 1000 : 0;
+    const limit = Math.min(
+      2000,
+      Math.max(1, parseInt(req.query.limit || '100', 10) || 100)
+    );
     const ledgerSnap = await firestoreDb.collection('call_billing_records')
       .orderBy('timestamp', 'desc')
-      .limit(100)
+      .limit(limit)
       .get();
 
     const records = [];
     ledgerSnap.forEach((doc) => {
-      records.push({ id: doc.id, ...doc.data() });
+      const data = doc.data() || {};
+      if (cutoff) {
+        const raw = data.timestamp || data.createdAt || data.completedAt;
+        const ts =
+          typeof raw?.toMillis === 'function'
+            ? raw.toMillis()
+            : new Date(raw).getTime();
+        if (Number.isFinite(ts) && ts < cutoff) return;
+      }
+      records.push({ id: doc.id, ...data });
     });
 
-    return res.json({ success: true, count: records.length, records });
+    return res.json({
+      success: true,
+      count: records.length,
+      rangeDays: days,
+      records,
+    });
   } catch (err) {
     console.error('[Admin] Error fetching billing ledger:', err.message);
     return res.status(500).json({ error: 'Failed to fetch ledger' });

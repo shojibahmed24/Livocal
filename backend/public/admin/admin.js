@@ -297,11 +297,14 @@ let activeWalletsList = [];
           document.getElementById('kpiBilledMinutes').innerText = `${m.totalBilledMinutes.toLocaleString()} min`;
           document.getElementById('kpiUsers').innerText = `${m.totalUsers.toLocaleString()}`;
         } else if (metricsRes.status === 403 || metricsRes.status === 401) {
-          showToast('Invalid Admin Secret! Please check your key.', true);
+          showToast('Admin session expired. Reload and sign in again.', true);
         }
 
-        // 2. Billing Ledger
-        const ledgerRes = await fetch('/api/admin/billing-ledger', { headers });
+        // 2. Billing Ledger (the chart needs more rows than the table shows)
+        const ledgerUrl = days && days !== '0'
+          ? `/api/admin/billing-ledger?days=${encodeURIComponent(days)}&limit=1000`
+          : '/api/admin/billing-ledger?limit=1000';
+        const ledgerRes = await fetch(ledgerUrl, { headers });
         if (ledgerRes.ok) {
           const data = await ledgerRes.json();
           renderLedgerTable(data.records || []);
@@ -1202,26 +1205,51 @@ let activeWalletsList = [];
     renderDonut();
   }
 
+  function revenueWindow() {
+    var el = document.getElementById('metricsRange');
+    var requested = el ? parseInt(el.value, 10) || 0 : 0;
+    if (requested === 90) return { days: 90, bucket: 7, label: 'last 90 days' };
+    if (requested === 30) return { days: 30, bucket: 1, label: 'last 30 days' };
+    if (requested === 7) return { days: 7, bucket: 1, label: 'last 7 days' };
+    return { days: 14, bucket: 1, label: 'last 14 days' };
+  }
+
   function renderRevenueBars() {
     var box = document.getElementById('ovRevenueChart');
     if (!box) return;
+    var cfg = revenueWindow();
+    var title = document.getElementById('ovRevenueTitle');
+    if (title) title.textContent = '📈 Revenue · ' + cfg.label;
+
+    var dayMs = 24 * 60 * 60 * 1000;
+    var today = new Date();
+    today.setHours(0, 0, 0, 0);
+    var count = Math.ceil(cfg.days / cfg.bucket);
     var days = [];
-    var now = new Date();
-    for (var i = 13; i >= 0; i--) {
-      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-      days.push({ key: d.toISOString().slice(0, 10), label: d.getDate(), total: 0 });
+    for (var i = count - 1; i >= 0; i--) {
+      var end = today.getTime() - i * cfg.bucket * dayMs + dayMs;
+      days.push({
+        start: end - cfg.bucket * dayMs,
+        end: end,
+        label: new Date(end - cfg.bucket * dayMs).getDate(),
+        total: 0,
+      });
     }
-    var map = {};
-    days.forEach(function (d) { map[d.key] = d; });
     (ledgerCache || []).forEach(function (r) {
       if (!r.timestamp) return;
-      var k = new Date(r.timestamp).toISOString().slice(0, 10);
-      if (map[k]) map[k].total += Number(r.retailRateBdt) || 0;
+      var ts = new Date(r.timestamp).getTime();
+      if (!Number.isFinite(ts)) return;
+      for (var j = 0; j < days.length; j++) {
+        if (ts >= days[j].start && ts < days[j].end) {
+          days[j].total += Number(r.retailRateBdt) || 0;
+          break;
+        }
+      }
     });
     var max = Math.max.apply(null, days.map(function (d) { return d.total; }).concat([1]));
     var hasData = days.some(function (d) { return d.total > 0; });
     if (!hasData) {
-      box.innerHTML = '<div class="ov-empty">📭 No billed calls in the last 14 days.</div>';
+      box.innerHTML = '<div class="ov-empty">📭 No billed calls in the ' + cfg.label + '.</div>';
       return;
     }
     box.innerHTML = days.map(function (d, idx) {
@@ -1237,7 +1265,8 @@ let activeWalletsList = [];
   function renderActivity() {
     var box = document.getElementById('ovActivity');
     if (!box) return;
-    var recs = (ledgerCache || []).slice(-6).reverse();
+    // The API returns newest first; keep the six most recent.
+    var recs = (ledgerCache || []).slice(0, 6);
     if (!recs.length) {
       box.innerHTML = '<div class="ov-empty">📭 No recent call activity.</div>';
       return;
@@ -1281,7 +1310,8 @@ let activeWalletsList = [];
     var _rlt = window.renderLedgerTable;
     window.renderLedgerTable = function (records) {
       ledgerCache = records || [];
-      var out = _rlt(records);
+      // The chart keeps the full range; the table stays readable at 100 rows.
+      var out = _rlt(ledgerCache.slice(0, 100));
       renderRevenueBars();
       renderActivity();
       return out;
