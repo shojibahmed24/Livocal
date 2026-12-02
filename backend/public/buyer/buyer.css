@@ -22,6 +22,7 @@ body {
 }
 a { color: var(--green); text-decoration: none; }
 a:hover { text-decoration: underline; }
+p a, li a, .msg a { text-decoration: underline; text-underline-offset: 2px; }
 h1, h2, h3 { margin: 0; letter-spacing: .1px; }
 h1 { font-size: 24px; }
 h2 { font-size: 15px; }

@@ -1726,11 +1726,14 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Livocal - Privacy Policy | গোপনীয়তা নীতি</title>
+  <meta name="description" content="How Livocal collects, uses and protects your data, including private calls, chat media and account deletion.">
+  <meta name="theme-color" content="#04070d">
+  <link rel="canonical" href="${publicOrigin(req)}/privacy-policy">
   <link rel="stylesheet" href="/site/brand.css">
 </head>
 <body class="pub legal-page">
 <a class="skip" href="#main">Skip to content</a>
-  <div class="container" id="main">
+  <main class="container" id="main">
     <div class="top-bar">
       <a class="pub-brand" href="/" aria-label="Livocal">
         <img src="/site/logo.svg" alt="" width="30" height="30">
@@ -1738,8 +1741,8 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       </a>
       <div class="badge" style="margin:0">Official Compliance Document</div>
       <div class="lang-switch">
-        <button id="btn-en" class="lang-btn active" onclick="setLang('en')">English</button>
-        <button id="btn-bn" class="lang-btn" onclick="setLang('bn')">বাংলা</button>
+        <button id="btn-en" class="lang-btn active" type="button" aria-pressed="true" onclick="setLang('en')">English</button>
+        <button id="btn-bn" class="lang-btn" type="button" aria-pressed="false" onclick="setLang('bn')">বাংলা</button>
       </div>
     </div>
 
@@ -1848,7 +1851,7 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       · <a href="/terms-of-service">Terms</a>
       · <a href="/delete-account">Delete account</a>
     </footer>
-  </div>
+  </main>
 
   <script>
     function setLang(lang) {
@@ -1856,6 +1859,8 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       document.getElementById('content-bn').style.display = lang === 'bn' ? 'block' : 'none';
       document.getElementById('btn-en').className = 'lang-btn ' + (lang === 'en' ? 'active' : '');
       document.getElementById('btn-bn').className = 'lang-btn ' + (lang === 'bn' ? 'active' : '');
+      document.getElementById('btn-en').setAttribute('aria-pressed', lang === 'en' ? 'true' : 'false');
+      document.getElementById('btn-bn').setAttribute('aria-pressed', lang === 'bn' ? 'true' : 'false');
     }
   </script>
 </body>
