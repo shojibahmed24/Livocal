@@ -122,6 +122,8 @@ plus the multi-language call correction.
 - `088868d` feat(relay): account data export, support-thread cleanup and push token pruning
 - `dec6da3` fix(app): multi-device push, App Links, analytics, data export and safer recharge fields
 - `cb47029` fix(media): use Cloudinary public_ids[] array parameter for deletion
+- `1893739` docs: record launch-readiness fixes and verification
+- `f4eed6f` build: add -PlayBilling release switch to hide manual gateways
 
 
 ## Still owner-side (cannot be fixed from this repo)
