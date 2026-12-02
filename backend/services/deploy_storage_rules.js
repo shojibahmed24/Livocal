@@ -47,13 +47,30 @@ export async function deployStorageRules({
   if (!rulesetName) throw new Error('RULESET_CREATE_FAILED');
 
   const releaseName = `projects/${project}/releases/firebase.storage/${targetBucket}`;
-  const release = await client.request({
-    url: `https://firebaserules.googleapis.com/v1/${releaseName}`,
-    method: 'PATCH',
-    data: {
-      release: { name: releaseName, rulesetName },
-    },
-  });
+  let release;
+  try {
+    release = await client.request({
+      url: `https://firebaserules.googleapis.com/v1/${releaseName}`,
+      method: 'PATCH',
+      data: {
+        release: { name: releaseName, rulesetName },
+      },
+    });
+  } catch (err) {
+    // A project that has never had Storage rules deployed has no release yet.
+    if (err?.response?.status === 404) {
+      release = await client.request({
+        url: `https://firebaserules.googleapis.com/v1/projects/${project}/releases`,
+        method: 'POST',
+        data: {
+          name: releaseName,
+          rulesetName,
+        },
+      });
+    } else {
+      throw err;
+    }
+  }
 
   return {
     project,
