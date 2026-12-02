@@ -342,6 +342,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // 7. Account security (TOTP secrets, recovery hashes) — relay only.
+    match /account_security/{uid} {
+      allow read, write: if false;
+    }
+    match /twofa_challenges/{challengeId} {
+      allow read, write: if false;
+    }
+
     // 7. Device Fingerprints (Trial fraud protection - Server Admin SDK only)
     match /device_fingerprints/{fingerprintId} {
       allow read, write: if false;

@@ -240,7 +240,13 @@ export async function otpDebugStatus(firestore, rawPhone) {
   };
 }
 
-export async function verifyOtp({ firestore, auth, phone: rawPhone, code }) {  if (!firestore || !auth) {
+/**
+ * Validates and consumes an OTP without creating a Firebase custom token.
+ * Used by account-number changes and any flow that needs proof of phone
+ * ownership but must not sign the user in yet.
+ */
+export async function consumeOtp({ firestore, phone: rawPhone, code }) {
+  if (!firestore) {
     throw otpError('OTP_UNAVAILABLE', 503, 'OTP service is unavailable');
   }
   const phone = normalizePhone(rawPhone);
@@ -272,11 +278,23 @@ export async function verifyOtp({ firestore, auth, phone: rawPhone, code }) {  i
       );
     }
     if (!safeEqualHex(data.codeHash, hashCode(phone, cleanCode))) {
-      tx.update(ref, { attempts: attempts + 1, updatedAt: Timestamp.fromMillis(now) });
+      tx.update(ref, {
+        attempts: attempts + 1,
+        updatedAt: Timestamp.fromMillis(now),
+      });
       throw otpError('OTP_INVALID', 400, 'Invalid or expired code.');
     }
     tx.delete(ref);
   });
+
+  return phone;
+}
+
+export async function verifyOtp({ firestore, auth, phone: rawPhone, code }) {
+  if (!firestore || !auth) {
+    throw otpError('OTP_UNAVAILABLE', 503, 'OTP service is unavailable');
+  }
+  const phone = await consumeOtp({ firestore, phone: rawPhone, code });
 
   // Reuse an existing Firebase phone-auth UID so current chats/calls/wallet
   // data stay attached to the same account.

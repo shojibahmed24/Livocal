@@ -35,6 +35,8 @@ import {
 } from './services/media_cleanup.js';
 import {
   cleanupExpiredOtps,
+  consumeOtp,
+  normalizePhone,
   otpDebugStatus,
   otpStatus,
   sendOtp,
@@ -56,6 +58,7 @@ import {
 import {
   base32Decode,
   buildOtpAuthUri,
+  generateTotpSecret,
   verifyTotpCode,
 } from './services/admin/totp.js';
 import {
@@ -226,11 +229,19 @@ const TEXT_MODEL =
 
 // Proposal writing: OpenRouter when configured, else Gemini.
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY?.trim() || '';
-const PAID_SUMMARY_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
-const OPENROUTER_MODEL =
-    process.env.OPENROUTER_MODEL?.trim() || PAID_SUMMARY_MODEL;
-const SUMMARY_MODEL =
-    process.env.OPENROUTER_SUMMARY_MODEL?.trim() || PAID_SUMMARY_MODEL;
+// Paid DeepSeek is the only proposal/summary model allowed in production.
+// A free OpenRouter endpoint must never process client text: free tiers can be
+// rate-limited and may use submitted content for model improvement.
+const PAID_AI_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
+function paidOpenRouterModel(value) {
+  const model = String(value || '').trim();
+  if (!model || /:free$/i.test(model)) return PAID_AI_MODEL;
+  return model;
+}
+const OPENROUTER_MODEL = paidOpenRouterModel(process.env.OPENROUTER_MODEL);
+const SUMMARY_MODEL = paidOpenRouterModel(
+  process.env.OPENROUTER_SUMMARY_MODEL
+);
 const configuredFallbackModel =
     process.env.GEMINI_FALLBACK_TEXT_MODEL?.trim() || '';
 const GEMINI_FALLBACK_TEXT_MODEL =
@@ -238,12 +249,9 @@ const GEMINI_FALLBACK_TEXT_MODEL =
       ? configuredFallbackModel
       : CURRENT_FALLBACK_TEXT_MODEL;
 
-const OPENROUTER_FALLBACK_MODEL =
-    process.env.OPENROUTER_FALLBACK_MODEL?.trim() ||
-    // Never silently fall back to a free model: free OpenRouter endpoints can
-    // be rate-limited and may use submitted text for model improvement.
-    // Gemini is the fallback when this is empty or both OpenRouter calls fail.
-    '';
+const OPENROUTER_FALLBACK_MODEL = paidOpenRouterModel(
+  process.env.OPENROUTER_FALLBACK_MODEL
+);
 
 // Public profile media (photo, cover, portfolio, case studies). Uploads are
 // proxied through the relay so the API secret never ships in the app.
@@ -297,6 +305,14 @@ const SUPABASE_CHAT_BUCKET =
 const SUPABASE_READY = Boolean(
   SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
 );
+const STATUS_MIME = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  heif: 'image/heif',
+};
 const DOC_EXTENSIONS = new Set([
   'pdf',
   'doc',
@@ -1166,6 +1182,14 @@ const APP_CHECK_PROTECTED_PATHS = new Set([
   '/api/profile/username',
   '/api/share/invoice',
   '/api/share/proposal',
+  '/api/status/media',
+  '/api/feedback',
+  '/api/account/export',
+  '/api/account/change-number',
+  '/api/account/2fa/status',
+  '/api/account/2fa/setup',
+  '/api/account/2fa/enable',
+  '/api/account/2fa/disable',
 ]);
 
 async function verifyAppCheckToken(rawToken) {
@@ -1469,6 +1493,26 @@ app.post('/api/auth/otp/verify', otpVerifyLimiter, async (req, res) => {
       phone,
       code,
     });
+
+    // Accounts with authenticator-app 2FA enabled never receive a custom token
+    // from the OTP step. They must complete the TOTP challenge first.
+    if (await isTwoFactorEnabled(result.uid)) {
+      const challengeId = crypto.randomUUID();
+      await firestoreDb.collection(TWO_FACTOR_CHALLENGES).doc(challengeId).set({
+        uid: result.uid,
+        used: false,
+        expiresAt: Timestamp.fromMillis(Date.now() + 5 * 60 * 1000),
+        createdAt: new Date().toISOString(),
+      });
+      return res.json({
+        ok: true,
+        twoFactorRequired: true,
+        challengeId,
+        uid: result.uid,
+        isNewUser: result.isNewUser,
+      });
+    }
+
     return res.json({
       ok: true,
       token: result.token,
@@ -5130,6 +5174,181 @@ app.post(
   }
 );
 
+const TWO_FACTOR_COLLECTION = 'account_security';
+const TWO_FACTOR_CHALLENGES = 'twofa_challenges';
+
+function twoFactorDoc(uid) {
+  return firestoreDb.collection(TWO_FACTOR_COLLECTION).doc(uid);
+}
+
+function recoveryCodeHash(uid, code) {
+  return crypto
+    .createHash('sha256')
+    .update(`${uid}:${String(code || '').trim().toUpperCase()}`)
+    .digest('hex');
+}
+
+async function isTwoFactorEnabled(uid) {
+  if (!firestoreDb) return false;
+  const snap = await twoFactorDoc(uid).get();
+  return Boolean(snap.exists && snap.data()?.enabled === true);
+}
+
+async function verifySecondFactor(uid, code) {
+  if (!firestoreDb) return false;
+  const snap = await twoFactorDoc(uid).get();
+  if (!snap.exists || snap.data()?.enabled !== true) return false;
+  const data = snap.data() || {};
+  if (verifyTotpCode(data.secret, code)) return true;
+  const hash = recoveryCodeHash(uid, code);
+  const hashes = Array.isArray(data.recoveryHashes)
+    ? data.recoveryHashes
+    : [];
+  if (!hashes.includes(hash)) return false;
+  await twoFactorDoc(uid).update({
+    recoveryHashes: FieldValue.arrayRemove(hash),
+  });
+  return true;
+}
+
+app.get('/api/account/2fa/status', authenticateRequest, async (req, res) => {
+  const uid = req.user?.uid;
+  if (!uid) return res.status(401).json({ error: 'Unauthorized' });
+  try {
+    return res.json({ enabled: await isTwoFactorEnabled(uid) });
+  } catch (err) {
+    console.error('[2FA] status failed:', err.message);
+    return res.status(500).json({ error: 'failed' });
+  }
+});
+
+app.post('/api/account/2fa/setup', apiLimiter, authenticateRequest, async (req, res) => {
+  const uid = req.user?.uid;
+  if (!uid) return res.status(401).json({ error: 'Unauthorized' });
+  if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
+  try {
+    if (await isTwoFactorEnabled(uid)) {
+      return res.status(409).json({ error: 'ALREADY_ENABLED' });
+    }
+    const secret = generateTotpSecret();
+    const otpauthUrl = buildOtpAuthUri({
+      secret,
+      issuer: 'Livocal',
+      account: uid,
+    });
+    await twoFactorDoc(uid).set(
+      {
+        enabled: false,
+        pendingSecret: secret,
+        pendingCreatedAt: new Date().toISOString(),
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+    return res.json({ secret, otpauthUrl });
+  } catch (err) {
+    console.error('[2FA] setup failed:', err.message);
+    return res.status(500).json({ error: 'failed' });
+  }
+});
+
+app.post('/api/account/2fa/enable', apiLimiter, authenticateRequest, async (req, res) => {
+  const uid = req.user?.uid;
+  if (!uid) return res.status(401).json({ error: 'Unauthorized' });
+  if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
+  const code = String(req.body?.code || '').trim();
+  try {
+    const snap = await twoFactorDoc(uid).get();
+    const pending = snap.data()?.pendingSecret;
+    if (!pending || !verifyTotpCode(pending, code)) {
+      return res.status(400).json({ error: 'INVALID_CODE' });
+    }
+    const recoveryCodes = Array.from({ length: 8 }, () =>
+      crypto.randomBytes(5).toString('hex').toUpperCase()
+    );
+    const recoveryHashes = recoveryCodes.map((c) => recoveryCodeHash(uid, c));
+    await twoFactorDoc(uid).set(
+      {
+        enabled: true,
+        secret: pending,
+        pendingSecret: FieldValue.delete(),
+        pendingCreatedAt: FieldValue.delete(),
+        recoveryHashes,
+        enabledAt: new Date().toISOString(),
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+    return res.json({ ok: true, recoveryCodes });
+  } catch (err) {
+    console.error('[2FA] enable failed:', err.message);
+    return res.status(500).json({ error: 'failed' });
+  }
+});
+
+app.post('/api/account/2fa/disable', apiLimiter, authenticateRequest, async (req, res) => {
+  const uid = req.user?.uid;
+  if (!uid) return res.status(401).json({ error: 'Unauthorized' });
+  if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
+  const code = String(req.body?.code || '').trim();
+  try {
+    if (!(await verifySecondFactor(uid, code))) {
+      return res.status(400).json({ error: 'INVALID_CODE' });
+    }
+    await twoFactorDoc(uid).delete();
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[2FA] disable failed:', err.message);
+    return res.status(500).json({ error: 'failed' });
+  }
+});
+
+/**
+ * Second step of login when the account has TOTP enabled. The OTP verify route
+ * returns a short-lived challenge instead of a custom token.
+ */
+app.post('/api/auth/2fa/verify', apiLimiter, async (req, res) => {
+  const challengeId = String(req.body?.challengeId || '').trim();
+  const code = String(req.body?.code || '').trim();
+  if (!challengeId || !code) {
+    return res.status(400).json({ error: 'INVALID_CHALLENGE' });
+  }
+  if (!firestoreDb || !authService) {
+    return res.status(503).json({ error: 'unavailable' });
+  }
+  try {
+    const challengeRef = firestoreDb
+      .collection(TWO_FACTOR_CHALLENGES)
+      .doc(challengeId);
+    const challengeSnap = await challengeRef.get();
+    if (!challengeSnap.exists) {
+      return res.status(400).json({ error: 'CHALLENGE_EXPIRED' });
+    }
+    const challenge = challengeSnap.data() || {};
+    const expiresAt = challenge.expiresAt?.toMillis?.() || 0;
+    if (challenge.used === true || !expiresAt || expiresAt < Date.now()) {
+      return res.status(400).json({ error: 'CHALLENGE_EXPIRED' });
+    }
+    const uid = String(challenge.uid || '');
+    if (!uid || !(await verifySecondFactor(uid, code))) {
+      return res.status(400).json({ error: 'INVALID_CODE' });
+    }
+    await challengeRef.update({ used: true, usedAt: new Date().toISOString() });
+    await authService.getUser(uid);
+    const token = await authService.createCustomToken(uid);
+    const userDoc = await firestoreDb.collection('users').doc(uid).get();
+    return res.json({
+      ok: true,
+      token,
+      uid,
+      isNewUser: !userDoc.exists,
+    });
+  } catch (err) {
+    console.error('[2FA] login verify failed:', err.message);
+    return res.status(500).json({ error: 'failed' });
+  }
+});
+
 // One-click personal data export (GDPR/CCPA). Returns a JSON file containing
 // the account document, own chat inbox, calls, statuses, bookings, reviews,
 // feedback and public freelancer profile. Media files are not inlined; their
@@ -5224,6 +5443,52 @@ app.get('/api/account/export', apiLimiter, authenticateRequest, async (req, res)
     return res.status(500).json({ error: 'export_failed' });
   }
 });
+
+/**
+ * POST /api/account/change-number
+ * Verifies an OTP sent to the new number and moves the Firebase sign-in phone
+ * to it. The UID (and therefore all chats/calls/wallet data) stays the same.
+ */
+app.post(
+  '/api/account/change-number',
+  apiLimiter,
+  authenticateRequest,
+  async (req, res) => {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'Unauthorized' });
+    if (!firestoreDb || !authService) {
+      return res.status(503).json({ error: 'unavailable' });
+    }
+    const newPhone = normalizePhone(req.body?.newPhone);
+    const code = String(req.body?.code || '').trim();
+    if (!newPhone) {
+      return res.status(400).json({ error: 'INVALID_PHONE' });
+    }
+    try {
+      await consumeOtp({ firestore: firestoreDb, phone: newPhone, code });
+      const existing = await authService
+        .getUserByPhoneNumber(newPhone)
+        .catch((err) => {
+          if (err.code === 'auth/user-not-found') return null;
+          throw err;
+        });
+      if (existing && existing.uid !== uid) {
+        return res.status(409).json({ error: 'PHONE_IN_USE' });
+      }
+      await authService.updateUser(uid, { phoneNumber: newPhone });
+      return res.json({ ok: true, phone: newPhone });
+    } catch (err) {
+      if (err?.code === 'auth/phone-number-already-exists') {
+        return res.status(409).json({ error: 'PHONE_IN_USE' });
+      }
+      console.error('[ChangeNumber] failed:', err.message);
+      return res.status(err.status || 500).json({
+        error: err.code || 'CHANGE_NUMBER_FAILED',
+        message: err.message || 'Could not change the phone number.',
+      });
+    }
+  }
+);
 
 // In-app "Contact support" message. Stored for the admin inbox AND emailed to
 // the support address so a message can never sit unseen in Firestore.
@@ -9824,6 +10089,71 @@ app.post(
 );
 
 /**
+ * POST /api/status/media?ext=jpg
+ * Private status image → Supabase Storage. The returned URL is served only to
+ * the author and the status's allowedUserIds through the relay proxy.
+ */
+app.post(
+  '/api/status/media',
+  authenticateRequest,
+  uploadQuotaGuard,
+  express.raw({ type: () => true, limit: '6mb' }),
+  async (req, res) => {
+    if (!SUPABASE_READY) {
+      return res.status(503).json({ error: 'private_storage_not_configured' });
+    }
+    if (!(await ensureSupabaseBucket())) {
+      return res.status(502).json({ error: 'private_storage_unavailable' });
+    }
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'Unauthorized' });
+    const ext = String(req.query.ext || 'jpg')
+      .toLowerCase()
+      .replace('.', '');
+    const mime = STATUS_MIME[ext];
+    if (!mime) return res.status(400).json({ error: 'unsupported_type' });
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return res.status(400).json({ error: 'empty_image' });
+    }
+    const objectPath = `status/${uid}/${crypto.randomUUID()}.${ext}`;
+    try {
+      const upload = await fetch(
+        `${SUPABASE_URL}/storage/v1/object/${SUPABASE_CHAT_BUCKET}/${objectPath}`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+            'Content-Type': mime,
+            'x-upsert': 'false',
+          },
+          body: req.body,
+          signal: AbortSignal.timeout(60000),
+        }
+      );
+      if (!upload.ok) {
+        const detail = await upload.text().catch(() => '');
+        console.error(
+          '[StatusMedia] upload',
+          upload.status,
+          detail.slice(0, 200)
+        );
+        return res.status(502).json({ error: 'upload_failed' });
+      }
+      const base = (CANONICAL_ORIGIN || PUBLIC_BASE_URL || 'https://livocal.app')
+        .replace(/\/$/, '');
+      return res.json({
+        ok: true,
+        path: objectPath,
+        url: `${base}/api/files/private/${objectPath}`,
+      });
+    } catch (err) {
+      console.error('[StatusMedia] upload error:', err.message);
+      return res.status(502).json({ error: 'upload_failed' });
+    }
+  }
+);
+
+/**
  * POST /api/files/upload?ext=jpg&peerId=UID&name=photo.jpg
  * Private chat attachment → Supabase Storage private bucket. The app receives
  * an authenticated proxy URL, never a public object URL.
@@ -9901,8 +10231,9 @@ app.post(
 );
 
 /**
- * GET /api/files/private/chat/<sender>/<receiver>/<file>
- * Auth + participant check, then stream the private object from Supabase.
+ * GET /api/files/private/status/<uid>/<file>  (author + allowed viewers)
+ * GET /api/files/private/chat/<sender>/<receiver>/<file>  (participants)
+ * Auth check, then stream the private object from Supabase.
  */
 app.get(
   /^\/api\/files\/private\/(.+)$/,
@@ -9913,14 +10244,43 @@ app.get(
     if (!uid) return res.status(401).end();
 
     const rawPath = decodeURIComponent(String(req.params[0] || ''));
-    const parts = rawPath.split('/');
-    if (parts.length < 4 || parts[0] !== 'chat') return res.status(404).end();
-    const [, senderId, receiverId] = parts;
-    if (uid !== senderId && uid !== receiverId) {
-      return res.status(403).end();
-    }
     if (rawPath.includes('..') || rawPath.includes('\\')) {
       return res.status(400).end();
+    }
+    const parts = rawPath.split('/');
+
+    if (parts[0] === 'status') {
+      if (parts.length < 3) return res.status(404).end();
+      // The author can always preview their own upload. Everyone else must be
+      // in the status document's allowedUserIds list.
+      let allowed = rawPath.startsWith(`status/${uid}/`);
+      if (!allowed) {
+        if (!firestoreDb) return res.status(503).end();
+        const base = (CANONICAL_ORIGIN || PUBLIC_BASE_URL || 'https://livocal.app')
+          .replace(/\/$/, '');
+        const fullUrl = `${base}/api/files/private/${rawPath}`;
+        const snap = await firestoreDb
+          .collection('statuses')
+          .where('mediaUrl', '==', fullUrl)
+          .limit(1)
+          .get();
+        if (!snap.empty) {
+          const data = snap.docs[0].data() || {};
+          allowed =
+            data.userId === uid ||
+            (Array.isArray(data.allowedUserIds) &&
+              data.allowedUserIds.includes(uid));
+        }
+      }
+      if (!allowed) return res.status(403).end();
+    } else if (parts[0] === 'chat') {
+      if (parts.length < 4) return res.status(404).end();
+      const [, senderId, receiverId] = parts;
+      if (uid !== senderId && uid !== receiverId) {
+        return res.status(403).end();
+      }
+    } else {
+      return res.status(404).end();
     }
 
     const objectUrl = `${SUPABASE_URL}/storage/v1/object/${SUPABASE_CHAT_BUCKET}/${rawPath}`;
@@ -10163,6 +10523,7 @@ app.post(
 
     try {
       deleted.supabaseObjects += await deleteSupabasePrefix(`chat/${uid}`);
+      deleted.supabaseObjects += await deleteSupabasePrefix(`status/${uid}`);
     } catch (err) {
       console.error(
         `[AccountDelete] Supabase cleanup failed for ${uid}:`,
@@ -10352,12 +10713,25 @@ app.post(
       errors.push('chats');
     }
 
-    // 5. Push token.
+    // 5. Push token and 2FA security records.
     try {
       await firestoreDb.collection('fcmTokens').doc(uid).delete();
     } catch (err) {
       console.error(`[AccountDelete] FCM token cleanup failed for ${uid}:`, err?.message || err);
       errors.push('fcmTokens');
+    }
+    try {
+      await firestoreDb.collection('account_security').doc(uid).delete();
+      const challengeSnap = await firestoreDb
+        .collection('twofa_challenges')
+        .where('uid', '==', uid)
+        .get();
+      for (const doc of challengeSnap.docs) {
+        await doc.ref.delete();
+      }
+    } catch (err) {
+      console.error(`[AccountDelete] 2FA cleanup failed for ${uid}:`, err?.message || err);
+      errors.push('account_security');
     }
 
     // 5b. Per-chat settings documents that reference this participant.

@@ -16,6 +16,7 @@
     "test:email": "node scripts/test_email.js",
     "test:languages": "node scripts/test_translation_pairs.js",
     "test:media": "node scripts/test_media_cleanup.js",
+    "test:load": "node scripts/loadtest_health.js",
     "backfill:buyers": "node scripts/backfill_buyer_bookings.js",
     "deploy:rules": "node scripts/deploy_firestore_config.cjs",
     "deploy:firestore": "node scripts/deploy_firestore_config.cjs",
