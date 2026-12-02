@@ -4,6 +4,9 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'package:livocal/shared/utils/app_localizations.dart';
+import 'package:livocal/shared/utils/shared_pref.dart';
+
 /// Device-local reminders for CRM follow-ups (no server needed).
 class ReminderService {
   ReminderService._();
@@ -14,6 +17,12 @@ class ReminderService {
 
   static const _channelId = 'livocal_followups';
   static const _channelName = 'Follow-ups';
+
+  /// Notification copy follows the app language saved in preferences.
+  static String _tr(String key, Map<String, String> args) {
+    final lang = SharedPref.instance.getString('app_language') ?? 'en';
+    return AppStrings.get(key, lang, args: args);
+  }
 
   static Future<void> _ensureReady() async {
     if (_ready) return;
@@ -57,8 +66,8 @@ class ReminderService {
 
       await _plugin.zonedSchedule(
         id: id,
-        title: 'Follow up with $clientName',
-        body: '$clientName · Livocal CRM\n$clientName-এর সাথে ফলো-আপ',
+        title: _tr('followUpReminderTitle', {'name': clientName}),
+        body: _tr('followUpReminderBody', {'name': clientName}),
         scheduledDate: tz.TZDateTime.from(at, tz.local),
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
@@ -90,8 +99,8 @@ class ReminderService {
       if (at.isBefore(DateTime.now())) return;
       await _plugin.zonedSchedule(
         id: id,
-        title: 'Invoice $number due today',
-        body: '$clientName · Livocal invoice',
+        title: _tr('invoiceDueTitle', {'number': number}),
+        body: _tr('invoiceDueBody', {'name': clientName}),
         scheduledDate: tz.TZDateTime.from(at, tz.local),
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(

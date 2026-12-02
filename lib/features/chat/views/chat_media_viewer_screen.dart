@@ -14,6 +14,7 @@ import 'package:livocal/shared/services/private_file_service.dart';
 import 'package:livocal/shared/ui/livocal_app_bar.dart';
 import 'package:livocal/theme/text_theme.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/storage_paths.dart';
 import 'package:livocal/theme/app_colors.dart';
 import 'package:open_file_plus/open_file_plus.dart';
@@ -137,10 +138,10 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
-            tabs: const [
-              Tab(text: 'Media'),
-              Tab(text: 'Docs'),
-              Tab(text: 'Links'),
+            tabs: [
+              Tab(text: AppStrings.tr(ref, 'mediaTab')),
+              Tab(text: AppStrings.tr(ref, 'docsTab')),
+              Tab(text: AppStrings.tr(ref, 'linksTab')),
             ],
           ),
         ),
@@ -155,9 +156,12 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
                     child: _mediaMessages.isEmpty
                         ? _buildEmptyState(
                             icon: Icons.photo_library_outlined,
-                            title: 'No media',
-                            subtitle:
-                                'Photos and videos sent to ${widget.contactName} will appear here.',
+                            title: AppStrings.tr(ref, 'noMedia'),
+                            subtitle: AppStrings.tr(
+                              ref,
+                              'noMediaSubtitle',
+                              args: {'name': widget.contactName},
+                            ),
                           )
                         : GridView.builder(
                             physics: const AlwaysScrollableScrollPhysics(),
@@ -252,9 +256,8 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
                     child: _docMessages.isEmpty
                         ? _buildEmptyState(
                             icon: Icons.insert_drive_file_outlined,
-                            title: 'No documents',
-                            subtitle:
-                                'Documents and audio files shared in this chat will appear here.',
+                            title: AppStrings.tr(ref, 'noDocuments'),
+                            subtitle: AppStrings.tr(ref, 'noDocumentsSubtitle'),
                           )
                         : ListView.separated(
                             physics: const AlwaysScrollableScrollPhysics(),
@@ -279,7 +282,8 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
                                   ),
                                 ),
                                 title: Text(
-                                  msg.attachment?.fileName ?? 'File',
+                                  msg.attachment?.fileName ??
+                                      AppStrings.tr(ref, 'fileLabel'),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -292,7 +296,7 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
                                 ),
                                 trailing: IconButton(
                                   icon: const Icon(Icons.open_in_new_rounded),
-                                  tooltip: 'Open document',
+                                  tooltip: AppStrings.tr(ref, 'openDocument'),
                                   onPressed: () => _openDocument(msg),
                                 ),
                                 onTap: () => _handleDocTap(msg),
@@ -308,9 +312,8 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
                     child: _linkMessages.isEmpty
                         ? _buildEmptyState(
                             icon: Icons.link_rounded,
-                            title: 'No links',
-                            subtitle:
-                                'Links shared in this conversation will be listed here.',
+                            title: AppStrings.tr(ref, 'noLinks'),
+                            subtitle: AppStrings.tr(ref, 'noLinksSubtitle'),
                           )
                         : ListView.separated(
                             physics: const AlwaysScrollableScrollPhysics(),
@@ -357,7 +360,11 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
                                       if (context.mounted) {
                                         showSnackBar(
                                           context: context,
-                                          content: 'Could not open URL: $url',
+                                          content: AppStrings.tr(
+                                            ref,
+                                            'couldNotOpenUrl',
+                                            args: {'url': url},
+                                          ),
                                           type: SnacBarType.error,
                                         );
                                       }
@@ -403,7 +410,7 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
     if (fileName == null || fileName.isEmpty) {
       showSnackBar(
         context: context,
-        content: 'File information not available',
+        content: AppStrings.tr(ref, 'fileInfoUnavailable'),
         type: SnacBarType.error,
       );
       return;
@@ -423,7 +430,7 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
               context: context,
               content: result.message.isNotEmpty
                   ? result.message
-                  : 'No app found to open this file',
+                  : AppStrings.tr(ref, 'noAppToOpenFile'),
               type: SnacBarType.info,
             );
           }
@@ -434,7 +441,11 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
           if (mounted) {
             showSnackBar(
               context: context,
-              content: 'Downloading $fileName...',
+              content: AppStrings.tr(
+                ref,
+                'downloadingFile',
+                args: {'name': fileName},
+              ),
               type: SnacBarType.info,
             );
           }
@@ -453,7 +464,7 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
                       context: context,
                       content: result.message.isNotEmpty
                           ? result.message
-                          : 'No app found to open this file',
+                          : AppStrings.tr(ref, 'noAppToOpenFile'),
                       type: SnacBarType.info,
                     );
                   }
@@ -464,7 +475,7 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
               if (mounted) {
                 showSnackBar(
                   context: context,
-                  content: 'Failed to download file',
+                  content: AppStrings.tr(ref, 'downloadFailed'),
                   type: SnacBarType.error,
                 );
               }
@@ -474,7 +485,7 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
           if (mounted) {
             showSnackBar(
               context: context,
-              content: 'File not found on device',
+              content: AppStrings.tr(ref, 'fileNotFoundOnDevice'),
               type: SnacBarType.error,
             );
           }
@@ -485,7 +496,11 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
       if (mounted) {
         showSnackBar(
           context: context,
-          content: 'Could not open file: $e',
+          content: AppStrings.tr(
+            ref,
+            'couldNotOpenFile',
+            args: {'error': '$e'},
+          ),
           type: SnacBarType.error,
         );
       }

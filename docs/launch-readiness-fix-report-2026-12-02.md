@@ -388,11 +388,14 @@ The 24 h sweeper still deletes expired status media.
 
 ## Localization + RTL pass (2026-12-03)
 
-- Added `_phase2Values` to `app_localizations.dart`: 48 new keys for chat
+- Added `_phase2Values` to `app_localizations.dart`: 65 new keys for chat
   settings, contact profile (block/report/disappearing/encryption), signup
-  profile details, and the text status composer, translated into all 7 locales.
+  profile details, the text status composer, the media viewer, and CRM
+  reminder notifications, translated into all 7 locales.
 - Removed hardcoded strings from those screens; report reasons keep canonical
   English values in Firestore while the UI shows localized labels.
+- CRM follow-up and invoice reminders now build their notification title/body
+  in the saved app language instead of shipping an English/Bangla mix.
 - Replaced physical `left`/`right` padding and end-aligned `Positioned` badges
   (send FAB, online dot, profile photo badge, scroll-to-bottom) with directional
   variants for Arabic RTL.
