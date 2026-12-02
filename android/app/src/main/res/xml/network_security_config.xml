@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Managed certificate pinning for the Livocal API domain.
+
+  Pins include the current leaf, its Google Trust Services WE1 intermediate,
+  and the GTS Root R4 root, so a normal leaf renewal does not brick the app.
+  The pin-set expires on 2027-03-31; before that date re-check the chain with:
+    keytool -printcert -sslserver livocal.app:443 -rfc
+  and replace the pins below. After expiry Android stops enforcing the pins.
+  Rollback: remove the pin-set element and ship a new build.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">livocal.app</domain>
+        <domain includeSubdomains="true">www.livocal.app</domain>
+        <pin-set expiration="2027-03-31">
+            <!-- CN=livocal.app -->
+            <pin digest="SHA-256">JQjb9yhVrtwGH9IqGxGbAZcUi2+pT37zzxwbRbiCWu4=</pin>
+            <!-- Google Trust Services WE1 intermediate -->
+            <pin digest="SHA-256">kIdp6NNEd8wsugYyyIYFsi1ylMCED3hZbSR8ZFsa/A4=</pin>
+            <!-- Google Trust Services Root R4 -->
+            <pin digest="SHA-256">mEflZT5enoR1FuXLgYYGqnVEoZvmf9c2bVBpiOjYQ0c=</pin>
+        </pin-set>
+    </domain-config>
+</network-security-config>

@@ -32,6 +32,7 @@ import 'package:livocal/features/settings/services/block_service.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/services/native_channel.dart';
 import 'package:livocal/shared/services/analytics_service.dart';
+import 'package:livocal/shared/services/security_service.dart';
 import 'package:livocal/shared/utils/navigator_key.dart';
 import 'package:livocal/features/freelancer/services/deep_link_service.dart';
 import 'package:livocal/theme/theme.dart';
@@ -125,6 +126,11 @@ Future<void> _bootstrapDeferred() async {
     'crashlytics',
   );
   await _safeBootstrap(AnalyticsService.init, 'analytics');
+  SecurityService.isRooted().then((rooted) {
+    if (!rooted) return;
+    AnalyticsService.log('rooted_device');
+    FirebaseCrashlytics.instance.log('Root/Magisk signal detected');
+  });
 
   // Independent, local-only work in parallel.
   await Future.wait([

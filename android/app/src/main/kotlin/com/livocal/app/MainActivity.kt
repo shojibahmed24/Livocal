@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity: FlutterFragmentActivity() {
     private var secureScreenChannel: MethodChannel? = null
+    private var securityChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,11 +52,45 @@ class MainActivity: FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // Basic root / Magisk detection for a warning (not a hard block).
+        securityChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.livocal.app/security"
+        )
+        securityChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isRooted" -> result.success(isDeviceRooted())
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun isDeviceRooted(): Boolean {
+        if (Build.TAGS?.contains("test-keys") == true) return true
+        val paths = listOf(
+            "/system/app/Superuser.apk",
+            "/sbin/su",
+            "/system/bin/su",
+            "/system/xbin/su",
+            "/data/local/xbin/su",
+            "/data/local/bin/su",
+            "/system/sd/xbin/su",
+            "/system/bin/failsafe/su",
+            "/data/local/su",
+            "/su/bin/su",
+            "/sbin/.magisk",
+            "/data/adb/magisk",
+            "/data/adb/modules"
+        )
+        return paths.any { java.io.File(it).exists() }
     }
 
     override fun onDestroy() {
         secureScreenChannel?.setMethodCallHandler(null)
         secureScreenChannel = null
+        securityChannel?.setMethodCallHandler(null)
+        securityChannel = null
         super.onDestroy()
     }
 }

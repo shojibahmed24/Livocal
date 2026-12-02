@@ -47,7 +47,7 @@
             <data android:scheme="tel" />
         </intent>
     </queries>
-    <application android:label="Livocal" android:name=".LivocalApp" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false">
+    <application android:label="Livocal" android:name=".LivocalApp" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:networkSecurityConfig="@xml/network_security_config">
         <meta-data
             android:name="firebase_crashlytics_collection_enabled"
             android:value="true" />

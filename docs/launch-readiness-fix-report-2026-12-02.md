@@ -145,7 +145,7 @@ plus the multi-language call correction.
 - `flutter analyze`: **0 errors, 0 warnings**, 134 pre-existing info notices.
 - `flutter test`: **189/189 passed**.
 - Debug arm64 APK built: `build/app/outputs/flutter-apk/app-debug.apk`
-  (188 MB, 2026-12-02 15:24). Installed on the TECNO KM6 and launched.
+  (188 MB, 2026-12-02 16:19). Installed on the TECNO KM6 and launched.
 - On-device smoke test:
   - launch OK; no `PigeonUserDetails` or Isar startup error
   - Settings shows the new 2FA/Change number rows and the corrected
@@ -155,8 +155,23 @@ plus the multi-language call correction.
     Home; 2FA disable also verified
   - Request account info opened the Android share sheet with the JSON export
   - Change number screen opens with the current number
+  - Status image posted from the gallery; Firestore contains
+    `mediaUrl=https://livocal.app/api/files/private/status/phone_.../....jpg`
+    (private Supabase proxy, not Cloudinary), and the viewer displayed it
   - (First 2FA attempt failed because the PC clock was 43 s behind; the
     verifier now allows ±60 s clock skew. A real authenticator uses phone time.)
+- Certificate pinning + root detection:
+  - `network_security_config.xml` pins livocal.app to leaf + Google Trust
+    Services WE1 + GTS Root R4, expiry 2027-03-31, with
+    `docs/certificate-pinning-plan.md` rotation/rollback steps.
+  - Native `com.livocal.app/security.isRooted` checks test-keys/su/Magisk;
+    `SecurityService` logs a `rooted_device` signal (warning, not a block).
+  - Scope note: NSC applies to native traffic; Flutter `dart:io` HTTP/WS uses
+    BoringSSL, so full Dart-side pinning needs a custom client later.
+  - Pinning build installed: app launched, Home loaded, no SSL/certificate
+    errors in logcat.
+  - Two-device translated call QA is still pending (needs a second phone with
+    a second account/SIM; emulator image provisioning stalled on this PC).
 - Backend:
   - `node --check server.js` clean
   - `test:languages` 72 languages / sample pairs pass
