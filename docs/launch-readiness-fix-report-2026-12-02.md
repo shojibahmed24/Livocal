@@ -143,7 +143,7 @@ plus the multi-language call correction.
 ## Verification
 
 - `flutter analyze`: **0 errors, 0 warnings**, 134 pre-existing info notices.
-- `flutter test`: **189/189 passed**.
+- `flutter test`: **190/190 passed**.
 - Debug arm64 APK built: `build/app/outputs/flutter-apk/app-debug.apk`
   (188 MB, 2026-12-02 16:19). Installed on the TECNO KM6 and launched.
 - On-device smoke test:
@@ -211,6 +211,7 @@ plus the multi-language call correction.
 - `710afef` fix(2fa): rate-limit login challenge verification
 - `ea311fc` test(auth): cover 2FA challenge and document hardening pass
 - `9bb295f` debug(2fa): log verification failure reasons
+- `738213d` feat(security): managed certificate pins and root detection signal
 
 
 ## Still owner-side (cannot be fixed from this repo)
