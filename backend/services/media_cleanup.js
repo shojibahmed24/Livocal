@@ -83,7 +83,8 @@ export async function deleteCloudinaryUrls(urls, overrides = {}) {
   const auth = Buffer.from(`${apiKey}:${apiSecret}`).toString('base64');
   for (const [type, ids] of byType.entries()) {
     for (const batch of chunk([...ids], 100)) {
-      const query = new URLSearchParams({ public_ids: batch.join(',') });
+      const query = new URLSearchParams();
+      batch.forEach((id) => query.append('public_ids[]', id));
       const res = await fetchImpl(
         `https://api.cloudinary.com/v1_1/${cloudName}/resources/${type}/upload?${query}`,
         {

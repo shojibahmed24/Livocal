@@ -66,7 +66,11 @@ const cloudDeleted = await deleteCloudinaryUrls(
 assert.equal(cloudDeleted, 3);
 assert.equal(calls.length, 2);
 const imageCall = calls.find((c) => c.url.includes('/resources/image/upload'));
-assert.ok(imageCall.url.includes('public_ids=livocal%2Fstatus%2Fa%2Clivocal%2Fstatus%2Fb'));
+const decodedImageUrl = decodeURIComponent(imageCall.url);
+assert.ok(
+  decodedImageUrl.includes('public_ids[]=livocal/status/a') &&
+    decodedImageUrl.includes('public_ids[]=livocal/status/b')
+);
 assert.equal(imageCall.opts.method, 'DELETE');
 assert.ok(imageCall.opts.headers.Authorization.startsWith('Basic '));
 
