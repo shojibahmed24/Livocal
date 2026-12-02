@@ -80,3 +80,45 @@ jobs:
             process.exit(1);
           });
           NODE
+
+      - name: Deploy storage rules through the relay
+        env:
+          RULES_DEPLOY_SECRET: ${{ secrets.RULES_DEPLOY_SECRET || secrets.DIGEST_SECRET }}
+        run: |
+          if [ -z "$RULES_DEPLOY_SECRET" ]; then
+            echo "RULES_DEPLOY_SECRET / DIGEST_SECRET is not configured" >&2
+            exit 1
+          fi
+          node <<'NODE'
+          const fs = require('fs');
+          const storageRules = fs.readFileSync('storage.rules', 'utf8');
+          const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+          (async () => {
+            let lastStatus = 0;
+            for (let attempt = 1; attempt <= 40; attempt += 1) {
+              const res = await fetch('https://livocal.app/api/ops/deploy-storage-rules', {
+                method: 'POST',
+                headers: {
+                  'content-type': 'application/json',
+                  'x-deploy-key': process.env.RULES_DEPLOY_SECRET,
+                },
+                body: JSON.stringify({ storageRules }),
+              });
+              lastStatus = res.status;
+              const text = await res.text();
+              console.log(`attempt ${attempt}: HTTP ${lastStatus}: ${text}`);
+              if (lastStatus === 200) return;
+              if (lastStatus === 401 || lastStatus === 403) {
+                throw new Error('storage rules deploy auth failed');
+              }
+              if (lastStatus !== 404 && lastStatus !== 502) {
+                throw new Error(`storage rules deploy failed with HTTP ${lastStatus}`);
+              }
+              if (attempt < 40) await wait(15000);
+            }
+            throw new Error(`storage rules endpoint did not become ready (last HTTP ${lastStatus})`);
+          })().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          NODE
