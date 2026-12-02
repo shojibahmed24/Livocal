@@ -300,6 +300,29 @@ plus the multi-language call correction.
   `test:admin` 11/11, `test:buyer` 4/4, `test:csv` 7/7 all pass. Backend
   syntax checks pass.
 
+## Phase 1 remediation (2026-12-03)
+
+- Calls are now immutable for billing-relevant fields; only status, connected
+  time and language codes can be updated by participants. Billing ledger rates
+  come from the current pack config (`USD_BDT_RATE` /
+  `GEMINI_MINUTE_COST_USD` overrides), not hardcoded ৳20/120.
+- Public profile links (GitHub, LinkedIn, website, CV, portfolio, case study)
+  only render `http(s)` URLs; JSON-LD escaped; `javascript:`/`data:` links are
+  neutralized. Profile rating aggregates are frozen in rules (server-only).
+- Chat uploads no longer accept `.apk`; non-media private files are served as
+  downloads. Server share tokens use `crypto.randomBytes`.
+- Invoice/proposal pages are noindex (`meta` + `X-Robots-Tag`) and robots.txt
+  blocks `/i/`, `/pr/`, `/room/`, `/buyer/`.
+- Temporary call transcripts (up to 24 h) are now disclosed in privacy/FAQ in
+  all 7 languages.
+- Invite friend points to `https://livocal.app`; app-lock screen has “Forgot
+  PIN? Sign out”; Help has a Terms of Service action.
+- CI now runs the full backend suite and the date-sensitive reschedule fixture
+  was moved to a future date; `@google-cloud/firestore` is an explicit
+  dependency so CI installs it.
+- Tests: Flutter CI green, backend full suite green (rules, packs, pricing,
+  play 15/15, admin 11/11, buyer 4/4, csv 7/7, reschedule 14/14, refund 6/6).
+
 ## Still owner-side (cannot be fixed from this repo)
 
 1. **Play Billing**: enable products + service account, build with
