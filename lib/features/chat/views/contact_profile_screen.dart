@@ -419,11 +419,11 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
                           ),
                           actions: [
                             AppDialogAction(
-                              label: 'CANCEL',
+                              label: AppStrings.tr(ref, 'cancel'),
                               onPressed: () => Navigator.pop(context, false),
                             ),
                             AppDialogAction(
-                              label: 'UNBLOCK',
+                              label: AppStrings.tr(ref, 'unblock'),
                               isPrimary: true,
                               onPressed: () => Navigator.pop(context, true),
                             ),
@@ -433,20 +433,26 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
                           try {
                             await BlockService.unblockContact(widget.other.id);
                             setState(() => _isBlocked = false);
-                            if (mounted) {
+                            if (mounted && context.mounted) {
                               showSnackBar(
                                 context: context,
-                                content:
-                                    '${widget.contactName} has been unblocked',
+                                content: AppStrings.tr(
+                                  ref,
+                                  'unblockedToast',
+                                  args: {'name': widget.contactName},
+                                ),
                                 type: SnacBarType.info,
                               );
                             }
                           } catch (e) {
-                            if (mounted) {
+                            if (mounted && context.mounted) {
                               showSnackBar(
                                 context: context,
-                                content:
-                                    'Failed to unblock. Please check connection.',
+                                content: AppStrings.tr(
+                                  ref,
+                                  'unblockFailed',
+                                  args: {'name': widget.contactName},
+                                ),
                                 type: SnacBarType.error,
                               );
                             }
@@ -473,7 +479,7 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
                   ),
                   _buildActionButton(
                     icon: Icons.search,
-                    label: 'Search',
+                    label: AppStrings.tr(ref, 'searchAction'),
                     color: AppColors.primary,
                     onTap: () {
                       Navigator.pop(context);
@@ -555,9 +561,10 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          const Text(
-                            'Mobile',
-                            style: TextStyle(fontSize: 13, color: Colors.grey),
+                          Text(
+                            AppStrings.tr(ref, 'mobile'),
+                            style: const TextStyle(
+                                fontSize: 13, color: Colors.grey),
                           ),
                         ],
                       ),
@@ -664,9 +671,13 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
                       }
                       showSnackBar(
                         context: context,
-                        content: val
-                            ? 'Notifications muted for ${widget.contactName}'
-                            : 'Notifications unmuted for ${widget.contactName}',
+                        content: AppStrings.tr(
+                          ref,
+                          val
+                              ? 'notificationsMutedFor'
+                              : 'notificationsUnmutedFor',
+                          args: {'name': widget.contactName},
+                        ),
                         type: SnacBarType.info,
                       );
                     },
@@ -680,8 +691,8 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
                       (SharedPref.instance.getBool(
                                   'custom_notif_enabled_${widget.other.id}') ??
                               false)
-                          ? 'Enabled'
-                          : 'Default system tone and vibration',
+                          ? AppStrings.tr(ref, 'enabled')
+                          : AppStrings.tr(ref, 'notifDefaultTone'),
                       style: const TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                     trailing:
@@ -718,8 +729,8 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
                   ListTile(
                     leading: const Icon(Icons.timer_outlined,
                         color: Color(0xFF8A96B2)),
-                    title: const Text('Disappearing messages'),
-                    subtitle: Text(_disappearingTimer,
+                    title: Text(AppStrings.tr(ref, 'disappearingMessages')),
+                    subtitle: Text(_disappearingLabel(_disappearingTimer),
                         style: const TextStyle(fontSize: 12)),
                     trailing:
                         const Icon(Icons.chevron_right, color: Colors.grey),
@@ -926,7 +937,7 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
       if (mounted) {
         showSnackBar(
           context: context,
-          content: 'Could not open device contacts editor',
+          content: AppStrings.tr(ref, 'couldNotOpenContacts'),
           type: SnacBarType.error,
         );
       }
@@ -967,16 +978,22 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
             context: context,
             icon: Icons.person_add_alt_1_rounded,
             iconColor: AppColors.primary,
-            title: 'Not in Address Book',
-            contentText:
-                '${widget.contactName} (${widget.other.phone.getFormattedNumber()}) is not yet saved to your device contacts.',
+            title: AppStrings.tr(ref, 'notInAddressBook'),
+            contentText: AppStrings.tr(
+              ref,
+              'notInAddressBookBody',
+              args: {
+                'name': widget.contactName,
+                'phone': widget.other.phone.getFormattedNumber(),
+              },
+            ),
             actions: [
               AppDialogAction(
-                label: 'CANCEL',
+                label: AppStrings.tr(ref, 'cancel'),
                 onPressed: () => Navigator.pop(context),
               ),
               AppDialogAction(
-                label: 'SAVE TO CONTACTS',
+                label: AppStrings.tr(ref, 'saveToContacts'),
                 isPrimary: true,
                 onPressed: () async {
                   Navigator.pop(context);
@@ -996,7 +1013,7 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
       if (mounted) {
         showSnackBar(
           context: context,
-          content: 'Could not open address book',
+          content: AppStrings.tr(ref, 'couldNotOpenAddressBook'),
           type: SnacBarType.error,
         );
       }
@@ -1008,12 +1025,15 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
       context: context,
       icon: Icons.shield_rounded,
       iconColor: AppColors.primary,
-      title: 'Transport Encryption & Privacy',
-      contentText:
-          'Messages and calls with ${widget.contactName} are protected in transit using authenticated TLS 1.3 and WebRTC DTLS-SRTP encryption.\n\nVoice translations are securely processed in ephemeral server memory via Gemini Multimodal Live API without persistent disk logging.',
+      title: AppStrings.tr(ref, 'transportEncryptionTitle'),
+      contentText: AppStrings.tr(
+        ref,
+        'transportEncryptionBody',
+        args: {'name': widget.contactName},
+      ),
       actions: [
         AppDialogAction(
-          label: 'OK',
+          label: AppStrings.tr(ref, 'ok'),
           isPrimary: true,
           onPressed: () => Navigator.pop(context),
         ),
@@ -1021,11 +1041,23 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
     );
   }
 
+  String _disappearingLabel(String value) {
+    return AppStrings.tr(
+      ref,
+      switch (value) {
+        '24 hours' => 'hours24',
+        '7 days' => 'days7',
+        '90 days' => 'days90',
+        _ => 'off',
+      },
+    );
+  }
+
   void _showDisappearingMessagesDialog() {
-    final options = ['Off', '24 hours', '7 days', '90 days'];
+    const options = ['Off', '24 hours', '7 days', '90 days'];
     showAppDialog(
       context: context,
-      title: 'Disappearing messages',
+      title: AppStrings.tr(ref, 'disappearingMessages'),
       content: RadioGroup<String>(
         groupValue: _disappearingTimer,
         onChanged: (val) {
@@ -1048,7 +1080,11 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
             Navigator.pop(context);
             showSnackBar(
               context: context,
-              content: 'Disappearing messages set to $val',
+              content: AppStrings.tr(
+                ref,
+                'disappearingSetTo',
+                args: {'value': _disappearingLabel(val)},
+              ),
               type: SnacBarType.info,
             );
           }
@@ -1058,7 +1094,7 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
           children: options
               .map(
                 (opt) => RadioListTile<String>(
-                  title: Text(opt),
+                  title: Text(_disappearingLabel(opt)),
                   value: opt,
                 ),
               )
@@ -1067,7 +1103,7 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
       ),
       actions: [
         AppDialogAction(
-          label: 'CANCEL',
+          label: AppStrings.tr(ref, 'cancel'),
           onPressed: () => Navigator.pop(context),
         ),
       ],
@@ -1078,18 +1114,21 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
     if (_isBlocked) {
       final confirmed = await showAppDialog<bool>(
         context: context,
-        title: 'Unblock ${widget.contactName}?',
-        contentText:
-            'Unblocked contacts will be able to call you and send you messages.',
+        title: AppStrings.tr(
+          ref,
+          'unblockName',
+          args: {'name': widget.contactName},
+        ),
+        contentText: AppStrings.tr(ref, 'unblockConfirmBody'),
         icon: Icons.lock_open_rounded,
         iconColor: AppColors.primary,
         actions: [
           AppDialogAction(
-            label: 'CANCEL',
+            label: AppStrings.tr(ref, 'cancel'),
             onPressed: () => Navigator.pop(context, false),
           ),
           AppDialogAction(
-            label: 'UNBLOCK',
+            label: AppStrings.tr(ref, 'unblock'),
             isPrimary: true,
             onPressed: () => Navigator.pop(context, true),
           ),
@@ -1103,7 +1142,11 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
           if (mounted) {
             showSnackBar(
               context: context,
-              content: '${widget.contactName} has been unblocked',
+              content: AppStrings.tr(
+                ref,
+                'unblockedToast',
+                args: {'name': widget.contactName},
+              ),
               type: SnacBarType.info,
             );
           }
@@ -1111,8 +1154,11 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
           if (mounted) {
             showSnackBar(
               context: context,
-              content:
-                  'Failed to unblock ${widget.contactName}. Please check connection.',
+              content: AppStrings.tr(
+                ref,
+                'unblockFailed',
+                args: {'name': widget.contactName},
+              ),
               type: SnacBarType.error,
             );
           }
@@ -1121,18 +1167,21 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
     } else {
       final confirmed = await showAppDialog<bool>(
         context: context,
-        title: 'Block ${widget.contactName}?',
-        contentText:
-            'Blocked contacts will no longer be able to call you or send you messages.',
+        title: AppStrings.tr(
+          ref,
+          'blockName',
+          args: {'name': widget.contactName},
+        ),
+        contentText: AppStrings.tr(ref, 'blockConfirmBody'),
         icon: Icons.block_flipped,
         iconColor: Colors.redAccent,
         actions: [
           AppDialogAction(
-            label: 'CANCEL',
+            label: AppStrings.tr(ref, 'cancel'),
             onPressed: () => Navigator.pop(context, false),
           ),
           AppDialogAction(
-            label: 'BLOCK',
+            label: AppStrings.tr(ref, 'blockAction'),
             isDestructive: true,
             onPressed: () => Navigator.pop(context, true),
           ),
@@ -1151,7 +1200,11 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
           if (mounted) {
             showSnackBar(
               context: context,
-              content: '${widget.contactName} has been blocked',
+              content: AppStrings.tr(
+                ref,
+                'blockedToast',
+                args: {'name': widget.contactName},
+              ),
               type: SnacBarType.info,
             );
           }
@@ -1159,8 +1212,11 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
           if (mounted) {
             showSnackBar(
               context: context,
-              content:
-                  'Failed to block ${widget.contactName}. Please check connection.',
+              content: AppStrings.tr(
+                ref,
+                'blockFailed',
+                args: {'name': widget.contactName},
+              ),
               type: SnacBarType.error,
             );
           }
@@ -1179,10 +1235,24 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
       'Inappropriate content',
       'Other',
     ];
+    String reasonLabel(String value) => AppStrings.tr(
+          ref,
+          switch (value) {
+            'Harassment or abuse' => 'reportReasonHarassment',
+            'Fraud or scam' => 'reportReasonFraud',
+            'Inappropriate content' => 'reportReasonInappropriate',
+            'Other' => 'reportReasonOther',
+            _ => 'reportReasonSpam',
+          },
+        );
 
     showAppDialog(
       context: context,
-      title: 'Report ${widget.contactName}?',
+      title: AppStrings.tr(
+        ref,
+        'reportConfirmTitle',
+        args: {'name': widget.contactName},
+      ),
       icon: Icons.report_problem_outlined,
       iconColor: Colors.redAccent,
       content: StatefulBuilder(
@@ -1217,7 +1287,8 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
                     items: reportReasons.map((r) {
                       return DropdownMenuItem<String>(
                         value: r,
-                        child: Text(r, style: const TextStyle(fontSize: 13.5)),
+                        child: Text(reasonLabel(r),
+                            style: const TextStyle(fontSize: 13.5)),
                       );
                     }).toList(),
                     onChanged: (val) {
@@ -1253,11 +1324,11 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
       ),
       actions: [
         AppDialogAction(
-          label: 'CANCEL',
+          label: AppStrings.tr(ref, 'cancel'),
           onPressed: () => Navigator.pop(context),
         ),
         AppDialogAction(
-          label: 'REPORT',
+          label: AppStrings.tr(ref, 'reportAction'),
           isDestructive: true,
           onPressed: () async {
             Navigator.pop(context);
@@ -1306,22 +1377,25 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
                 }
               }
 
-              if (mounted) {
+              if (mounted && context.mounted) {
                 showSnackBar(
                   context: context,
                   content: alsoBlock
-                      ? 'Report submitted and ${widget.contactName} blocked.'
-                      : 'Report submitted. Thank you for your feedback.',
+                      ? AppStrings.tr(
+                          ref,
+                          'reportSubmittedBlocked',
+                          args: {'name': widget.contactName},
+                        )
+                      : AppStrings.tr(ref, 'reportSubmitted'),
                   type: SnacBarType.info,
                 );
               }
             } catch (e) {
               debugPrint('[ContactProfileScreen] Report error: $e');
-              if (mounted) {
+              if (mounted && context.mounted) {
                 showSnackBar(
                   context: context,
-                  content:
-                      'Failed to submit report. Please check your network and try again.',
+                  content: AppStrings.tr(ref, 'reportFailed'),
                   type: SnacBarType.error,
                 );
               }

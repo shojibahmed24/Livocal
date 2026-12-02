@@ -385,3 +385,18 @@ The 24 h sweeper still deletes expired status media.
   and restored after logout; device locale, then Bangladesh, remain fallbacks.
 - Tests: added a country-restore unit test; localization key parity covers the
   new strings in every locale.
+
+## Localization + RTL pass (2026-12-03)
+
+- Added `_phase2Values` to `app_localizations.dart`: 48 new keys for chat
+  settings, contact profile (block/report/disappearing/encryption), signup
+  profile details, and the text status composer, translated into all 7 locales.
+- Removed hardcoded strings from those screens; report reasons keep canonical
+  English values in Firestore while the UI shows localized labels.
+- Replaced physical `left`/`right` padding and end-aligned `Positioned` badges
+  (send FAB, online dot, profile photo badge, scroll-to-bottom) with directional
+  variants for Arabic RTL.
+- Wallpaper palette names are no longer user-visible raw English; selection
+  collapses to a localized "Solid color" label.
+- `flutter analyze`: 0 errors / 0 warnings (121 info-level lints).
+- `flutter test`: 196 passed, 1 skipped (manual live-TLS check).

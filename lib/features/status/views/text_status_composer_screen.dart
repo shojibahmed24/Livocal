@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/status/models/status_model.dart';
 import 'package:livocal/features/status/services/status_service.dart';
 import 'package:livocal/shared/models/user.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 
-class TextStatusComposerScreen extends StatefulWidget {
+class TextStatusComposerScreen extends ConsumerStatefulWidget {
   final User user;
   const TextStatusComposerScreen({super.key, required this.user});
 
   @override
-  State<TextStatusComposerScreen> createState() =>
+  ConsumerState<TextStatusComposerScreen> createState() =>
       _TextStatusComposerScreenState();
 }
 
-class _TextStatusComposerScreenState extends State<TextStatusComposerScreen> {
+class _TextStatusComposerScreenState
+    extends ConsumerState<TextStatusComposerScreen> {
   final TextEditingController _textController = TextEditingController();
   int _colorIndex = 0;
   bool _isPosting = false;
@@ -56,7 +59,7 @@ class _TextStatusComposerScreenState extends State<TextStatusComposerScreen> {
       if (mounted) {
         showSnackBar(
           context: context,
-          content: 'Status posted successfully',
+          content: AppStrings.tr(ref, 'statusPosted'),
           type: SnacBarType.info,
         );
         Navigator.pop(context, true);
@@ -67,7 +70,11 @@ class _TextStatusComposerScreenState extends State<TextStatusComposerScreen> {
         setState(() => _isPosting = false);
         showSnackBar(
           context: context,
-          content: 'Failed to post status: $e',
+          content: AppStrings.tr(
+            ref,
+            'statusPostFailed',
+            args: {'error': '$e'},
+          ),
           type: SnacBarType.error,
         );
       }
@@ -98,7 +105,8 @@ class _TextStatusComposerScreenState extends State<TextStatusComposerScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white, size: 28),
+                    icon:
+                        const Icon(Icons.close, color: Colors.white, size: 28),
                     onPressed: () => Navigator.pop(context),
                   ),
                   Row(
@@ -107,7 +115,7 @@ class _TextStatusComposerScreenState extends State<TextStatusComposerScreen> {
                         icon: const Icon(Icons.palette_outlined,
                             color: Colors.white, size: 28),
                         onPressed: _cycleColor,
-                        tooltip: 'Change color',
+                        tooltip: AppStrings.tr(ref, 'changeColor'),
                       ),
                     ],
                   ),
@@ -130,9 +138,9 @@ class _TextStatusComposerScreenState extends State<TextStatusComposerScreen> {
                     fontWeight: FontWeight.w600,
                   ),
                   cursorColor: Colors.white,
-                  decoration: const InputDecoration(
-                    hintText: 'Type a status',
-                    hintStyle: TextStyle(
+                  decoration: InputDecoration(
+                    hintText: AppStrings.tr(ref, 'typeAStatus'),
+                    hintStyle: const TextStyle(
                       color: Colors.white60,
                       fontSize: 28,
                       fontWeight: FontWeight.w600,
@@ -144,9 +152,9 @@ class _TextStatusComposerScreenState extends State<TextStatusComposerScreen> {
             ),
 
             // Bottom send button
-            Positioned(
+            PositionedDirectional(
               bottom: 24,
-              right: 24,
+              end: 24,
               child: FloatingActionButton(
                 backgroundColor: Colors.white,
                 onPressed: _isPosting ? null : _submitStatus,

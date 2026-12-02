@@ -836,9 +836,9 @@ class _ActiveCallScreenState extends ConsumerState<ActiveCallScreen> {
                               },
                             ),
                             if (_userScrolledUp)
-                              Positioned(
+                              PositionedDirectional(
                                 bottom: 6,
-                                right: 6,
+                                end: 6,
                                 child: InkWell(
                                   onTap: () {
                                     setState(() => _userScrolledUp = false);

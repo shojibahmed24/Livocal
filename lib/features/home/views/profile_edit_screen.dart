@@ -368,9 +368,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                         color: AppColors.primary,
                       ),
                     ),
-                  Positioned(
+                  PositionedDirectional(
                     bottom: 4,
-                    right: 4,
+                    end: 4,
                     child: GestureDetector(
                       onTap: _chooseImageSource,
                       child: Container(

@@ -109,8 +109,8 @@ class LivocalAvatar extends StatelessWidget {
             child: _core,
           ),
           if (online)
-            Positioned(
-              right: 0,
+            PositionedDirectional(
+              end: 0,
               bottom: 0,
               child: Container(
                 width: size * 0.28,

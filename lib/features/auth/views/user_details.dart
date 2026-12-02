@@ -148,7 +148,7 @@ class _UserProfileCreationPageState
                             height: 8.0,
                           ),
                           Text(
-                            'Camera',
+                            AppStrings.tr(ref, 'camera'),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -163,7 +163,7 @@ class _UserProfileCreationPageState
                             .read(userDetailsControllerProvider.notifier)
                             .setImageFromGallery(context);
 
-                        if (!mounted) return;
+                        if (!context.mounted) return;
                         Navigator.pop(context);
                       },
                       child: Column(
@@ -187,7 +187,7 @@ class _UserProfileCreationPageState
                             height: 8.0,
                           ),
                           Text(
-                            'Gallery',
+                            AppStrings.tr(ref, 'gallery'),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -249,7 +249,7 @@ class _UserProfileCreationPageState
               : AppColors.lightIcon,
         ),
         title: Text(
-          'Profile info',
+          AppStrings.tr(ref, 'profileInfo'),
           style: TextStyle(
             color: Theme.of(context).brightness == Brightness.dark
                 ? AppColors.darkTextPrimary
@@ -299,7 +299,7 @@ class _UserProfileCreationPageState
               children: [
                 const SizedBox(height: 12.0),
                 Text(
-                  'Please provide your name and an optional profile photo',
+                  AppStrings.tr(ref, 'namePrompt'),
                   style: TextStyle(color: colorTheme.greyColor),
                   textAlign: TextAlign.center,
                 ),
@@ -338,7 +338,7 @@ class _UserProfileCreationPageState
                           ),
                           cursorColor: colorTheme.greenColor,
                           decoration: InputDecoration(
-                            hintText: 'Type your name here',
+                            hintText: AppStrings.tr(ref, 'typeYourName'),
                             hintStyle: Theme.of(context)
                                 .textTheme
                                 .bodyLarge!
@@ -386,7 +386,9 @@ class _UserProfileCreationPageState
                         selectedCode: currentCode,
                       );
                       if (picked != null) {
-                        final synced = await CallRepository.setMyLanguageCode(picked.code, isExplicit: true);
+                        final synced = await CallRepository.setMyLanguageCode(
+                            picked.code,
+                            isExplicit: true);
                         if (!synced && context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
@@ -404,7 +406,8 @@ class _UserProfileCreationPageState
                       }
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 12),
                       decoration: BoxDecoration(
                         color: Theme.of(context).brightness == Brightness.dark
                             ? const Color(0xFF16203A)
@@ -416,20 +419,26 @@ class _UserProfileCreationPageState
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.language_rounded, color: AppColors.primary, size: 22),
+                          const Icon(Icons.language_rounded,
+                              color: AppColors.primary, size: 22),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Your Spoken Language (আপনার ভাষা)',
-                                  style: TextStyle(fontSize: 11, color: Colors.grey),
+                                Text(
+                                  AppStrings.tr(ref, 'yourSpokenLanguage'),
+                                  style: const TextStyle(
+                                      fontSize: 11, color: Colors.grey),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  CallLanguageRegistry.fromCode(CallRepository.getMyLanguageCode()).displayLabel,
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                                  CallLanguageRegistry.fromCode(
+                                          CallRepository.getMyLanguageCode())
+                                      .displayLabel,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13.5),
                                 ),
                               ],
                             ),
@@ -446,18 +455,28 @@ class _UserProfileCreationPageState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'How will you use Livocal? (আপনি কীভাবে ব্যবহার করবেন?)',
-                        style: TextStyle(fontSize: 11, color: Colors.grey),
+                      Text(
+                        AppStrings.tr(ref, 'howUseLivocal'),
+                        style:
+                            const TextStyle(fontSize: 11, color: Colors.grey),
                       ),
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          _accountTypeChip('freelancer', 'I offer services'),
-                          _accountTypeChip('buyer', 'I hire freelancers'),
-                          _accountTypeChip('both', 'Both'),
+                          _accountTypeChip(
+                            'freelancer',
+                            AppStrings.tr(ref, 'iOfferServices'),
+                          ),
+                          _accountTypeChip(
+                            'buyer',
+                            AppStrings.tr(ref, 'iHireFreelancers'),
+                          ),
+                          _accountTypeChip(
+                            'both',
+                            AppStrings.tr(ref, 'both'),
+                          ),
                         ],
                       ),
                     ],
@@ -499,7 +518,7 @@ class _UserProfileCreationPageState
                               accountType: _accountType,
                             );
                       },
-                      text: 'Next',
+                      text: AppStrings.tr(ref, 'next'),
                     ),
                   ),
                 ),

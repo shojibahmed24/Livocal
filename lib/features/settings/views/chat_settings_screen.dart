@@ -81,14 +81,14 @@ class _ChatSettingsScreenState extends ConsumerState<ChatSettingsScreen> {
   void _showWallpaperPicker() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final solidColors = [
-      {'name': 'Teal Slate', 'color': 0xFF0A0F1E},
-      {'name': 'Ocean Navy', 'color': 0xFF101D25},
-      {'name': 'Forest Green', 'color': 0xFF0A2E23},
-      {'name': 'Warm Amber', 'color': 0xFF2A1F0D},
-      {'name': 'Deep Purple', 'color': 0xFF20132E},
-      {'name': 'Crimson Dusk', 'color': 0xFF2D1016},
-      {'name': 'Charcoal', 'color': 0xFF121212},
-      {'name': 'Classic Slate', 'color': 0xFF262D31},
+      0xFF0A0F1E,
+      0xFF101D25,
+      0xFF0A2E23,
+      0xFF2A1F0D,
+      0xFF20132E,
+      0xFF2D1016,
+      0xFF121212,
+      0xFF262D31,
     ];
 
     showModalBottomSheet(
@@ -171,7 +171,7 @@ class _ChatSettingsScreenState extends ConsumerState<ChatSettingsScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                   child: Text(
                     AppStrings.tr(ref, 'solidColor').toUpperCase(),
-                    style: TextStyle(
+                    style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: Colors.grey),
@@ -185,24 +185,18 @@ class _ChatSettingsScreenState extends ConsumerState<ChatSettingsScreen> {
                     itemCount: solidColors.length,
                     separatorBuilder: (_, __) => const SizedBox(width: 12),
                     itemBuilder: (_, index) {
-                      final item = solidColors[index];
-                      final colorVal = item['color'] as int;
+                      final colorVal = solidColors[index];
                       return GestureDetector(
                         onTap: () async {
                           final key = 'color_$colorVal';
                           await SharedPref.instance
                               .setString('chat_wallpaper', key);
-                          if (mounted)
-                            setState(() => _wallpaper = item['name'] as String);
+                          if (mounted) setState(() => _wallpaper = key);
                           if (ctx.mounted) Navigator.pop(ctx);
                           if (mounted) {
                             showSnackBar(
                               context: context,
-                              content: AppStrings.tr(
-                                ref,
-                                'wallpaperSetTo',
-                                args: {'name': item['name'] as String},
-                              ),
+                              content: AppStrings.tr(ref, 'wallpaperUpdated'),
                               type: SnacBarType.info,
                             );
                           }
@@ -356,7 +350,19 @@ class _ChatSettingsScreenState extends ConsumerState<ChatSettingsScreen> {
       wallpaperLabel = AppStrings.tr(ref, 'solidColor');
     } else if (_wallpaper.startsWith('/')) {
       wallpaperLabel = AppStrings.tr(ref, 'customPhoto');
+    } else if (_wallpaper == 'Default') {
+      wallpaperLabel = AppStrings.tr(ref, 'defaultText');
+    } else if (_wallpaper == 'Custom Photo') {
+      wallpaperLabel = AppStrings.tr(ref, 'customPhoto');
     }
+    final fontSizeLabel = AppStrings.tr(
+      ref,
+      switch (_fontSize) {
+        'Small' => 'sizeSmall',
+        'Large' => 'sizeLarge',
+        _ => 'sizeMedium',
+      },
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -396,8 +402,8 @@ class _ChatSettingsScreenState extends ConsumerState<ChatSettingsScreen> {
           ),
           SettingsRow(
             icon: Icons.photo_library_outlined,
-            title: 'Media visibility',
-            subtitle: "Show newly downloaded media in your phone's gallery",
+            title: AppStrings.tr(ref, 'mediaVisibility'),
+            subtitle: AppStrings.tr(ref, 'mediaVisibilitySub'),
             showChevron: false,
             trailing: Switch(
               value: _mediaVisibility,
@@ -412,23 +418,23 @@ class _ChatSettingsScreenState extends ConsumerState<ChatSettingsScreen> {
           ),
           SettingsRow(
             icon: Icons.format_size_rounded,
-            title: 'Font size',
-            subtitle: _fontSize,
+            title: AppStrings.tr(ref, 'fontSize'),
+            subtitle: fontSizeLabel,
             onTap: _showFontSizeDialog,
           ),
           const Divider(height: 1),
-          const SettingsSectionHeader(title: 'Chat history'),
+          SettingsSectionHeader(title: AppStrings.tr(ref, 'chatHistory')),
           SettingsRow(
             icon: Icons.delete_sweep_outlined,
-            title: 'Clear all chats',
-            subtitle: 'Delete all messages inside conversations',
+            title: AppStrings.tr(ref, 'clearAllChats'),
+            subtitle: AppStrings.tr(ref, 'clearAllChatsSub'),
             isDestructive: true,
             onTap: _handleClearAllChats,
           ),
           SettingsRow(
             icon: Icons.delete_forever_rounded,
-            title: 'Delete all chats',
-            subtitle: 'Permanently remove all chats and messages',
+            title: AppStrings.tr(ref, 'deleteAllChats'),
+            subtitle: AppStrings.tr(ref, 'deleteAllChatsSub'),
             isDestructive: true,
             onTap: _handleDeleteAllChats,
           ),
