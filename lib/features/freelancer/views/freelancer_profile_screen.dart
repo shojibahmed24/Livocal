@@ -181,7 +181,7 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen> {
             builder: (context, saved, _) {
               if (!saved) return const SizedBox.shrink();
               return Padding(
-                padding: const EdgeInsets.only(right: 14),
+                padding: const EdgeInsetsDirectional.only(end: 14),
                 child: Row(
                   children: [
                     const Icon(

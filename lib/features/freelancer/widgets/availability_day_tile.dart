@@ -78,7 +78,7 @@ class AvailabilityDayTile extends StatelessWidget {
           if (day.enabled)
             if (day.slots.isEmpty)
               Padding(
-                padding: const EdgeInsets.only(left: 2, bottom: 2),
+                padding: const EdgeInsetsDirectional.only(start: 2, bottom: 2),
                 child: Text(
                   t('addSlot'),
                   style: TextStyle(fontSize: 11.5, color: muted),

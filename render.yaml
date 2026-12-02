@@ -57,4 +57,6 @@ services:
         value: livocal24.firebasestorage.app
       - key: RULES_DEPLOY_SECRET
         sync: false
+      - key: ERROR_WEBHOOK_URL
+        sync: false
 
