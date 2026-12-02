@@ -59,6 +59,7 @@ export function renderDeleteAccountPage({ origin, supportEmail }) {
   <ul>
     <li>Financial ledgers required for accounting and tax (call billing, transfers) — kept in anonymised form where the law allows.</li>
     <li>Abuse and safety reports, until the case is closed.</li>
+    <li>A device fingerprint used only to prevent repeated free-trial abuse, not for advertising.</li>
   </ul>
   <p>Nothing else is retained, and retained records are never used for marketing.</p>
 

@@ -58,3 +58,8 @@ jobs:
 
       - name: Syntax Check
         run: node --check server.js
+
+      - name: Translation & media unit checks
+        run: |
+          node scripts/test_translation_pairs.js
+          node scripts/test_media_cleanup.js

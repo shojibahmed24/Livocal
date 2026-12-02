@@ -10320,6 +10320,23 @@ app.post(
       errors.push('feedback');
     }
 
+    // 3g. Buyer support threads opened by this account.
+    try {
+      const snap = await firestoreDb
+        .collection('support_threads')
+        .where('buyerUid', '==', uid)
+        .get();
+      for (const doc of snap.docs) {
+        await firestoreDb.recursiveDelete(doc.ref);
+      }
+    } catch (err) {
+      console.error(
+        `[AccountDelete] Support threads cleanup failed for ${uid}:`,
+        err?.message || err
+      );
+      errors.push('support_threads');
+    }
+
     // 4. Own chat inbox. Messages already delivered to other users' inboxes
     //    remain with the recipient (same behaviour as mainstream messengers).
     try {
