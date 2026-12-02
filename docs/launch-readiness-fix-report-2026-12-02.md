@@ -90,8 +90,11 @@ plus the multi-language call correction.
 
 ## Verification
 
-- `flutter analyze` (changed files): no errors/warnings; pre-existing infos.
+- `flutter analyze`: **0 errors, 0 warnings**, 134 pre-existing info notices.
 - `flutter test`: **189/189 passed**.
+- Debug arm64 APK built: `build/app/outputs/flutter-apk/app-debug.apk`
+  (188 MB, 2026-12-02 06:56). Phone was disconnected at install time, so the
+  on-device smoke test is pending.
 - Backend:
   - `node --check server.js` clean
   - `test:languages` 72 languages / sample pairs pass
@@ -103,6 +106,23 @@ plus the multi-language call correction.
   - `test:csv` 7/7
   - `test:email` 10/10
 - Azure voice proof: bn→hi, hi→ar, es→fr, de→ja, ar→tr pass.
+- Live after deploy:
+  - `/health` shows `geminiConfigured=true`, `translationFallback=gemini`,
+    `androidAppLinksConfigured=true`, `digestConfigured=true`
+  - `/.well-known/assetlinks.json` returns 200 with the debug fingerprint
+  - privacy policy contains Microsoft Azure/Supabase; terms contain the
+    manual-payment/no-escrow text
+  - `/api/account/export` and `/api/admin/feedback` return 401 without auth
+    (routes live, protected)
+
+## Commits
+
+- `eb90418` fix(recharge): clear sender ID when switching to Binance/crypto
+- `78e81b3` feat(relay): any-language fallback, media cleanup, support inbox, multi-device push
+- `088868d` feat(relay): account data export, support-thread cleanup and push token pruning
+- `dec6da3` fix(app): multi-device push, App Links, analytics, data export and safer recharge fields
+- `cb47029` fix(media): use Cloudinary public_ids[] array parameter for deletion
+
 
 ## Still owner-side (cannot be fixed from this repo)
 
