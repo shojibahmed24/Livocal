@@ -27,7 +27,12 @@ import {
   supportReplyEmail,
   waitlistEmail,
 } from './services/email/index.js';
-import { activeProvider, AzureTranslationSession, azurePairSupported } from './services/translation/index.js';
+import { activeProvider, AzureTranslationSession, azurePairSupported, geminiLanguageCode } from './services/translation/index.js';
+import {
+  deleteCloudinaryUrls,
+  deleteMediaUrl,
+  deleteSupabasePrefix,
+} from './services/media_cleanup.js';
 import {
   cleanupExpiredOtps,
   otpDebugStatus,
@@ -420,6 +425,66 @@ if (serviceAccount) {
 }
 
 
+/**
+ * Returns every active FCM token for a user. New builds store an array so a
+ * user can be signed in on more than one device; older builds only stored
+ * `token`, which is still honoured.
+ */
+async function getFcmTokensForUser(uid) {
+  if (!firestoreDb || !uid) return [];
+  try {
+    const snap = await firestoreDb.collection('fcmTokens').doc(uid).get();
+    if (!snap.exists) return [];
+    const data = snap.data() || {};
+    const tokens = new Set();
+    if (Array.isArray(data.tokens)) {
+      data.tokens.forEach((t) => {
+        const token = String(t || '').trim();
+        if (token) tokens.add(token);
+      });
+    }
+    const legacy = String(data.token || '').trim();
+    if (legacy) tokens.add(legacy);
+    return [...tokens];
+  } catch (err) {
+    console.warn('[Push] token lookup failed:', err.message);
+    return [];
+  }
+}
+
+/**
+ * Sends one payload to every device of a user. Returns null when the user has
+ * no token. FCM prunes invalid tokens from `tokens` automatically.
+ */
+async function sendPushToUser(uid, payload) {
+  if (!messagingService) return null;
+  const tokens = await getFcmTokensForUser(uid);
+  if (tokens.length === 0) return null;
+  const { token: _ignored, ...rest } = payload || {};
+  const response = await messagingService.sendEachForMulticast({
+    tokens,
+    ...rest,
+  });
+  // Prune tokens FCM reports as unregistered so the array cannot grow forever.
+  try {
+    const dead = tokens.filter((_, i) => {
+      const code = response.responses?.[i]?.error?.code || '';
+      return (
+        code === 'messaging/registration-token-not-registered' ||
+        code === 'messaging/invalid-registration-token'
+      );
+    });
+    if (dead.length > 0) {
+      await firestoreDb.collection('fcmTokens').doc(uid).update({
+        tokens: FieldValue.arrayRemove(...dead),
+      });
+    }
+  } catch (pruneErr) {
+    console.warn('[Push] token prune failed:', pruneErr.message);
+  }
+  return response;
+}
+
 const app = express();
 app.set('trust proxy', 1); // Trust first-hop reverse proxy (Render / Cloud Run)
 
@@ -756,6 +821,34 @@ app.get('/admin/support', async (req, res) => {
       const bm = Date.parse(b.lastMessageAt || b.createdAt) || 0;
       return bm - am;
     });
+
+    let feedback = [];
+    try {
+      const feedbackSnap = await firestoreDb
+        .collection('feedback')
+        .limit(100)
+        .get();
+      feedback = feedbackSnap.docs
+        .map((doc) => {
+          const data = doc.data() || {};
+          const phone = String(data.phoneNumber || '');
+          const createdAt =
+            data.createdAt?.toDate?.().toISOString?.() ||
+            (typeof data.createdAt === 'string' ? data.createdAt : '');
+          return {
+            id: doc.id,
+            ...data,
+            createdAt,
+            phoneMasked: phone.length >= 4 ? `••••${phone.slice(-4)}` : '',
+          };
+        })
+        .sort(
+          (a, b) =>
+            (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+        );
+    } catch (feedbackErr) {
+      console.warn('[AdminSupport] feedback list failed:', feedbackErr.message);
+    }
     const selectedId = String(req.query.thread || '');
     let selected = null;
     let messages = [];
@@ -775,7 +868,7 @@ app.get('/admin/support', async (req, res) => {
     const csrf = loginCsrf(req, res);
     res.setHeader('Cache-Control', 'no-store');
     return res.type('html').send(
-      renderAdminSupport({ threads, selected, messages, csrf })
+      renderAdminSupport({ threads, selected, messages, feedback, csrf })
     );
   } catch (err) {
     console.error('[AdminSupport] list error:', err.message);
@@ -859,6 +952,26 @@ app.post('/admin/support/:id/resolve', express.urlencoded({ extended: false, lim
     return res.redirect(303, `/admin/support?thread=${encodeURIComponent(req.params.id)}`);
   } catch (err) {
     console.error('[AdminSupport] resolve error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
+app.post('/admin/feedback/:id/resolve', express.urlencoded({ extended: false, limit: '4kb' }), async (req, res) => {
+  if (!currentAdminSession(req)) return res.redirect('/admin/login');
+  if (!firestoreDb) return res.status(503).send('unavailable');
+  if (!verifyCsrf(req, req.body?.csrf)) return res.status(400).send('Session expired');
+  try {
+    await firestoreDb
+      .collection('feedback')
+      .doc(String(req.params.id))
+      .set(
+        { status: 'resolved', resolvedAt: new Date().toISOString() },
+        { merge: true }
+      );
+    logAdminAuthEvent(req, 'feedback_resolve', 'success');
+    return res.redirect(303, '/admin/support');
+  } catch (err) {
+    console.error('[AdminFeedback] resolve error:', err.message);
     return res.status(500).send('error');
   }
 });
@@ -956,6 +1069,12 @@ const ChatMessageNotifySchema = z.object({
 const DeleteMessageNotifySchema = z.object({
   receiverId: z.string().min(1, 'receiverId is required').max(128),
   messageId: z.string().min(1, 'messageId is required').max(128),
+});
+
+const FeedbackSchema = z.object({
+  message: z.string().trim().min(1, 'message is required').max(2000),
+  platform: z.string().trim().max(24).optional(),
+  appVersion: z.string().trim().max(40).optional(),
 });
 
 const MatchContactsSchema = z.object({
@@ -1269,6 +1388,8 @@ app.get('/health', async (req, res) => {
       process.env.AZURE_SPEECH_KEY?.trim() &&
         process.env.AZURE_SPEECH_REGION?.trim()
     ),
+    geminiConfigured: Boolean(GEMINI_API_KEY),
+    translationFallback: 'gemini',
     textModel: TEXT_MODEL,
     proposalProvider: OPENROUTER_API_KEY
       ? 'openrouter'
@@ -1292,6 +1413,9 @@ app.get('/health', async (req, res) => {
     playBillingConfigured: playBillingConfigured(),
     appCheckEnforced: APP_CHECK_ENFORCE,
     publicBaseUrl: CANONICAL_ORIGIN,
+    androidAppLinksConfigured: ANDROID_CERT_SHA256.length > 0,
+    digestConfigured: Boolean(process.env.DIGEST_SECRET?.trim()),
+    supportEmailConfigured: Boolean(process.env.SUPPORT_EMAIL?.trim()),
     privacyRoute: true,
     timestamp: new Date().toISOString(),
   });
@@ -1546,16 +1670,16 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
     <!-- English Content -->
     <div id="content-en">
       <h1>Livocal Privacy Policy</h1>
-      <div class="updated">Last updated: October 2026 | Effective immediately</div>
+      <div class="updated">Last updated: December 2026 | Effective immediately</div>
 
       <p>Welcome to <strong>Livocal</strong> ("we", "our", or "the App"). We are committed to safeguarding your privacy and ensuring your communications remain secure, private, and confidential.</p>
 
       <h2>1. Ephemeral Real-Time Voice Translation</h2>
       <div class="card">
-        <p><strong>Strict Ephemeral Processing:</strong> During live cross-lingual calls, spoken audio is streamed ephemerally in-memory through our secure gateway to Google Gemini Live API for instant speech translation.</p>
+        <p><strong>Strict Ephemeral Processing:</strong> During live cross-lingual calls, spoken audio is streamed ephemerally in-memory through our secure gateway. Voice-to-voice translation is performed by <strong>Microsoft Azure Speech Translation</strong>; where Azure does not support a language pair, <strong>Google Gemini Live</strong> is used as the fallback. Text translation and call summaries use Google Gemini.</p>
         <ul>
           <li>Audio frames are processed entirely in volatile RAM and are <strong>never written to persistent disk storage</strong>.</li>
-          <li>Livocal does <strong>not</strong> use voice data for AI model training or profiling; upstream processing is governed by Google's Gemini API terms.</li>
+          <li>Livocal does <strong>not</strong> use voice data for AI model training or profiling; upstream processing is governed by Microsoft Azure and Google Gemini API terms.</li>
           <li>When both participants speak the same language, the AI interpreter is automatically bypassed for 100% direct peer-to-peer WebRTC audio.</li>
         </ul>
       </div>
@@ -1563,10 +1687,10 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       <h2>2. Information We Collect and Process</h2>
       <ul>
         <li><strong>Account Credentials:</strong> Your verified phone number, processed via Firebase Authentication for secure SMS OTP login.</li>
-        <li><strong>Profile Information:</strong> Optional display name, about text, and avatar photo stored securely in Cloud Firestore and Firebase Storage.</li>
+        <li><strong>Profile Information:</strong> Optional display name, about text, avatar, cover and portfolio media. Profile text is stored in Cloud Firestore; public profile/portfolio images are stored in Cloudinary.</li>
         <li><strong>Contacts (No Harvesting):</strong> When you look up friends on Livocal, only the normalized phone numbers needed for matching are sent to an authenticated server endpoint. We do <em>not</em> store or sell your personal address book.</li>
-        <li><strong>Messages & Media:</strong> Messages and attachments are strictly scoped to the chat participants. Legacy media and ephemeral statuses are access-restricted.</li>
-        <li><strong>Ephemeral Status Updates:</strong> Status stories are automatically purged and deleted after 24 hours.</li>
+        <li><strong>Messages & Media:</strong> Chat messages are scoped to the chat participants. Chat photos, voice notes and documents are stored in a private Supabase bucket and are streamed only to the two participants after authentication. Public profile/portfolio media is public by design.</li>
+        <li><strong>Ephemeral Status Updates:</strong> Status stories and their Cloudinary images are automatically purged by a server-side sweeper after 24 hours.</li>
       </ul>
 
       <h2>3. Device Permissions & Purpose</h2>
@@ -1579,11 +1703,20 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
 
       <h2>4. Security Standards</h2>
       <p>All network traffic between Livocal and backend services is encrypted using <strong>TLS</strong>. Peer-to-peer audio streams use <strong>DTLS-SRTP</strong> encryption. App security PINs are protected using hardware-backed keychains (Android Keystore / iOS Keychain) and stored only as salted hashes.</p>
+      <h2>5. Service Providers</h2>
+      <ul>
+        <li><strong>Microsoft Azure Speech</strong> — voice-to-voice translation.</li>
+        <li><strong>Google Gemini / Google Cloud</strong> — fallback voice translation, text translation and AI summaries.</li>
+        <li><strong>Cloudinary</strong> — public profile, portfolio and status media.</li>
+        <li><strong>Supabase</strong> — private chat attachment storage.</li>
+        <li><strong>Firebase / Google Cloud</strong> — authentication, Firestore and push notifications.</li>
+        <li><strong>Render</strong> — relay and website hosting; <strong>Resend</strong> — transactional email.</li>
+      </ul>
 
-      <h2>5. Data Deletion and Account Removal</h2>
-      <p>You have full ownership of your data. You may delete individual messages, clear chat histories, or permanently delete your account at any time via <strong>Settings &gt; Account &gt; Delete my account</strong>. Account deletion erases your profile, your inbox, attachments you own, and your authentication record. Copies of messages already delivered to another user's inbox remain with that recipient, as with any messaging service.</p>
+      <h2>6. Data Deletion and Account Removal</h2>
+      <p>You have full ownership of your data. You may delete individual messages, clear chat histories, or permanently delete your account at any time via <strong>Settings &gt; Account &gt; Delete my account</strong>. Account deletion erases your profile, your inbox, attachments you own (including private chat files and public profile/portfolio media), freelancer profile, bookings, invoices, proposals, reviews and feedback, and your authentication record. Copies of messages already delivered to another user's inbox remain with that recipient, as with any messaging service.</p>
 
-      <h2>6. Contact Us</h2>
+      <h2>7. Contact Us</h2>
       <p>If you have any questions or privacy inquiries regarding Livocal, please contact our Data Protection Officer at:</p>
       <p><strong>Email:</strong> <a href="mailto:support@livocal.app">support@livocal.app</a></p>
     </div>
@@ -1597,10 +1730,10 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
 
       <h2>১. ক্ষণস্থায়ী লাইভ ভয়েস অনুবাদ</h2>
       <div class="card">
-        <p><strong>সম্পূর্ণ ক্ষণস্থায়ী প্রসেসিং:</strong> লাইভ দ্বিভাষিক কলের সময়, ব্যবহারকারীর কথ্য অডিও তাৎক্ষণিক অনুবাদের জন্য Google Gemini Multimodal Live API-এর মাধ্যমে শুধুমাত্র ক্ষণস্থায়ী সুরক্ষিত র‍্যামে (RAM) প্রক্রিয়া করা হয়।</p>
+        <p><strong>সম্পূর্ণ ক্ষণস্থায়ী প্রসেসিং:</strong> লাইভ দ্বিভাষিক কলের সময়, ব্যবহারকারীর কথ্য অডিও শুধুমাত্র ক্ষণস্থায়ী সুরক্ষিত র‍্যামে (RAM) প্রক্রিয়া করা হয়। ভয়েস-টু-ভয়েস অনুবাদ করে <strong>Microsoft Azure Speech Translation</strong>; Azure কোনো ভাষা জোড়া সমর্থন না করলে ফলব্যাক হিসেবে <strong>Google Gemini Live</strong> ব্যবহার করা হয়। টেক্সট অনুবাদ ও কল সারাংশে Google Gemini ব্যবহৃত হয়।</p>
         <ul>
           <li>কথোপকথনের অডিও ফ্রেম কখনোই <strong>কোনো স্থায়ী ডিস্ক স্টোরেজে সংরক্ষণ বা রেকর্ড করা হয় না</strong>।</li>
-          <li>Livocal আপনার ভয়েস ডেটা <strong>এআই মডেল প্রশিক্ষণ বা প্রোফাইলিং-এ ব্যবহার করে না</strong>; আপনার কথা Google-এর Gemini API শর্তাবলী অনুযায়ী প্রক্রিয়া হয়।</li>
+          <li>Livocal আপনার ভয়েস ডেটা <strong>এআই মডেল প্রশিক্ষণ বা প্রোফাইলিং-এ ব্যবহার করে না</strong>; আপনার কথা Microsoft Azure ও Google Gemini API শর্তাবলী অনুযায়ী প্রক্রিয়া হয়।</li>
           <li>কলের উভয় পক্ষ একই ভাষায় কথা বললে, এআই অনুবাদক স্বয়ংক্রিয়ভাবে বাইপাস হয়ে ১০০% সরাসরি P2P WebRTC সংযোগে চলে।</li>
         </ul>
       </div>
@@ -1608,10 +1741,10 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       <h2>২. যে সকল তথ্য আমরা সংগ্রহ ও প্রক্রিয়া করি</h2>
       <ul>
         <li><strong>অ্যাকাউন্ট প্রমাণীকরণ:</strong> আপনার যাচাইকৃত ফোন নম্বর, যা Firebase Authentication-এর মাধ্যমে সুরক্ষিত SMS OTP লগইনে ব্যবহৃত হয়।</li>
-        <li><strong>প্রোফাইল তথ্য:</strong> আপনার ডিসপ্লে নাম, স্ট্যাটাস বায়ো এবং প্রোফাইল ছবি যা Cloud Firestore ও Firebase Storage-এ সুরক্ষিত থাকে।</li>
+        <li><strong>প্রোফাইল তথ্য:</strong> আপনার ডিসপ্লে নাম, স্ট্যাটাস বায়ো, প্রোফাইল ছবি, কভার ও পোর্টফোলিও মিডিয়া। প্রোফাইল টেক্সট Cloud Firestore-এ এবং পাবলিক প্রোফাইল/পোর্টফোলিও ছবি Cloudinary-তে সংরক্ষিত থাকে।</li>
         <li><strong>কন্টাক্ট তালিকা (হার্ভেস্টিং নয়):</strong> বন্ধুদের খুঁজে পেতে শুধু প্রয়োজনীয় ফোন নম্বর স্বাভাবিক (normalize) করে নিরাপদ সার্ভার এন্ডপয়েন্টে পাঠানো হয়। আপনার সম্পূর্ণ অ্যাড্রেস বুক সংরক্ষণ বা কারো কাছে বিক্রি করা হয় না।</li>
-        <li><strong>মেসেজ ও মিডিয়া:</strong> চ্যাট মেসেজ এবং ফাইল শুধুমাত্র চ্যাট অংশগ্রহণকারীদের মধ্যেই সীমাবদ্ধ থাকে।</li>
-        <li><strong>২৪-ঘণ্টার স্ট্যাটাস:</strong> যেকোনো স্ট্যাটাস পোস্ট প্রকাশের ২৪ ঘণ্টা পর স্বয়ংক্রিয়ভাবে স্থায়ীভাবে মুছে ফেলা হয়।</li>
+        <li><strong>মেসেজ ও মিডিয়া:</strong> চ্যাট মেসেজ শুধুমাত্র চ্যাট অংশগ্রহণকারীদের মধ্যেই সীমাবদ্ধ। চ্যাটের ছবি, ভয়েস নোট ও ডকুমেন্ট প্রাইভেট Supabase বাকেটে থাকে এবং শুধু দুই অংশগ্রহণকারী authentication-এর পর দেখতে পারেন। পাবলিক প্রোফাইল/পোর্টফোলিও মিডিয়া স্বাভাবিকভাবেই পাবলিক।</li>
+        <li><strong>২৪-ঘণ্টার স্ট্যাটাস:</strong> স্ট্যাটাস পোস্ট এবং তার Cloudinary ছবি সার্ভার-সাইড sweeper দ্বারা ২৪ ঘণ্টা পর স্থায়ীভাবে মুছে ফেলা হয়।</li>
       </ul>
 
       <h2>৩. ডিভাইসের অনুমতিসমূহ ও ব্যবহারের উদ্দেশ্য</h2>
@@ -1626,7 +1759,7 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       <p>অ্যাপ এবং সার্ভারের মধ্যকার সমস্ত যোগাযোগ <strong>TLS</strong> দ্বারা এনক্রিপ্ট করা। সরাসরি অডিও স্ট্রিমগুলো <strong>DTLS-SRTP</strong> এনক্রিপশন ব্যবহার করে। অ্যাপ সিকিউরিটি পিন ডিভাইসের হার্ডওয়্যার-সমর্থিত Keystore/Keychain-এ শুধুমাত্র সল্টেড হ্যাশ হিসেবে সংরক্ষিত হয়।</p>
 
       <h2>৫. অ্যাকাউন্ট ও ডেটা অপসারণ</h2>
-      <p>আপনার তথ্যের সম্পূর্ণ নিয়ন্ত্রণ আপনার হাতে। আপনি যেকোনো সময় নির্দিষ্ট বার্তা মুছতে, চ্যাট হিস্ট্রি পরিষ্কার করতে বা <strong>Settings &gt; Account &gt; Delete my account</strong> থেকে আপনার অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলতে পারেন। অ্যাকাউন্ট মুছলে আপনার প্রোফাইল, ইনবক্স, আপনার মালিকানাধীন অ্যাটাচমেন্ট এবং লগইন রেকর্ড মুছে যায়। অন্য ব্যবহারকারীর ইনবক্সে ইতিমধ্যে পৌঁছে যাওয়া বার্তার কপি তাদের কাছে থাকে।</p>
+      <p>আপনার তথ্যের সম্পূর্ণ নিয়ন্ত্রণ আপনার হাতে। আপনি যেকোনো সময় নির্দিষ্ট বার্তা মুছতে, চ্যাট হিস্ট্রি পরিষ্কার করতে বা <strong>Settings &gt; Account &gt; Delete my account</strong> থেকে আপনার অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলতে পারেন। অ্যাকাউন্ট মুছলে আপনার প্রোফাইল, ইনবক্স, আপনার মালিকানাধীন অ্যাটাচমেন্ট (প্রাইভেট চ্যাট ফাইল ও পাবলিক প্রোফাইল/পোর্টফোলিও মিডিয়া), ফ্রিল্যান্সার প্রোফাইল, বুকিং, ইনভয়েস, প্রপোজাল, রিভিউ, ফিডব্যাক এবং লগইন রেকর্ড মুছে যায়। অন্য ব্যবহারকারীর ইনবক্সে ইতিমধ্যে পৌঁছে যাওয়া বার্তার কপি তাদের কাছে থাকে।</p>
 
       <h2>৬. যোগাযোগ</h2>
       <p>গোপনীয়তা সংক্রান্ত যেকোনো জিজ্ঞাসা বা প্রশ্নের জন্য আমাদের ডেটা সুরক্ষা কর্মকর্তার সাথে যোগাযোগ করুন:</p>
@@ -2201,8 +2334,14 @@ app.get('/manifest.webmanifest', (req, res) => {
 });
 
 // ── Site plumbing: favicon, robots, sitemap, Android App Links ─────────────
-const ANDROID_CERT_SHA256 = (process.env.ANDROID_CERT_SHA256 || '')
-  .split(',')
+const ANDROID_CERT_SHA256 = [
+  process.env.ANDROID_CERT_SHA256 || '',
+  // Debug builds from this repo are signed with the local debug keystore.
+  // Add the Play App Signing SHA-256 in ANDROID_CERT_SHA256 before release.
+  process.env.ANDROID_DEBUG_CERT_SHA256 ||
+    '13:D8:8D:D7:CE:5D:72:A6:07:99:AF:E0:2F:FF:73:01:92:00:3D:04:4F:AD:90:18:B1:13:1D:5D:AD:F0:31:18',
+]
+  .flatMap((value) => String(value).split(','))
   .map((value) => value.trim())
   .filter(Boolean);
 
@@ -3058,22 +3197,17 @@ app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
 
     try {
       if (messagingService) {
-        const tokenDoc = await firestoreDb.collection('fcmTokens').doc(host.uid).get();
-        const token = tokenDoc.exists ? tokenDoc.data().token : null;
-        if (token) {
-          await messagingService.send({
-            token,
-            notification: {
-              title: 'New booking request',
-              body: `${guestName} · ${startAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`,
-            },
-            data: { type: 'BOOKING_REQUEST', bookingId: created.id },
-            android: {
-              priority: 'high',
-              notification: { channelId: 'livocal_messages', defaultSound: true },
-            },
-          });
-        }
+        await sendPushToUser(host.uid, {
+          notification: {
+            title: 'New booking request',
+            body: `${guestName} · ${startAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+          },
+          data: { type: 'BOOKING_REQUEST', bookingId: created.id },
+          android: {
+            priority: 'high',
+            notification: { channelId: 'livocal_messages', defaultSound: true },
+          },
+        });
       }
     } catch (pushErr) {
       console.error('[Booking] push failed:', pushErr.message);
@@ -3983,25 +4117,17 @@ app.post('/buyer/bookings/:id/cancel', requireBuyerPage, async (req, res) => {
       // is backgrounded instead of waiting for the next inbox refresh.
       try {
         if (messagingService && booking.hostUid) {
-          const tokenDoc = await firestoreDb
-            .collection('fcmTokens')
-            .doc(booking.hostUid)
-            .get();
-          const token = tokenDoc.exists ? tokenDoc.data()?.token : null;
-          if (token) {
-            await messagingService.send({
-              token,
-              notification: {
-                title: 'Booking cancelled',
-                body: `${booking.buyerName || 'A buyer'} cancelled the booking.`,
-              },
-              data: {
-                type: 'BOOKING_CANCELLED',
-                bookingId: String(req.params.id),
-              },
-              android: { priority: 'high' },
-            });
-          }
+          await sendPushToUser(booking.hostUid, {
+            notification: {
+              title: 'Booking cancelled',
+              body: `${booking.buyerName || 'A buyer'} cancelled the booking.`,
+            },
+            data: {
+              type: 'BOOKING_CANCELLED',
+              bookingId: String(req.params.id),
+            },
+            android: { priority: 'high' },
+          });
         }
       } catch (pushErr) {
         console.warn('[Buyer] cancel push failed:', pushErr.message);
@@ -4106,25 +4232,17 @@ app.post(
       // also live-refreshes through Firestore when it is open.
       try {
         if (messagingService && booking.hostUid) {
-          const tokenDoc = await firestoreDb
-            .collection('fcmTokens')
-            .doc(booking.hostUid)
-            .get();
-          const token = tokenDoc.exists ? tokenDoc.data()?.token : null;
-          if (token) {
-            await messagingService.send({
-              token,
-              notification: {
-                title: 'New reschedule request',
-                body: 'A buyer requested a new time for a booking.',
-              },
-              data: {
-                type: 'RESCHEDULE_REQUEST',
-                bookingId: booking.id,
-              },
-              android: { priority: 'high' },
-            });
-          }
+          await sendPushToUser(booking.hostUid, {
+            notification: {
+              title: 'New reschedule request',
+              body: 'A buyer requested a new time for a booking.',
+            },
+            data: {
+              type: 'RESCHEDULE_REQUEST',
+              bookingId: booking.id,
+            },
+            android: { priority: 'high' },
+          });
         }
       } catch (pushErr) {
         console.warn('[Buyer] reschedule push failed:', pushErr.message);
@@ -4603,9 +4721,6 @@ app.post('/api/digest/run', async (req, res) => {
     let sent = 0;
     for (const [hostUid, rows] of byHost.entries()) {
       try {
-        const tokenDoc = await firestoreDb.collection('fcmTokens').doc(hostUid).get();
-        const token = tokenDoc.exists ? tokenDoc.data().token : null;
-        if (!token) continue;
         const first = rows
           .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))[0];
         const time = new Date(first.startAt).toLocaleTimeString('en-GB', {
@@ -4613,8 +4728,7 @@ app.post('/api/digest/run', async (req, res) => {
           minute: '2-digit',
           timeZone: 'Asia/Dhaka',
         });
-        await messagingService.send({
-          token,
+        const result = await sendPushToUser(hostUid, {
           notification: {
             title: `Today: ${rows.length} booking${rows.length > 1 ? 's' : ''}`,
             body: `${first.guestName || 'Guest'} at ${time}`,
@@ -4625,7 +4739,7 @@ app.post('/api/digest/run', async (req, res) => {
             notification: { channelId: 'livocal_messages', defaultSound: true },
           },
         });
-        sent += 1;
+        if (result) sent += 1;
       } catch (pushErr) {
         console.error('[Digest] push failed:', pushErr.message);
       }
@@ -4697,7 +4811,10 @@ app.get(['/terms-of-service', '/terms'], (req, res) => {
     </section>
     <section>
       <h2>5. Translation minutes and payments</h2>
-      <p>Translated calls use prepaid minutes. Free trial minutes and premium minutes are shown in the app. Purchases are processed by Google Play; refunds follow Google Play policy. Minutes are non-transferable and expire as shown at purchase.</p>
+      <p>Translated calls use prepaid minutes. Free trial minutes and premium minutes are shown in the app. Purchases may be completed through Google Play Billing where available, or through the manual bKash, Nagad, Binance Pay or USDT gateways shown in the app. Manual payments are verified by our team before minutes are credited.</p>
+      <p>Google Play purchases follow Google Play's refund policy. For manual payments, unused minutes may be refunded within 7 days of purchase by contacting support; blockchain network fees are non-refundable. Minutes are non-transferable and expire as shown at purchase.</p>
+      <p><strong>No escrow:</strong> Livocal is not a party to agreements between freelancers and clients and does not hold client funds in escrow. Payments made directly between users are at their own risk. Use the in-app report and support tools if a dispute arises.</p>
+      <p><strong>Crypto notice:</strong> USDT/Binance Pay availability depends on your local law and the policies of your wallet or exchange. You are responsible for confirming that crypto payments are lawful where you live.</p>
     </section>
     <section>
       <h2>6. Privacy</h2>
@@ -4809,24 +4926,11 @@ app.post(
         }
       }
 
-      // 2. Authoritative target lookup: Server fetches recipient's FCM token from fcmTokens collection
-      let token = null;
-      if (firestoreDb) {
-        const tokenDoc = await firestoreDb.collection('fcmTokens').doc(targetUserId).get();
-        if (tokenDoc.exists) {
-          token = tokenDoc.data().token;
-        }
-      }
-
-      if (!token) {
-        return res.status(404).json({ error: 'Target user has no registered FCM push token' });
-      }
-
+      // 2. Authoritative target lookup: every device token for the recipient.
       // Data-only, high-priority message: the Flutter background isolate must
       // run to show CallKit. Adding an android.notification block lets the OS
       // draw the notification itself and can skip the background handler.
       const message = {
-        token,
         data: {
           type: 'INCOMING_CALL',
           callId: String(callId),
@@ -4851,8 +4955,11 @@ app.post(
         },
       };
 
-      const response = await messagingService.send(message);
-      res.json({ success: true, messageId: response });
+      const response = await sendPushToUser(targetUserId, message);
+      if (!response) {
+        return res.status(404).json({ error: 'Target user has no registered FCM push token' });
+      }
+      res.json({ success: true, sent: response.successCount });
     } catch (err) {
       console.error('FCM Call Notify Send Error:', err.message);
       res.status(500).json({ error: 'Failed to send incoming call notification' });
@@ -4919,16 +5026,9 @@ app.post(
         }
       }
 
-      // 2. Authoritative target lookup: Server fetches recipient's FCM token from fcmTokens collection
-      let targetToken = null;
-      if (firestoreDb) {
-        const doc = await firestoreDb.collection('fcmTokens').doc(receiverId).get();
-        if (doc.exists) {
-          targetToken = doc.data().token;
-        }
-      }
-
-      if (!targetToken) {
+      // 2. Authoritative target lookup: every device token for the recipient.
+      const targetTokens = await getFcmTokensForUser(receiverId);
+      if (targetTokens.length === 0) {
         return res.status(404).json({ error: 'Recipient has no registered FCM push token' });
       }
 
@@ -4989,7 +5089,6 @@ app.post(
 
       // If contact is muted by recipient, send a silent data-only push without system tray notification
       const payload = {
-        token: targetToken,
         ...(isMutedByRecipient
           ? {}
           : {
@@ -5017,11 +5116,158 @@ app.post(
         },
       };
 
-      const result = await messagingService.send(payload);
-      res.json({ success: true, messageId: result });
+      const result = await sendPushToUser(receiverId, payload);
+      res.json({ success: true, sent: result?.successCount || 0 });
     } catch (err) {
       console.error('Chat FCM Error:', err.message);
       res.status(500).json({ error: 'Failed to send chat notification' });
+    }
+  }
+);
+
+// One-click personal data export (GDPR/CCPA). Returns a JSON file containing
+// the account document, own chat inbox, calls, statuses, bookings, reviews,
+// feedback and public freelancer profile. Media files are not inlined; their
+// URLs are included.
+function jsonSafe(value, depth = 0) {
+  if (depth > 8) return null;
+  if (value == null) return value;
+  if (typeof value?.toDate === 'function') {
+    try {
+      return value.toDate().toISOString();
+    } catch (_) {
+      return null;
+    }
+  }
+  if (Array.isArray(value)) return value.map((v) => jsonSafe(v, depth + 1));
+  if (typeof value === 'object') {
+    const out = {};
+    for (const [key, val] of Object.entries(value)) {
+      out[key] = jsonSafe(val, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
+
+app.get('/api/account/export', apiLimiter, authenticateRequest, async (req, res) => {
+  const uid = req.user?.uid;
+  if (!uid) return res.status(401).json({ error: 'Unauthorized' });
+  if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
+  try {
+    const userRef = firestoreDb.collection('users').doc(uid);
+    const [userSnap, profileSnap, walletSnap, chatsSnap, statusesSnap] =
+      await Promise.all([
+        userRef.get(),
+        firestoreDb.collection('profiles').doc(uid).get(),
+        userRef.collection('wallet').doc('current').get(),
+        firestoreDb.collection('chats').doc(uid).collection('messages').limit(5000).get(),
+        firestoreDb.collection('statuses').where('userId', '==', uid).limit(500).get(),
+      ]);
+
+    const byField = async (collection, field, limit = 1000) => {
+      const snap = await firestoreDb
+        .collection(collection)
+        .where(field, '==', uid)
+        .limit(limit)
+        .get();
+      return snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+    };
+
+    const [callsAsCaller, callsAsCallee, bookingsAsHost, bookingsAsBuyer] =
+      await Promise.all([
+        byField('calls', 'callerId', 1000),
+        byField('calls', 'calleeId', 1000),
+        byField('bookings', 'hostUid', 1000),
+        byField('bookings', 'buyerUid', 1000),
+      ]);
+    const [reviewsWritten, reviewsAbout, feedback] = await Promise.all([
+      byField('reviews', 'raterUid', 1000),
+      byField('reviews', 'targetUid', 1000),
+      byField('feedback', 'userId', 500),
+    ]);
+
+    const calls = new Map();
+    [...callsAsCaller, ...callsAsCallee].forEach((row) => calls.set(row.id, row));
+    const bookings = new Map();
+    [...bookingsAsHost, ...bookingsAsBuyer].forEach((row) => bookings.set(row.id, row));
+    const reviews = new Map();
+    [...reviewsWritten, ...reviewsAbout].forEach((row) => reviews.set(row.id, row));
+
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      uid,
+      account: userSnap.exists ? userSnap.data() : null,
+      wallet: walletSnap.exists ? walletSnap.data() : null,
+      publicProfile: profileSnap.exists ? profileSnap.data() : null,
+      chats: chatsSnap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) })),
+      statuses: statusesSnap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) })),
+      calls: [...calls.values()],
+      bookings: [...bookings.values()],
+      reviews: [...reviews.values()],
+      feedback,
+    };
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="livocal-account-export.json"'
+    );
+    return res.send(JSON.stringify(jsonSafe(payload), null, 2));
+  } catch (err) {
+    console.error('[AccountExport] failed:', err.message);
+    return res.status(500).json({ error: 'export_failed' });
+  }
+});
+
+// In-app "Contact support" message. Stored for the admin inbox AND emailed to
+// the support address so a message can never sit unseen in Firestore.
+app.post(
+  '/api/feedback',
+  apiLimiter,
+  authenticateRequest,
+  validateBody(FeedbackSchema),
+  async (req, res) => {
+    if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'Unauthorized' });
+    const message = String(req.body.message || '').trim();
+    try {
+      const ref = await firestoreDb.collection('feedback').add({
+        userId: uid,
+        phoneNumber: String(req.user.phone_number || ''),
+        message,
+        platform: String(req.body.platform || '').slice(0, 24),
+        appVersion: String(req.body.appVersion || '').slice(0, 40),
+        status: 'open',
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      const support = process.env.SUPPORT_EMAIL?.trim() || 'support@livocal.app';
+      const safe = message
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+      void sendEmailOnce({
+        firestore: firestoreDb,
+        dedupeKey: `feedback_${ref.id}`,
+        to: support,
+        subject: 'New Livocal support message',
+        html: `<p><strong>From:</strong> ${uid} ${req.user.phone_number ? `(${req.user.phone_number})` : ''}</p>
+               <p><strong>App:</strong> ${String(req.body.platform || '')} ${String(req.body.appVersion || '')}</p>
+               <p>${safe.replace(/\n/g, '<br>')}</p>
+               <p><a href="https://livocal.app/admin/support">Open the admin inbox</a></p>`,
+        text: `From: ${uid}\n${message}\n\nhttps://livocal.app/admin/support`,
+        tag: 'support',
+      }).catch((err) =>
+        console.warn('[Feedback] email notification failed:', err.message)
+      );
+
+      return res.json({ ok: true, id: ref.id });
+    } catch (err) {
+      console.error('[Feedback] save error:', err.message);
+      return res.status(500).json({ error: 'save_failed' });
     }
   }
 );
@@ -5050,13 +5296,35 @@ app.post(
         return res.status(404).json({ error: 'Recipient user not found' });
       }
 
-      const targetToken = recipientDoc.data()?.fcmToken;
-      if (!targetToken) {
-        return res.status(200).json({ success: true, message: 'Recipient has no push token' });
+      // Remove the media bytes too. Only the sender's own attachment may be
+      // deleted; a recipient cannot use this route to erase someone else's file.
+      try {
+        const msgSnap = await firestoreDb
+          .collection('chats')
+          .doc(receiverId)
+          .collection('messages')
+          .doc(messageId)
+          .get();
+        const msg = msgSnap.data();
+        const url = String(msg?.attachment?.url || '');
+        const ownedByCaller = String(msg?.senderId || '') === String(callerUid);
+        const privatePath = '/api/files/private/';
+        const allowed =
+          url &&
+          ownedByCaller &&
+          (!url.includes(privatePath) ||
+            url.includes(`${privatePath}chat/${callerUid}/`));
+        if (allowed) {
+          await deleteMediaUrl(url);
+        }
+      } catch (mediaErr) {
+        console.warn(
+          '[DeleteNotify] media cleanup failed:',
+          mediaErr?.message || mediaErr
+        );
       }
 
-      const fcmPayload = {
-        token: targetToken,
+      const result = await sendPushToUser(receiverId, {
         data: {
           type: 'DELETE_MESSAGE',
           messageId: String(messageId),
@@ -5065,9 +5333,10 @@ app.post(
         android: {
           priority: 'high',
         },
-      };
-
-      await messagingService.send(fcmPayload);
+      });
+      if (!result) {
+        return res.status(200).json({ success: true, message: 'Recipient has no push token' });
+      }
       return res.status(200).json({ success: true, message: 'Delete sync notification dispatched' });
     } catch (err) {
       console.error('[DeleteNotify] Failed to dispatch delete message push:', err.message);
@@ -8068,6 +8337,15 @@ async function purgeExpiredMessagesCore() {
 
       const purgedIds = [];
       for (const mDoc of msgsSnap.docs) {
+        try {
+          const url = String(mDoc.data()?.attachment?.url || '');
+          if (url) await deleteMediaUrl(url);
+        } catch (mediaErr) {
+          console.warn(
+            `[DisappearingMessages] media cleanup ${mDoc.id}:`,
+            mediaErr?.message || mediaErr
+          );
+        }
         await mDoc.ref.delete();
         purgedIds.push(mDoc.id);
         deletedCount++;
@@ -8077,22 +8355,16 @@ async function purgeExpiredMessagesCore() {
       const recipientUid = chatDoc.id;
       if (purgedIds.length > 0) {
         try {
-          const userDoc = await firestoreDb.collection('users').doc(recipientUid).get();
-          const fcmToken = userDoc.data()?.fcmToken;
-          if (fcmToken) {
-            const messaging = getMessaging();
-            await messaging.send({
-              token: fcmToken,
-              data: {
-                type: 'PURGE_EXPIRED',
-                messageId: purgedIds[0],
-                messageIds: JSON.stringify(purgedIds),
-              },
-              android: { priority: 'high' },
-            }).catch(e => console.warn(`[PurgePush] Error sending to ${recipientUid}:`, e.message));
-          }
+          await sendPushToUser(recipientUid, {
+            data: {
+              type: 'PURGE_EXPIRED',
+              messageId: purgedIds[0],
+              messageIds: JSON.stringify(purgedIds),
+            },
+            android: { priority: 'high' },
+          });
         } catch (pushErr) {
-          console.warn(`[PurgePush] FCM lookup failed for ${recipientUid}:`, pushErr.message);
+          console.warn(`[PurgePush] FCM send failed for ${recipientUid}:`, pushErr.message);
         }
       }
     }
@@ -8113,6 +8385,53 @@ setInterval(async () => {
 }, 10 * 60 * 1000);
 
 /**
+ * Deletes status stories older than 24 hours together with their Cloudinary
+ * image. Firestore expiry alone left the public asset online forever.
+ */
+async function purgeExpiredStatusesCore() {
+  if (!firestoreDb) return 0;
+  const cutoff = Timestamp.fromMillis(Date.now() - 24 * 60 * 60 * 1000);
+  let deleted = 0;
+  try {
+    const snap = await firestoreDb
+      .collection('statuses')
+      .where('timestamp', '<', cutoff)
+      .limit(200)
+      .get();
+    for (const doc of snap.docs) {
+      const mediaUrl = doc.data()?.mediaUrl;
+      try {
+        if (mediaUrl) await deleteMediaUrl(mediaUrl);
+        await doc.ref.delete();
+        deleted++;
+      } catch (err) {
+        console.warn(
+          `[StatusCleanup] Could not delete status ${doc.id}:`,
+          err?.message || err
+        );
+      }
+    }
+  } catch (err) {
+    console.warn('[StatusCleanup] query failed:', err.message);
+  }
+  return deleted;
+}
+
+setInterval(async () => {
+  try {
+    const count = await purgeExpiredStatusesCore();
+    if (count > 0) {
+      console.log(`[StatusCleanup] Purged ${count} expired status update(s)`);
+    }
+  } catch (err) {
+    console.warn('[StatusCleanup] scheduled note:', err.message);
+  }
+}, 15 * 60 * 1000);
+setTimeout(() => {
+  void purgeExpiredStatusesCore();
+}, 60 * 1000).unref?.();
+
+/**
  * POST /api/admin/purge-expired-messages
  * Authenticated admin endpoint to safely purge expired disappearing messages using Firestore Timestamps.
  * Strictly protected by authenticateAdmin middleware and uses Timestamp comparison to avoid cross-type bugs.
@@ -8129,6 +8448,39 @@ app.post('/api/admin/purge-expired-messages', authenticateAdmin, async (req, res
   } catch (err) {
     console.error('[AdminPurgeMessages] Error purging expired messages:', err.message);
     return res.status(500).json({ error: 'Failed to purge expired messages' });
+  }
+});
+
+/**
+ * GET /api/admin/feedback
+ * In-app support messages surfaced in the admin inbox.
+ */
+app.get('/api/admin/feedback', authenticateAdmin, async (req, res) => {
+  if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
+  try {
+    const snap = await firestoreDb.collection('feedback').limit(200).get();
+    const feedback = snap.docs
+      .map((doc) => {
+        const data = doc.data() || {};
+        const phone = String(data.phoneNumber || '');
+        return {
+          id: doc.id,
+          userId: data.userId || '',
+          phoneMasked: phone.length >= 4 ? `••••${phone.slice(-4)}` : '',
+          message: data.message || '',
+          platform: data.platform || '',
+          appVersion: data.appVersion || '',
+          status: data.status || 'open',
+          createdAt:
+            data.createdAt?.toDate?.().toISOString?.() ||
+            (typeof data.createdAt === 'string' ? data.createdAt : ''),
+        };
+      })
+      .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+    return res.json({ count: feedback.length, feedback });
+  } catch (err) {
+    console.error('[AdminFeedback] list error:', err.message);
+    return res.status(500).json({ error: 'failed' });
   }
 });
 
@@ -9694,7 +10046,38 @@ app.post(
     }
 
     const errors = [];
-    const deleted = { calls: 0, statuses: 0, storageObjects: 0 };
+    const deleted = {
+      calls: 0,
+      statuses: 0,
+      profiles: 0,
+      bookings: 0,
+      publicShares: 0,
+      reviews: 0,
+      feedback: 0,
+      storageObjects: 0,
+      cloudinaryAssets: 0,
+      supabaseObjects: 0,
+    };
+    const mediaUrls = new Set();
+
+    function collectMedia(value) {
+      if (typeof value === 'string') {
+        if (
+          value.includes('res.cloudinary.com') ||
+          value.includes('/api/files/private/')
+        ) {
+          mediaUrls.add(value);
+        }
+        return;
+      }
+      if (Array.isArray(value)) {
+        value.forEach(collectMedia);
+        return;
+      }
+      if (value && typeof value === 'object') {
+        Object.values(value).forEach(collectMedia);
+      }
+    }
 
     async function deleteStoragePrefix(prefix, filter) {
       if (!storageService) return 0;
@@ -9723,6 +10106,73 @@ app.post(
         errors.push(`storage:${prefix}`);
       }
       return count;
+    }
+
+    // 0. Collect every media URL owned by this user BEFORE deleting any
+    //    Firestore row. Storage cleanup runs first: if it fails, the account
+    //    and its URLs are still intact and the user can safely retry.
+    try {
+      const ownedStatuses = await firestoreDb
+        .collection('statuses')
+        .where('userId', '==', uid)
+        .get();
+      ownedStatuses.forEach((doc) => collectMedia(doc.data()?.mediaUrl));
+
+      const profileSnap = await firestoreDb
+        .collection('profiles')
+        .doc(uid)
+        .get();
+      if (profileSnap.exists) collectMedia(profileSnap.data());
+
+      const userSnap = await firestoreDb.collection('users').doc(uid).get();
+      if (userSnap.exists) collectMedia(userSnap.data());
+
+      for (const collectionName of ['public_invoices', 'public_proposals']) {
+        const shares = await firestoreDb
+          .collection(collectionName)
+          .where('ownerUid', '==', uid)
+          .get();
+        shares.forEach((doc) => collectMedia(doc.data()));
+      }
+    } catch (err) {
+      console.error(
+        `[AccountDelete] Media pre-scan failed for ${uid}:`,
+        err?.message || err
+      );
+      return res.status(500).json({
+        error: 'ACCOUNT_DELETE_PRECHECK_FAILED',
+        message:
+          'We could not enumerate your media files. Your account was not changed; please retry.',
+      });
+    }
+
+    try {
+      deleted.cloudinaryAssets += await deleteCloudinaryUrls([...mediaUrls]);
+    } catch (err) {
+      console.error(
+        `[AccountDelete] Cloudinary cleanup failed for ${uid}:`,
+        err?.message || err
+      );
+      errors.push('cloudinary');
+    }
+
+    try {
+      deleted.supabaseObjects += await deleteSupabasePrefix(`chat/${uid}`);
+    } catch (err) {
+      console.error(
+        `[AccountDelete] Supabase cleanup failed for ${uid}:`,
+        err?.message || err
+      );
+      errors.push('supabase');
+    }
+
+    if (errors.length > 0) {
+      return res.status(500).json({
+        error: 'ACCOUNT_DELETE_STORAGE_FAILED',
+        message:
+          'Some media files could not be deleted. Your account data is intact; please retry.',
+        failed: errors,
+      });
     }
 
     // 1. Owned Cloud Storage objects (avatars, statuses, sent attachments,
@@ -9766,6 +10216,108 @@ app.post(
     } catch (err) {
       console.error(`[AccountDelete] Statuses cleanup failed for ${uid}:`, err?.message || err);
       errors.push('statuses');
+    }
+
+    // 3b. Public freelancer profile and its slug claim.
+    try {
+      const profileRef = firestoreDb.collection('profiles').doc(uid);
+      const profileSnap = await profileRef.get();
+      const slug = String(profileSnap.data()?.slug || '').trim();
+      if (profileSnap.exists) {
+        await profileRef.delete();
+        deleted.profiles++;
+      }
+      if (slug) {
+        await firestoreDb.collection('profiles_slug').doc(slug).delete();
+      }
+    } catch (err) {
+      console.error(
+        `[AccountDelete] Public profile cleanup failed for ${uid}:`,
+        err?.message || err
+      );
+      errors.push('profiles');
+    }
+
+    // 3c. Published invoice/proposal snapshots.
+    for (const collectionName of ['public_invoices', 'public_proposals']) {
+      try {
+        const snap = await firestoreDb
+          .collection(collectionName)
+          .where('ownerUid', '==', uid)
+          .get();
+        for (const doc of snap.docs) {
+          await doc.ref.delete();
+          deleted.publicShares++;
+        }
+      } catch (err) {
+        console.error(
+          `[AccountDelete] ${collectionName} cleanup failed for ${uid}:`,
+          err?.message || err
+        );
+        errors.push(collectionName);
+      }
+    }
+
+    // 3d. Bookings hosted by or addressed to this user.
+    try {
+      const bookingRefs = new Map();
+      for (const field of ['hostUid', 'buyerUid']) {
+        const snap = await firestoreDb
+          .collection('bookings')
+          .where(field, '==', uid)
+          .get();
+        snap.forEach((doc) => bookingRefs.set(doc.ref.path, doc.ref));
+      }
+      for (const ref of bookingRefs.values()) {
+        await ref.delete();
+        deleted.bookings++;
+      }
+    } catch (err) {
+      console.error(
+        `[AccountDelete] Bookings cleanup failed for ${uid}:`,
+        err?.message || err
+      );
+      errors.push('bookings');
+    }
+
+    // 3e. Reviews written by or about this user.
+    try {
+      const reviewRefs = new Map();
+      for (const field of ['raterUid', 'targetUid']) {
+        const snap = await firestoreDb
+          .collection('reviews')
+          .where(field, '==', uid)
+          .get();
+        snap.forEach((doc) => reviewRefs.set(doc.ref.path, doc.ref));
+      }
+      for (const ref of reviewRefs.values()) {
+        await ref.delete();
+        deleted.reviews++;
+      }
+    } catch (err) {
+      console.error(
+        `[AccountDelete] Reviews cleanup failed for ${uid}:`,
+        err?.message || err
+      );
+      errors.push('reviews');
+    }
+
+    // 3f. Support feedback tied to this account.
+    try {
+      const snap = await firestoreDb
+        .collection('feedback')
+        .where('userId', '==', uid)
+        .get();
+      for (const doc of snap.docs) {
+        await doc.ref.delete();
+        deleted.feedback++;
+      }
+    } catch (err) {
+      console.error(
+        `[AccountDelete] Feedback cleanup failed for ${uid}:`,
+        err?.message || err
+      );
+      errors.push('feedback');
     }
 
     // 4. Own chat inbox. Messages already delivered to other users' inboxes
@@ -9852,15 +10404,6 @@ const wss = new WebSocketServer({ server, path: '/ws/live-call' });
 async function sendRoomIncomingCallPush(room) {
   if (!firestoreDb || !messagingService || !room?.hostUid) return;
   try {
-    const tokenDoc = await firestoreDb
-      .collection('fcmTokens')
-      .doc(room.hostUid)
-      .get();
-    const token = tokenDoc.exists ? tokenDoc.data().token : '';
-    if (!token) {
-      console.warn(`[GuestRoom] host ${room.hostUid} has no FCM token`);
-      return;
-    }
     const hostToken = signJoinToken(room.roomId, 'host', 15 * 60);
     const guestToken = signJoinToken(room.roomId, 'guest');
     const slug = encodeURIComponent(room.slug || '');
@@ -9868,8 +10411,7 @@ async function sendRoomIncomingCallPush(room) {
       ? `${CANONICAL_ORIGIN}/room/${slug}?t=${encodeURIComponent(hostToken)}`
       : '';
     const guestUrl = `${CANONICAL_ORIGIN}/join/${guestToken}`;
-    await messagingService.send({
-      token,
+    await sendPushToUser(room.hostUid, {
       data: {
         type: 'ROOM_INCOMING_CALL',
         callId: `room_${room.roomId}`,
@@ -11098,6 +11640,12 @@ wss.on('connection', (clientWs, req) => {
       } catch (_) {}
       azureSession = null;
     }
+    if (geminiWs) {
+      try {
+        geminiWs.close();
+      } catch (_) {}
+      geminiWs = null;
+    }
     isGeminiReady = false;
 
     if (
@@ -11189,9 +11737,46 @@ wss.on('connection', (clientWs, req) => {
   }
 
   async function initGeminiSession() {
+    // Azure is preferred when it can handle the pair. For the languages it
+    // cannot recognise/speak, fall through to Gemini Live instead of dropping
+    // the call to direct voice. If Gemini is not configured either, let
+    // initAzureSession() send the existing LANG_UNSUPPORTED error.
     if (TRANSLATION_PROVIDER === 'azure') {
-      return initAzureSession();
+      if (azurePairSupported(sessionConfig.langA.code, sessionConfig.langB.code)) {
+        return initAzureSession();
+      }
+      if (!GEMINI_API_KEY) {
+        return initAzureSession();
+      }
+      console.log(
+        `[${clientId}] Azure pair unsupported (${sessionConfig.langA.code} -> ${sessionConfig.langB.code}); falling back to Gemini Live`
+      );
     }
+
+    if (!GEMINI_API_KEY) {
+      if (azurePairSupported(sessionConfig.langA.code, sessionConfig.langB.code)) {
+        return initAzureSession();
+      }
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(
+          JSON.stringify({
+            type: 'error',
+            code: 'LANG_UNSUPPORTED',
+            message: `Translation is not available for ${sessionConfig.langA.englishName} ⇄ ${sessionConfig.langB.englishName}. Call continues with direct voice.`,
+          })
+        );
+      }
+      return;
+    }
+
+    if (azureSession) {
+      try {
+        azureSession.stop();
+      } catch (_) {}
+      azureSession = null;
+    }
+    isGeminiReady = false;
+
     if (geminiWs) {
       try {
         geminiWs.close();
@@ -11237,7 +11822,7 @@ wss.on('connection', (clientWs, req) => {
               // carries one speaker, so the target is always the peer's
               // language: the translated audio is forwarded to that peer.
               translationConfig: {
-                targetLanguageCode: sessionConfig.langB.code,
+                targetLanguageCode: geminiLanguageCode(sessionConfig.langB.code),
                 echoTargetLanguage: true,
               },
             },

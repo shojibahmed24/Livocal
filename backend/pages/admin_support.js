@@ -30,6 +30,7 @@ export function renderAdminSupport({
   threads = [],
   selected = null,
   messages = [],
+  feedback = [],
   csrf = '',
   message = '',
 }) {
@@ -77,6 +78,33 @@ export function renderAdminSupport({
        }`
     : '<p class="muted">Select a thread.</p>';
 
+  const feedbackBlock = `
+    <section class="card" style="margin-top:16px">
+      <h2>App feedback / support messages</h2>
+      <p class="muted">Sent from the app's Settings → Help → Contact support.</p>
+      ${
+        feedback.length
+          ? feedback
+              .map((f) => {
+                const status = String(f.status || 'open');
+                return `<div class="msg" style="margin-top:10px">
+                  <div class="meta">${esc(f.userId || '')} · ${esc(f.phoneMasked || 'no phone')} · ${esc(f.platform || '')} ${esc(f.appVersion || '')} · ${fmt(f.createdAt)} · ${esc(status)}</div>
+                  <div class="body">${esc(f.message || '')}</div>
+                  ${
+                    status !== 'resolved'
+                      ? `<form method="POST" action="/admin/feedback/${encodeURIComponent(f.id)}/resolve" style="margin-top:6px">
+                           <input type="hidden" name="csrf" value="${esc(csrf)}">
+                           <button class="btn" type="submit">Mark resolved</button>
+                         </form>`
+                      : ''
+                  }
+                </div>`;
+              })
+              .join('')
+          : '<p class="muted">No app feedback yet.</p>'
+      }
+    </section>`;
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -122,6 +150,7 @@ export function renderAdminSupport({
     <section class="card">${list}</section>
     <section class="card">${detail}</section>
   </div>
+  ${feedbackBlock}
 </main>
 </body>
 </html>`;

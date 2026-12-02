@@ -1,0 +1,39 @@
+name: Firestore backup
+
+# Scheduled Firestore export to a private GCS bucket. Requires:
+#   secrets.GCP_SA_KEY        service account JSON with datastore.export permission
+#   vars.FIRESTORE_BACKUP_BUCKET  e.g. gs://livocal24-backups
+# Skips cleanly when the owner has not configured them yet.
+on:
+  schedule:
+    - cron: '30 1 * * *' # 07:30 Asia/Dhaka
+  workflow_dispatch:
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check configuration
+        id: check
+        run: |
+          if [ -z "${{ secrets.GCP_SA_KEY }}" ] || [ -z "${{ vars.FIRESTORE_BACKUP_BUCKET }}" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Authenticate to Google Cloud
+        if: steps.check.outputs.configured == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up gcloud
+        if: steps.check.outputs.configured == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Export Firestore
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          gcloud firestore export "${{ vars.FIRESTORE_BACKUP_BUCKET }}/$(date -u +%Y-%m-%dT%H%M)" \
+            --project livocal24

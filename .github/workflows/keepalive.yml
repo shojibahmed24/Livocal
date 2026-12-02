@@ -1,0 +1,26 @@
+name: Relay keepalive
+
+# Render's free instance sleeps after ~15 minutes idle. A 10-minute health ping
+# keeps OTP, calls and guest links warm until the service is upgraded to an
+# always-on paid plan (see docs/DEPLOYMENT.md).
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /health
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 https://livocal.app/health || true)
+            if [ "$code" = "200" ]; then
+              echo "health=200"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "health check failed (last=$code)" >&2
+          exit 1

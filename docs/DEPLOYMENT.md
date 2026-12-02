@@ -97,7 +97,8 @@ Use two Android phones (or one phone + emulator) with two different accounts:
 - iOS incoming calls while the app is terminated need PushKit VoIP push; the
   current FCM + CallKit path is reliable only while the app is alive/background.
 - Render free instances cold-start; the app warms `/health` at launch and the
-  live WS timeout is 15 seconds, but a paid instance is the durable fix.
+  live WS timeout is 15 seconds, but a paid instance is the durable fix. The
+  `Relay keepalive` GitHub workflow pings every 10 minutes as a stopgap.
 - Public TURN fallback was removed; configure `TURN_URL`/`TURN_SECRET`.
 
 ## 6. App Check enforcement

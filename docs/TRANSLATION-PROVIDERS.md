@@ -28,6 +28,18 @@ backend/server.js  /ws/live-call  (protocol identical for both providers)
 | `interrupted` | barge-in |
 | `error` | provider error (app falls back to direct voice) |
 
+## Any two languages
+
+The app registry has 72 languages. Azure covers 25 of them directly; for
+every other pair the relay automatically starts a **Gemini Live** session
+instead of dropping to direct voice (`services/translation/index.js →
+providerForPair`). Gemini target codes are normalised (e.g. `bn-IN → bn`,
+`zh-TW → zh`, `tl → fil`, `no → nb`). Run `npm run test:languages` to verify
+that every app language still has a target and that the sample pairs resolve.
+
+The only case that still falls back to direct voice is when neither Azure nor
+Gemini is configured for that pair.
+
 ## Azure specifics
 
 - One `TranslationRecognizer` per speaker direction (Azure allows a single

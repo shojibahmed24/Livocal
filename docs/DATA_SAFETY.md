@@ -5,18 +5,18 @@
 **Application Name:** Livocal  
 **Package ID (Android):** `com.livocal.app`  
 **Bundle ID (iOS):** `com.livocal.app`  
-**Hosted Privacy Policy:** `https://livocal-relay.onrender.com/privacy-policy`  
+**Hosted Privacy Policy:** `https://livocal.app/privacy-policy`  
 **Support & Data Protection:** `support@livocal.app`
 
 ---
 
 ## 1. Executive Summary & Security Architecture
 
-Livocal is a secure cross-lingual communication platform offering realtime messaging, WebRTC peer-to-peer voice calling, and zero-retention AI speech translation powered by Google Gemini Live.
+Livocal is a secure cross-lingual communication platform offering realtime messaging, WebRTC peer-to-peer voice calling, and zero-retention AI speech translation powered by Microsoft Azure Speech with a Google Gemini Live fallback.
 
 ### Core Security Guarantees:
 * **Encryption in Transit:** All traffic between client applications and backend relays operates over **TLS 1.3** and **WSS**. Peer-to-peer voice media is secured using **DTLS-SRTP**.
-* **Zero-Retention Voice Translation:** During cross-lingual calls, microphone PCM16 audio chunks are streamed through an authenticated, volatile in-memory gateway to Google Gemini Live API. **Audio frames are never written to disk, never logged, and never retained for AI model training.**
+* **Zero-Retention Voice Translation:** During cross-lingual calls, microphone PCM16 audio chunks are streamed through an authenticated, volatile in-memory gateway to Microsoft Azure Speech Translation (Google Gemini Live is the fallback for pairs Azure cannot handle). **Audio frames are never written to disk, never logged, and never retained for AI model training.**
 * **Intelligent Same-Language Bypass:** When both participants share the same spoken language, the Gemini Live AI interpreter is automatically bypassed for 100% direct peer-to-peer WebRTC audio streaming.
 * **No Address-Book Harvesting:** The full device address book is never stored or sold. Friend discovery sends only normalized phone numbers to an authenticated backend endpoint for matching against registered accounts; the backend returns matched profiles without exposing other users' numbers.
 * **Hardware-Backed PIN Protection:** Two-Step Verification PINs are stored securely in hardware Keystore (Android) / Keychain (iOS) with exponential brute-force backoff and lockout protection.
@@ -117,7 +117,7 @@ Livocal respects privacy rights globally (including GDPR, CCPA, and Google Play 
    Upon confirmation:
    * Firebase Authentication user record is deleted.
    * Cloud Firestore profile, contact associations, and status records are deleted.
-   * Firebase Storage scoped attachments and avatars are deleted.
+   * Private Supabase chat attachments, Cloudinary profile/status/portfolio media, and legacy Firebase Storage objects owned by the user are deleted.
    * Local Isar database and SharedPreferences are completely wiped.
 
 2. **Manual Deletion Requests:**  

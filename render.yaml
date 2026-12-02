@@ -3,6 +3,9 @@ services:
     name: livocal-relay
     runtime: node
     rootDir: backend
+    # Free instances sleep after ~15 min; .github/workflows/keepalive.yml
+    # pings /health every 10 min as a stopgap. Upgrade to starter before launch
+    # for always-on OTP/call availability.
     plan: free
     buildCommand: npm install
     startCommand: node server.js

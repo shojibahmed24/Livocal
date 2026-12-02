@@ -14,6 +14,8 @@
     "test:csv": "node scripts/test_csv_export.js",
     "test:refund": "node scripts/test_recharge_refund.js",
     "test:email": "node scripts/test_email.js",
+    "test:languages": "node scripts/test_translation_pairs.js",
+    "test:media": "node scripts/test_media_cleanup.js",
     "backfill:buyers": "node scripts/backfill_buyer_bookings.js",
     "deploy:rules": "node scripts/deploy_firestore_config.cjs",
     "deploy:firestore": "node scripts/deploy_firestore_config.cjs",

@@ -40,14 +40,16 @@ export function renderDeleteAccountPage({ origin, supportEmail }) {
   <ol>
     <li>Open Livocal and go to <strong>Settings</strong>.</li>
     <li>Open <strong>Account</strong> → <strong>Delete account</strong>.</li>
-    <li>Confirm your phone number. Deletion starts immediately.</li>
+    <li>Confirm the deletion prompt. Deletion starts immediately.</li>
   </ol>
   <p>If you cannot sign in, email us from the address or phone number linked to the account.</p>
 
   <h2>What is deleted</h2>
   <ul>
     <li>Profile, display name, photo, headline, skills and portfolio content</li>
+    <li>Public freelancer profile, bookings, invoices, proposals, reviews and feedback</li>
     <li>Chats, contacts, status updates and call summaries stored for you</li>
+    <li>Private chat attachments, status images, avatars and portfolio media you own</li>
     <li>Freelancer data: clients, invoices, proposals, bookings, time entries, reviews</li>
     <li>Wallet balance and payment settings</li>
     <li>Your Firebase Authentication record (the sign-in itself)</li>

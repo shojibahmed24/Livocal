@@ -1,0 +1,130 @@
+# Livocal launch-readiness fix report — 2026-12-02
+
+Branch: `main`  
+Scope: all P0/P1 items from the 2026-12-02 audit that can be fixed in code,
+plus the multi-language call correction.
+
+## What changed
+
+### 1. Any two languages (voice translation)
+
+- Azure handles 25 languages directly. For every other pair in the app's
+  72-language registry, the relay now automatically starts a **Gemini Live**
+  fallback instead of dropping the call to direct voice
+  (`backend/services/translation/index.js`).
+- Gemini target codes are normalised (`bn-IN → bn`, `zh-TW → zh`,
+  `tl → fil`, `no → nb`).
+- `npm run test:languages` reads `call_language.dart` and fails if any app
+  language lacks a target or a sample pair has no engine.
+- Azure proof script now covers more voices; live PASS results:
+  - bn → hi, hi → ar, es → fr, de → ja, ar → tr (voice-to-voice, 80–126 KB audio)
+  - de → ja produced Japanese, ar → tr produced Turkish.
+
+### 2. Media lifecycle and privacy
+
+- New `backend/services/media_cleanup.js`:
+  - Cloudinary public-ID parsing + Admin API deletion.
+  - Recursive Supabase listing + bulk deletion.
+  - Authenticated `/api/files/private/...` URL → exact object deletion.
+- Account deletion now:
+  - deletes sent private Supabase chat files (`chat/<uid>/`),
+  - deletes Cloudinary avatars/status/portfolio media,
+  - deletes public profile + slug claim, public invoice/proposal snapshots,
+  - deletes bookings, reviews and feedback,
+  - still deletes calls/statuses/chats/legacy Firebase Storage.
+- Status sweeper deletes expired status images after 24 h.
+- Disappearing-message sweeper and "delete for everyone" now delete the
+  media bytes too.
+- Chat attachments remain private Supabase objects (the earlier audit
+  statement that all chat media was public Cloudinary was wrong).
+
+### 3. Support inbox
+
+- `POST /api/feedback` stores the message and emails `SUPPORT_EMAIL`
+  (default `support@livocal.app`).
+- Admin support page now lists app feedback, masks the phone number and can
+  mark items resolved.
+- `GET /api/admin/feedback` added for API clients.
+- Firestore rules now reject direct client writes to `feedback` (relay only).
+- App "Contact support" now calls the relay instead of writing an unread
+  Firestore document.
+
+### 4. Legal pages
+
+- Privacy policy now names **Microsoft Azure Speech** for voice and
+  **Google Gemini** for fallback voice/text, plus Cloudinary, Supabase,
+  Firebase, Render and Resend.
+- Privacy policy/delete page now describe media deletion accurately.
+- Terms now cover manual bKash/Nagad/Binance/USDT purchases, manual refunds,
+  no escrow, and a crypto-law notice.
+- DATA_SAFETY.md updated to the custom domain and the real providers.
+
+### 5. Push notifications
+
+- Tokens are stored as a `tokens` array (multi-device) plus legacy `token`.
+- Backend sends to every device and prunes unregistered tokens.
+- Logout removes this device's token.
+- Fixed the delete-message push reading `users/{uid}.fcmToken` instead of
+  `fcmTokens/{uid}.token`.
+- Fixed the disappearing-message purge push using the same wrong field.
+
+### 6. Other P1 fixes
+
+- Isar startup race: `addMessage`/`addMessages` are guarded and awaited.
+- App Links: `https://livocal.app/u/<username>` and `/chat` filters added;
+  deep-link handler accepts them. `assetlinks.json` now returns the debug
+  fingerprint by default; add the Play signing SHA in
+  `ANDROID_CERT_SHA256` before release.
+- Removed the dead "Security notifications" switch and the non-functional
+  "Change number" row; settings copy updated in all 7 locales.
+- Manual bKash/Binance/Crypto tiles are hidden when the Play Billing build
+  flag is on; Play build is Play-Billing-only.
+- Firebase Analytics added (`login_success`, `message_sent`, `call_started`,
+  `recharge_submitted`).
+- Real account data export: `GET /api/account/export` + share JSON from
+  Settings → Account → Request account info.
+- Keepalive workflow pings `/health` every 10 minutes; Firestore backup
+  workflow added (runs when `GCP_SA_KEY` + `FIRESTORE_BACKUP_BUCKET` exist).
+- Health now reports `geminiConfigured`, `translationFallback`,
+  `androidAppLinksConfigured`, `digestConfigured`, `supportEmailConfigured`.
+
+## Verification
+
+- `flutter analyze` (changed files): no errors/warnings; pre-existing infos.
+- `flutter test`: **189/189 passed**.
+- Backend:
+  - `node --check server.js` clean
+  - `test:languages` 72 languages / sample pairs pass
+  - `test:media` pass
+  - `test:admin` 11/11
+  - `test:buyer` 4/4
+  - `test:reschedule` 14/14
+  - `test:refund` 6/6
+  - `test:csv` 7/7
+  - `test:email` 10/10
+- Azure voice proof: bn→hi, hi→ar, es→fr, de→ja, ar→tr pass.
+
+## Still owner-side (cannot be fixed from this repo)
+
+1. **Play Billing**: enable products + service account, build with
+   `PLAY_BILLING_ENABLED=true`, upload signed AAB. Manual gateways are hidden
+   in that build.
+2. **Release signing**: `android/key.properties` + keystore; add Play signing
+   SHA to `ANDROID_CERT_SHA256`. Release R8 build must be smoke-tested.
+3. **App Check**: register Play Integrity, then `APP_CHECK_ENFORCE=true`.
+4. **Render**: upgrade from free to always-on for launch (keepalive is only a
+   stopgap). Confirm `DIGEST_SECRET` and `SUPPORT_EMAIL` in Render.
+5. **International SMS**: Twilio still off; only +880 signup. Email OTP is the
+   recommended alternative if global signup is needed before Twilio.
+6. **Real two-device QA**: translated bn↔en and non-English pairs, incoming
+   call with app killed, airplane-mode recovery, minute deduction.
+7. **Legal/ops**: confirm `support@livocal.app` inbox is monitored; crypto
+   availability in Bangladesh needs local legal review.
+8. **iOS**: PushKit work is still pending; v1 should be labelled Android-only.
+
+## Known residual privacy note
+
+Status images are still uploaded to Cloudinary (public, unguessable URL) and
+are now deleted within 24 h by the sweeper. Moving status media to private
+signed delivery is a post-launch hardening item; chat attachments are already
+private.

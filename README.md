@@ -1,7 +1,7 @@
 # Livocal 🎙️🌐
 
 > **Real-Time AI Voice Translation Calling & Secure Messaging**
-> Built with Flutter, WebRTC, Firebase, Node.js Gateway, and the Gemini Multimodal Live API.
+> Built with Flutter, WebRTC, Firebase, Node.js Gateway, and Microsoft Azure Speech Translation (Google Gemini Live fallback).
 
 ---
 

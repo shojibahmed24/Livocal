@@ -43,6 +43,8 @@ const VOICES = {
   es: { locale: 'es-ES', voice: 'es-ES-ElviraNeural' },
   fr: { locale: 'fr-FR', voice: 'fr-FR-DeniseNeural' },
   de: { locale: 'de-DE', voice: 'de-DE-KatjaNeural' },
+  tr: { locale: 'tr-TR', voice: 'tr-TR-EmelNeural' },
+  ja: { locale: 'ja-JP', voice: 'ja-JP-NanamiNeural' },
 };
 
 const KEY = (process.env.AZURE_SPEECH_KEY || '').trim();

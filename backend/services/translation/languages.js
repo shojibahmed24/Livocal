@@ -44,6 +44,39 @@ export function normaliseCode(code) {
     .split('-')[0];
 }
 
+/**
+ * Maps the app's language registry codes to the BCP-47 codes Gemini Live
+ * expects. Regional variants are folded to their base language because Gemini
+ * translates by language, not by locale. A few app codes use a non-ISO alias
+ * (`tl`, `no`), so map those explicitly.
+ */
+const GEMINI_CODE_ALIASES = {
+  bn: 'bn',
+  'bn-in': 'bn',
+  en: 'en',
+  'en-gb': 'en',
+  es: 'es',
+  'es-mx': 'es',
+  zh: 'zh',
+  'zh-tw': 'zh',
+  pt: 'pt',
+  'pt-pt': 'pt',
+  tl: 'fil',
+  fil: 'fil',
+  no: 'nb',
+  he: 'he',
+  iw: 'he',
+};
+
+export function geminiLanguageCode(code) {
+  const raw = String(code || '').trim().toLowerCase();
+  if (!raw) return '';
+  if (GEMINI_CODE_ALIASES[raw]) return GEMINI_CODE_ALIASES[raw];
+  const base = raw.split('-')[0];
+  return GEMINI_CODE_ALIASES[base] || base;
+}
+
+
 /** Returns { locale, target, voice } or null when Azure cannot handle it. */
 export function azureLanguage(code) {
   return AZURE_LANGUAGES[normaliseCode(code)] || null;
