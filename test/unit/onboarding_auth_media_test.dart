@@ -109,6 +109,37 @@ void main() {
       expect(SharedPref.instance.getBool('otp_is_new_user'), isFalse);
     });
 
+    test('2FA challenge returns false and keeps the challenge id', () async {
+      final fakeAuth = FakeFirebaseAuth();
+      var signedIn = false;
+      fakeAuth.onSignInWithCustomToken = (_) async {
+        signedIn = true;
+        return FakeUserCredential(user: FakeUser('unexpected'));
+      };
+      final client = MockClient((_) async {
+        return http.Response(
+          jsonEncode({
+            'ok': true,
+            'twoFactorRequired': true,
+            'challengeId': 'ch_123',
+            'uid': 'verified_uid_1',
+            'isNewUser': false,
+          }),
+          200,
+        );
+      });
+      final repo = FirebaseAuthRepository(
+        auth: fakeAuth,
+        firestore: FakeFirebaseFirestore(),
+        client: client,
+      );
+
+      expect(await repo.verifyOtp('01712345678', '123456'), isFalse);
+      expect(signedIn, isFalse);
+      expect(FirebaseAuthRepository.pendingTwoFactorChallengeId, 'ch_123');
+      expect(FirebaseAuthRepository.pendingTwoFactorPhone, '+8801712345678');
+    });
+
     test('rejected code returns false and does not sign in', () async {
       final fakeAuth = FakeFirebaseAuth();
       var signedIn = false;

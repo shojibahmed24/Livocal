@@ -88,6 +88,58 @@ plus the multi-language call correction.
 - Health now reports `geminiConfigured`, `translationFallback`,
   `androidAppLinksConfigured`, `digestConfigured`, `supportEmailConfigured`.
 
+## 2026-12-02 late pass — residual hardening
+
+### Private status media
+- New `/api/status/media` uploads status images to the private Supabase
+  bucket (`status/<uid>/…`), not Cloudinary.
+- `/api/files/private/status/…` only streams to the author or a uid in the
+  status document's `allowedUserIds`.
+- Status viewer sends the Firebase auth header; account deletion now removes
+  `status/<uid>/` objects too. Old Cloudinary status images are removed by the
+  24-hour sweeper.
+
+### Paid AI model
+- Proposal and summary models are sanitised: any `:free` OpenRouter model in
+  the Render environment is ignored and replaced with
+  `deepseek/deepseek-v4.1-flash-1017`.
+- Live `/health` now reports:
+  `openrouterModel=deepseek/deepseek-v4.1-flash-1017`,
+  `openrouterModelIsFree=false`.
+
+### Server-side two-factor authentication (TOTP)
+- `account_security/{uid}` stores the TOTP secret and hashed recovery codes;
+  client access is denied by Firestore rules.
+- Setup/enable/disable endpoints, QR/Authenticator enrollment screen and
+  one-time recovery codes.
+- OTP login returns a short-lived challenge (no custom token) when 2FA is on;
+  `/api/auth/2fa/verify` verifies TOTP/recovery code and then signs in.
+- New `twofa_challenges` TTL index.
+
+### Phone number change
+- `/api/account/change-number` consumes an OTP sent to the new number and
+  updates the Firebase Auth phone while keeping the same UID (data preserved).
+- Settings → Account → Change number screen added; app asks the user to sign
+  in again with the new number.
+
+### Load check
+- `npm run test:load` (30 concurrent, 300 requests to health/API/legal):
+  **300/300 HTTP 200, p50 93 ms, p95 431 ms, p99 511 ms, 0 failures**.
+  This is a public-endpoint baseline, not a call/AI concurrency test.
+
+### App Check
+- New status/2FA/change-number/feedback/export routes now send App Check
+  tokens and are in the protected-path set. Enforcement still requires Play
+  Integrity and remains owner-side.
+
+### Still not fully implemented
+- Certificate pinning: deliberately not enabled (live certificates rotate;
+  a bad pin bricks the app). Needs a managed pin/backup-pin plan.
+- Root/emulator detection: not enabled; needs a maintained native library and
+  a false-positive policy.
+- App Check enforcement: waits for Play-signed build.
+- Real two-device QA and release/R8 smoke test still pending.
+
 ## Verification
 
 - `flutter analyze`: **0 errors, 0 warnings**, 134 pre-existing info notices.
@@ -105,15 +157,20 @@ plus the multi-language call correction.
   - `test:refund` 6/6
   - `test:csv` 7/7
   - `test:email` 10/10
+  - TOTP generate/verify proof: valid code accepted, `000000` rejected
 - Azure voice proof: bn→hi, hi→ar, es→fr, de→ja, ar→tr pass.
 - Live after deploy:
   - `/health` shows `geminiConfigured=true`, `translationFallback=gemini`,
-    `androidAppLinksConfigured=true`, `digestConfigured=true`
+    `androidAppLinksConfigured=true`, `digestConfigured=true`,
+    `openrouterModel=deepseek/deepseek-v4.1-flash-1017`
   - `/.well-known/assetlinks.json` returns 200 with the debug fingerprint
   - privacy policy contains Microsoft Azure/Supabase; terms contain the
     manual-payment/no-escrow text
   - `/api/account/export` and `/api/admin/feedback` return 401 without auth
-    (routes live, protected)
+  - new `/api/status/media`, `/api/account/change-number` and
+    `/api/account/2fa/setup` return 401 without auth; `/api/auth/2fa/verify`
+    returns 400 for an empty challenge
+
 
 ## Commits
 
@@ -124,6 +181,9 @@ plus the multi-language call correction.
 - `cb47029` fix(media): use Cloudinary public_ids[] array parameter for deletion
 - `1893739` docs: record launch-readiness fixes and verification
 - `f4eed6f` build: add -PlayBilling release switch to hide manual gateways
+- `d5c3574` feat(security): private status media, TOTP 2FA, phone change, paid AI model
+- `f410892` feat(app): private status media, server 2FA, phone change and App Check headers
+- `710afef` fix(2fa): rate-limit login challenge verification
 
 
 ## Still owner-side (cannot be fixed from this repo)
