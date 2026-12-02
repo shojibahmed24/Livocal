@@ -10,7 +10,8 @@ param(
     [ValidateSet('aab', 'apk')]
     [string]$Target = 'aab',
     [ValidateSet('prod', 'staging')]
-    [string]$Stage = 'prod'
+    [string]$Stage = 'prod',
+    [switch]$PlayBilling
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,6 +33,9 @@ $common = @(
     "--split-debug-info=$symbolsDir",
     "--dart-define=RELAY_URL=$relay"
 )
+if ($PlayBilling) {
+    $common += '--dart-define=PLAY_BILLING_ENABLED=true'
+}
 
 if ($Target -eq 'aab') {
     flutter build appbundle @common
@@ -51,4 +55,6 @@ Keep this folder private. To de-obfuscate a Crashlytics stack trace:
 Reminders:
   - android/key.properties + upload keystore must exist for a release build.
   - Play App Signing must be enabled before the first upload.
+  - Play Billing build: pwsh tool/build_release.ps1 -PlayBilling (hides manual
+    bKash/crypto gateways to comply with Google Play Payments policy).
 "@
