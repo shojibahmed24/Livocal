@@ -5197,14 +5197,31 @@ async function isTwoFactorEnabled(uid) {
 async function verifySecondFactor(uid, code) {
   if (!firestoreDb) return false;
   const snap = await twoFactorDoc(uid).get();
-  if (!snap.exists || snap.data()?.enabled !== true) return false;
+  if (!snap.exists) {
+    console.warn('[2FA] verify failed: no security document for', uid);
+    return false;
+  }
   const data = snap.data() || {};
-  if (verifyTotpCode(data.secret, code)) return true;
+  if (data.enabled !== true) {
+    console.warn('[2FA] verify failed: 2FA not enabled for', uid);
+    return false;
+  }
+  const totpOk = verifyTotpCode(data.secret, code, { window: 2 });
+  if (totpOk) return true;
   const hash = recoveryCodeHash(uid, code);
   const hashes = Array.isArray(data.recoveryHashes)
     ? data.recoveryHashes
     : [];
-  if (!hashes.includes(hash)) return false;
+  if (!hashes.includes(hash)) {
+    console.warn(
+      '[2FA] verify failed: invalid TOTP/recovery code for',
+      uid,
+      `codeLength=${String(code || '').trim().length}`,
+      `hasSecret=${Boolean(data.secret)}`,
+      `recoveryCodes=${hashes.length}`
+    );
+    return false;
+  }
   await twoFactorDoc(uid).update({
     recoveryHashes: FieldValue.arrayRemove(hash),
   });
