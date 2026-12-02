@@ -269,6 +269,37 @@ plus the multi-language call correction.
 - Owner action: open `/admin/minute-packs` after signing in to `/admin`, set the
   final minutes/BDT/USDT and save. Google Play prices stay in Play Console.
 
+## P0 remediation (2026-12-03)
+
+- **SEC-01 fixed:** `firestore.rules` now allows `get` on a known
+  invoice/proposal token but denies `list`; live probe returns **403** for
+  collection listing and **404** for a missing token (get allowed). This closes
+  the unauthenticated snapshot enumeration.
+- **Rules deployment fixed:** added `POST /api/ops/deploy-rules` (uses the
+  relay's Firebase service account) and rewired
+  `.github/workflows/deploy_rules.yml` to trigger Render, wait for the endpoint,
+  and release the repo's rules. The missing `FIREBASE_SERVICE_ACCOUNT` GitHub
+  secret is no longer required; the workflow run succeeded and the live release
+  was verified.
+- **Browser call promise fixed:** 7-language landing copy now says browser
+  rooms are voice-only and translated calls run app-to-app. The misleading
+  "client never installs anything for translation" claim was removed; the
+  room and pricing pages carry the same clarification.
+- **Backup path added, owner-blocked:** `POST /api/ops/backup` and the daily
+  `firestore-backup.yml` start a managed Firestore export. The export API
+  currently returns `PERMISSION_DENIED: This API method requires billing to be
+  enabled` for project `livocal24`; Firebase/GCP Blaze billing must be enabled
+  before backups can run.
+- **Support email:** `SUPPORT_EMAIL` was added to `render.yaml`, but the live
+  service is not blueprint-synced (`supportEmailConfigured=false`); it must be
+  set in the Render dashboard, and the mailbox created/monitored.
+- **Availability:** keepalive now runs every 5 minutes and was manually
+  dispatched successfully; Render free plan still sleeps. An always-on plan is
+  required for launch.
+- **Tests:** `test:rules`, `test:pricing`, `test:packs`, `test:play` 15/15,
+  `test:admin` 11/11, `test:buyer` 4/4, `test:csv` 7/7 all pass. Backend
+  syntax checks pass.
+
 ## Still owner-side (cannot be fixed from this repo)
 
 1. **Play Billing**: enable products + service account, build with
