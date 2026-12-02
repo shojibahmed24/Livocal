@@ -377,7 +377,7 @@ ${language === 'bn' ? '<link rel="preload" href="/site/fonts/noto-bengali.woff2"
     <nav class="nav__links" aria-label="Primary">
       <a href="#features">${esc(c.nav.features)}</a>
       <a href="#how">${esc(c.nav.how)}</a>
-      <a href="#pricing">${esc(c.nav.pricing)}</a>
+      <a href="/pricing">${esc(c.nav.pricing)}</a>
       <a href="#faq">${esc(c.nav.faq)}</a>
     </nav>
     <div class="nav__actions">
