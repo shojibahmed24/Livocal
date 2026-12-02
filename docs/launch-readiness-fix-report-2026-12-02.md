@@ -263,7 +263,11 @@ plus the multi-language call correction.
 - Server-rendered fields are escaped; CSV/admin pages keep their existing auth.
 - Tests: `test:packs` (defaults/merge/strict validation/Play mapping/pricing
   render/admin render), `test:pricing`, `test:play` 15/15, `test:admin` 11/11.
-  Dart: `minute_pack_test` covers parsing plus aliases.
+  Dart: `minute_pack_test` covers parsing plus aliases; `flutter analyze` has
+  0 errors/warnings and `flutter test` passes **194/194**. Debug APK rebuilt at
+  `build/app/outputs/flutter-apk/app-debug.apk`.
+- Owner action: open `/admin/minute-packs` after signing in to `/admin`, set the
+  final minutes/BDT/USDT and save. Google Play prices stay in Play Console.
 
 ## Still owner-side (cannot be fixed from this repo)
 
