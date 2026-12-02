@@ -15,6 +15,7 @@
     "test:pricing": "node scripts/test_pricing_page.js",
     "test:packs": "node scripts/test_minute_packs.js",
     "test:rules": "node scripts/test_firestore_rules_static.js",
+    "test:cloudflare": "node scripts/test_cloudflare_ips.js",
     "test:refund": "node scripts/test_recharge_refund.js",
     "test:email": "node scripts/test_email.js",
     "test:languages": "node scripts/test_translation_pairs.js",

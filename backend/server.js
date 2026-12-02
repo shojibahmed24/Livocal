@@ -148,6 +148,12 @@ import {
 import { verifyPlayPurchase } from './services/billing/verify.js';
 import { deployFirestoreRules } from './services/deploy_rules.js';
 import { deployStorageRules } from './services/deploy_storage_rules.js';
+import { isCloudflareIp } from './services/cloudflare_ips.js';
+import { enableFirestoreTtl } from './services/enable_ttl.js';
+import {
+  errorReportingConfigured,
+  reportError,
+} from './services/error_reporter.js';
 import {
   startFirestoreExport,
   waitForFirestoreExport,
@@ -528,15 +534,28 @@ async function sendPushToUser(uid, payload) {
 const app = express();
 app.set('trust proxy', 1); // Trust first-hop reverse proxy (Render / Cloud Run)
 
+process.on('uncaughtExceptionMonitor', (error) => {
+  reportError({ source: 'uncaughtException', error });
+});
+process.on('unhandledRejection', (reason) => {
+  reportError({ source: 'unhandledRejection', error: reason });
+});
+
 // Cloudflare sits in front of Render. Prefer its connecting-IP header so one
 // visitor cannot exhaust an IP bucket shared by the proxy edge.
 function requestClientIp(req) {
+  const remote = String(req.socket?.remoteAddress || '').replace(
+    /^::ffff:/,
+    ''
+  );
   const cf = String(req.headers['cf-connecting-ip'] || '').trim();
-  if (cf) return cf;
+  // Only trust Cloudflare's header when the TCP peer is actually a Cloudflare
+  // edge address; a direct Render request can spoof any header.
+  if (cf && isCloudflareIp(remote)) return cf;
   const forwarded = String(req.headers['x-forwarded-for'] || '')
     .split(',')[0]
     .trim();
-  return forwarded || String(req.ip || 'unknown');
+  return forwarded || remote || String(req.ip || 'unknown');
 }
 app.use(helmet({
   contentSecurityPolicy: false,
@@ -1143,6 +1162,28 @@ function publicOrigin(req) {
   return 'https://' + host;
 }
 
+/**
+ * CSP for server-rendered pages that have no inline JavaScript. Pages with
+ * inline handlers/scripts are intentionally excluded until they are migrated
+ * to external files with nonces.
+ */
+function setPublicCsp(res) {
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "img-src 'self' data: https:",
+      "style-src 'self' 'unsafe-inline'",
+      "script-src 'self'",
+      "font-src 'self' data:",
+      "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors 'self'",
+    ].join('; ')
+  );
+}
+
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
   const host = String(req.headers.host || '').toLowerCase();
@@ -1561,6 +1602,7 @@ app.get('/health', async (req, res) => {
     androidAppLinksConfigured: ANDROID_CERT_SHA256.length > 0,
     digestConfigured: Boolean(process.env.DIGEST_SECRET?.trim()),
     supportEmailConfigured: Boolean(process.env.SUPPORT_EMAIL?.trim()),
+    errorReportingConfigured: errorReportingConfigured(),
     privacyRoute: true,
     timestamp: new Date().toISOString(),
   });
@@ -1739,6 +1781,7 @@ app.get(['/pricing', '/plans'], async (req, res) => {
   // Admin price changes should be visible on the next reload, not after a
   // 5-minute browser cache window.
   res.setHeader('Cache-Control', 'no-cache');
+  setPublicCsp(res);
   return res.send(
     renderPricingPage({
       origin: publicOrigin(req),
@@ -2385,6 +2428,7 @@ app.get('/api/public/ice', apiLimiter, async (req, res) => {
 app.get('/delete-account', (req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
+  setPublicCsp(res);
   return res.send(
     renderDeleteAccountPage({
       origin: publicOrigin(req),
@@ -4611,6 +4655,7 @@ app.post('/buyer/profile', requireBuyerPage, async (req, res) => {
 app.get('/i/:token', async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  setPublicCsp(res);
   const token = String(req.params.token || '').trim();
   if (!/^[a-z0-9]{16,40}$/.test(token)) return res.status(404).send('Not found');
   try {
@@ -4735,6 +4780,7 @@ app.get('/i/:token', async (req, res) => {
 app.get('/pr/:token', async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  setPublicCsp(res);
   const token = String(req.params.token || '').trim();
   if (!/^[a-z0-9]{16,40}$/.test(token)) return res.status(404).send('Not found');
   try {
@@ -5143,9 +5189,41 @@ app.post('/api/ops/deploy-storage-rules', apiLimiter, async (req, res) => {
   }
 });
 
+app.post('/api/ops/enable-ttl', apiLimiter, async (req, res) => {
+  if (!RULES_DEPLOY_SECRET) {
+    return res.status(503).json({ error: 'ops_disabled' });
+  }
+  if (!safeEqualSecret(req.headers['x-deploy-key'], RULES_DEPLOY_SECRET)) {
+    return res.status(401).json({ error: 'unauthorized' });
+  }
+  if (!serviceAccount) {
+    return res.status(503).json({ error: 'firebase_credentials_missing' });
+  }
+  try {
+    const result = await enableFirestoreTtl({
+      serviceAccount,
+      projectId: process.env.FIREBASE_PROJECT_ID || '',
+    });
+    logAdminAuthEvent(req, 'ttl_enable', 'success');
+    const failed = result.results.filter((row) => !row.ok);
+    return res.status(failed.length ? 502 : 200).json({
+      ok: failed.length === 0,
+      ...result,
+    });
+  } catch (err) {
+    logAdminAuthEvent(req, 'ttl_enable', 'failed');
+    console.error('[TTL] failed:', err.message);
+    return res.status(502).json({
+      error: 'ttl_enable_failed',
+      code: String(err.message || '').slice(0, 120),
+    });
+  }
+});
+
 // Hosted Public Terms of Service Page for Google Play & App Store Compliance
 app.get(['/terms-of-service', '/terms'], (req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  setPublicCsp(res);
   res.send(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -11277,6 +11355,14 @@ app.post(
     return res.json({ success: true, deleted });
   }
 );
+
+// Final Express error boundary: log, alert the owner webhook, return a safe 500.
+app.use((err, req, res, next) => {
+  console.error('[Express] unhandled error:', err?.message || err);
+  reportError({ source: 'express', error: err, request: req });
+  if (res.headersSent) return next(err);
+  return res.status(500).send('error');
+});
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws/live-call' });

@@ -62,6 +62,7 @@ jobs:
       - name: Rules & billing checks
         run: |
           npm run test:rules
+          npm run test:cloudflare
           npm run test:packs
           npm run test:pricing
           npm run test:play
