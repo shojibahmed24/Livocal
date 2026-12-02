@@ -172,8 +172,8 @@ const baseBooking = {
   hostName: 'Host',
   hostSlug: '',
   status: 'confirmed',
-  startAt: '2026-12-02T04:00:00.000Z',
-  endAt: '2026-12-02T05:00:00.000Z',
+  startAt: '2030-12-02T04:00:00.000Z',
+  endAt: '2030-12-02T05:00:00.000Z',
   note: '',
   buyerUid: 'u1',
 };
@@ -198,8 +198,8 @@ test('pending request replaces the form and shows the requested time', () => {
     booking: {
       ...baseBooking,
       rescheduleStatus: 'pending',
-      requestedStartAt: '2026-12-03T04:00:00.000Z',
-      requestedEndAt: '2026-12-03T05:00:00.000Z',
+      requestedStartAt: '2030-12-03T04:00:00.000Z',
+      requestedEndAt: '2030-12-03T05:00:00.000Z',
       rescheduleNote: 'Morning please',
     },
     lang: 'en',
@@ -233,7 +233,7 @@ test('bookings list shows a pending reschedule line', () => {
       {
         ...baseBooking,
         rescheduleStatus: 'pending',
-        requestedStartAt: '2026-12-03T04:00:00.000Z',
+        requestedStartAt: '2030-12-03T04:00:00.000Z',
       },
     ],
     lang: 'en',

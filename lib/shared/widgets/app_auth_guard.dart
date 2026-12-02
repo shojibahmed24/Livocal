@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:livocal/features/auth/domain/auth_service.dart';
 import 'package:livocal/shared/utils/secure_pin_service.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 import 'package:livocal/theme/app_colors.dart';
@@ -557,6 +560,42 @@ class AppAuthGuardState extends State<AppAuthGuard>
                           letterSpacing: 0.3,
                         ),
                       ),
+                    ),
+                  ),
+                ],
+                if (_twoStepEnabled) ...[
+                  const SizedBox(height: 8),
+                  Consumer(
+                    builder: (context, ref, _) => TextButton(
+                      onPressed: () async {
+                        final raw = SharedPref.instance.getString('user');
+                        String userId = '';
+                        try {
+                          if (raw != null && raw.isNotEmpty) {
+                            final decoded = jsonDecode(raw);
+                            if (decoded is Map) {
+                              userId = (decoded['id'] ?? '').toString();
+                            }
+                          }
+                        } catch (_) {}
+                        if (userId.isEmpty) {
+                          await SecurePinService.wipe();
+                          if (mounted) {
+                            setState(() {
+                              _isLocked = false;
+                              _twoStepEnabled = false;
+                            });
+                          }
+                          return;
+                        }
+                        if (!mounted) return;
+                        await AuthController.logout(
+                          context: context,
+                          ref: ref,
+                          userId: userId,
+                        );
+                      },
+                      child: const Text('Forgot PIN? Sign out'),
                     ),
                   ),
                 ],
