@@ -4989,6 +4989,7 @@ app.post('/api/ops/backup', apiLimiter, async (req, res) => {
       bucket: process.env.FIRESTORE_BACKUP_BUCKET || '',
     });
   } catch (err) {
+    const detail = err?.response?.data?.error || {};
     console.error(
       '[Backup] start failed:',
       err?.response?.data ? JSON.stringify(err.response.data).slice(0, 500) : err.message
@@ -5003,7 +5004,12 @@ app.post('/api/ops/backup', apiLimiter, async (req, res) => {
         { merge: true }
       )
       .catch(() => {});
-    return res.status(502).json({ error: 'backup_start_failed' });
+    return res.status(502).json({
+      error: 'backup_start_failed',
+      code: String(err.message || '').slice(0, 120),
+      googleStatus: String(detail.status || '').slice(0, 80),
+      reason: String(detail.message || '').slice(0, 240),
+    });
   }
 
   const { project, bucket, prefix, operation, client } = started;
