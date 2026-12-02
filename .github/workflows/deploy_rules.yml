@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths:
       - 'firestore.rules'
+      - 'backend/**'
       - '.github/workflows/deploy_rules.yml'
   workflow_dispatch:
 
@@ -24,6 +25,17 @@ jobs:
         with:
           node-version: 20
 
+      - name: Trigger Render deploy
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "RENDER_DEPLOY_HOOK_URL is not configured" >&2
+            exit 1
+          fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+          echo "Render deploy triggered"
+
       - name: Deploy through the relay (uses the relay Firebase credentials)
         env:
           RULES_DEPLOY_SECRET: ${{ secrets.RULES_DEPLOY_SECRET || secrets.DIGEST_SECRET }}
@@ -41,7 +53,7 @@ jobs:
             let lastText = '';
             // Render may still be deploying the endpoint that performs the
             // release. Retry a 404 for up to ~5 minutes.
-            for (let attempt = 1; attempt <= 20; attempt += 1) {
+            for (let attempt = 1; attempt <= 40; attempt += 1) {
               const res = await fetch('https://livocal.app/api/ops/deploy-rules', {
                 method: 'POST',
                 headers: {
@@ -60,7 +72,7 @@ jobs:
               if (lastStatus !== 404 && lastStatus !== 502) {
                 throw new Error(`rules deploy failed with HTTP ${lastStatus}`);
               }
-              if (attempt < 20) await wait(15000);
+              if (attempt < 40) await wait(15000);
             }
             throw new Error(`rules deploy did not become ready (last HTTP ${lastStatus})`);
           })().catch((err) => {
