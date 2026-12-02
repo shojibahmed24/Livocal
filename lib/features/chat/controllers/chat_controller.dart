@@ -19,6 +19,7 @@ import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/repositories/compression_service.dart';
 import 'package:livocal/shared/repositories/firebase_firestore.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
+import 'package:livocal/shared/services/analytics_service.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/text_safe.dart';
 import 'package:livocal/shared/utils/attachment_utils.dart';
@@ -499,6 +500,9 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
           .read(firebaseFirestoreRepositoryProvider)
           .sendMessage(message.copyWith(status: MessageStatus.sent))
           .then((_) {
+        AnalyticsService.log('message_sent', {
+          'has_attachment': message.attachment != null ? 'true' : 'false',
+        });
         IsarDb.updateMessage(message.id, status: MessageStatus.sent);
         ref.read(pushNotificationsRepoProvider).sendPushNotification(message);
       }).catchError((e) {

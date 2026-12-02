@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:livocal/features/auth/domain/repositories/auth_repository.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/services/app_check_service.dart';
+import 'package:livocal/shared/services/analytics_service.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 
@@ -73,6 +74,10 @@ class FirebaseAuthRepository implements AuthenticationRepository {
         SharedPref.instance.setString('otp_phone_e164', phone);
         debugPrint(
             '[AuthRepository] OTP verified via relay: uid=${cred.user?.uid}');
+        AnalyticsService.log('login_success', {
+          'method': 'phone_otp',
+          'is_new_user': data['isNewUser'] == true ? 'true' : 'false',
+        });
         return cred.user != null;
       }
 

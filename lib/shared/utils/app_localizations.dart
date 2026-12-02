@@ -44,7 +44,7 @@ class AppStrings {
       'accountReportSubmitted':
           "Account report request submitted. Ready within 24 hours.",
       'accountSub':
-          "Security notifications, two-step verification, change number",
+          "App lock PIN and account deletion",
       'advancedAiEngine': "Voice & Translation",
       'allMedia': "All media",
       'appDatabaseIsar': "• App Database (Isar): ",
@@ -1054,7 +1054,7 @@ class AppStrings {
       'accountManagement': "অ্যাকাউন্ট ব্যবস্থাপনা",
       'accountReportSubmitted':
           "অ্যাকাউন্ট রিপোর্টের আবেদন জমা হয়েছে। ২৪ ঘণ্টার মধ্যে প্রস্তুত হবে।",
-      'accountSub': "নিরাপত্তা বিজ্ঞপ্তি, দ্বি-ধাপ যাচাইকরণ, নম্বর পরিবর্তন",
+      'accountSub': "অ্যাপ লক পিন ও অ্যাকাউন্ট মুছে ফেলা",
       'advancedAiEngine': "ভয়েস ও অনুবাদ",
       'allMedia': "সমস্ত মিডিয়া",
       'appDatabaseIsar': "• অ্যাপ ডাটাবেস (Isar): ",
@@ -2060,7 +2060,7 @@ class AppStrings {
       'accountManagement': "अकाउंट प्रबंधन",
       'accountReportSubmitted':
           "खाता रिपोर्ट का अनुरोध दर्ज किया गया। २४ घंटे में तैयार होगा।",
-      'accountSub': "सुरक्षा सूचनाएं, दो-चरणीय सत्यापन, नंबर बदलें",
+      'accountSub': "ऐप लॉक पिन और खाता हटाना",
       'advancedAiEngine': "आवाज और अनुवाद",
       'allMedia': "सभी मीडिया",
       'appDatabaseIsar': "• ऐप डेटाबेस (Isar): ",
@@ -3063,7 +3063,7 @@ class AppStrings {
       'accountManagement': "إدارة الحساب",
       'accountReportSubmitted':
           "تم تقديم طلب تقرير الحساب. سيكون جاهزاً خلال 24 ساعة.",
-      'accountSub': "إشعارات الأمان، التحقق بخطوتين، تغيير الرقم",
+      'accountSub': "قفل التطبيق وحذف الحساب",
       'advancedAiEngine': "الصوت والترجمة",
       'allMedia': "جميع الوسائط",
       'appDatabaseIsar': "• قاعدة بيانات التطبيق (Isar): ",
@@ -4046,7 +4046,7 @@ class AppStrings {
       'accountManagement': "Gestión de Cuenta",
       'accountReportSubmitted': "Solicitud enviada. Estará lista en 24 horas.",
       'accountSub':
-          "Notificaciones de seguridad, verificación en dos pasos, cambiar número",
+          "Bloqueo de la app y eliminar cuenta",
       'advancedAiEngine': "Voz y Traducción",
       'allMedia': "Todos los medios",
       'appDatabaseIsar': "• Base de datos de la app (Isar): ",
@@ -5088,7 +5088,7 @@ class AppStrings {
       'accountReportSubmitted':
           "Demande de rapport envoyée. Prêt sous 24 heures.",
       'accountSub':
-          "Notifications de sécurité, vérification en deux étapes, changer de numéro",
+          "Verrouillage de l'app et suppression du compte",
       'advancedAiEngine': "Voix et Traduction",
       'allMedia': "Tous les médias",
       'appDatabaseIsar': "• Base de données (Isar) : ",
@@ -6128,7 +6128,7 @@ class AppStrings {
       'accountReportSubmitted':
           "Konto-Bericht angefordert. Innerhalb von 24 Stunden bereit.",
       'accountSub':
-          "Sicherheitsbenachrichtigungen, Verifizierung in zwei Schritten, Nummer ändern",
+          "App-Sperre und Kontolöschung",
       'advancedAiEngine': "Stimme und Übersetzung",
       'allMedia': "Alle Medien",
       'appDatabaseIsar': "• App-Datenbank (Isar): ",

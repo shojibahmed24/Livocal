@@ -287,14 +287,37 @@ class FirebaseFirestoreRepo {
       if (raw == null) return;
       final user = jsonDecode(raw);
       userId = user['id'];
-      // Security: Store push token ONLY in private /fcmTokens/{userId} collection.
-      // Do NOT store in public /users collection to prevent harvesting leaks.
-      await firestore.collection('fcmTokens').doc(userId).set(
-          {'token': token, 'updatedAt': FieldValue.serverTimestamp()},
-          SetOptions(merge: true)).timeout(const Duration(seconds: 4));
+      // Security: Store push tokens ONLY in the private /fcmTokens/{userId}
+      // collection. `tokens` supports multiple signed-in devices; `token` is
+      // kept for older server builds that only read the latest value.
+      await firestore.collection('fcmTokens').doc(userId).set({
+        'token': token,
+        'tokens': FieldValue.arrayUnion([token]),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)).timeout(const Duration(seconds: 4));
     } catch (e) {
       debugPrint(
           '[FirebaseFirestoreRepo] saveFcmToken error for ${userId ?? "unknown"}: $e');
+    }
+  }
+
+  /// Removes this device's token on logout so a signed-out phone stops
+  /// receiving calls and messages for the account.
+  Future<void> removeFcmToken(String token) async {
+    String? userId;
+    try {
+      final raw = SharedPref.instance.getString('user');
+      if (raw == null) return;
+      final user = jsonDecode(raw);
+      userId = user['id'];
+      await firestore.collection('fcmTokens').doc(userId).set({
+        'token': '',
+        'tokens': FieldValue.arrayRemove([token]),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)).timeout(const Duration(seconds: 4));
+    } catch (e) {
+      debugPrint(
+          '[FirebaseFirestoreRepo] removeFcmToken error for ${userId ?? "unknown"}: $e');
     }
   }
 

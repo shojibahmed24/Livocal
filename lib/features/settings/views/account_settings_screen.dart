@@ -1,11 +1,16 @@
+import 'dart:io';
+import 'package:firebase_auth/firebase_auth.dart' hide User;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
+import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/secure_pin_service.dart';
-import 'package:livocal/shared/utils/shared_pref.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 import 'package:livocal/shared/widgets/settings_group.dart';
 import 'package:livocal/shared/widgets/settings_row.dart';
@@ -21,14 +26,11 @@ class AccountSettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
-  bool _securityNotifications = true;
   bool _twoStepEnabled = false;
 
   @override
   void initState() {
     super.initState();
-    _securityNotifications =
-        SharedPref.instance.getBool('sec_notifications') ?? true;
     _checkTwoStepStatus();
   }
 
@@ -36,6 +38,38 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
     final enabled = await SecurePinService.isPinSet();
     if (mounted) {
       setState(() => _twoStepEnabled = enabled);
+    }
+  }
+
+  Future<void> _exportAccountData(BuildContext context) async {
+    try {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null) throw StateError('not signed in');
+      final response = await http
+          .get(
+            Uri.parse(AppConfig.accountExportUrl),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 90));
+      if (response.statusCode != 200) {
+        throw StateError('export_${response.statusCode}');
+      }
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/livocal-account-export.json');
+      await file.writeAsString(response.body);
+      await Share.shareXFiles(
+        [XFile(file.path, mimeType: 'application/json')],
+        subject: 'Livocal account data',
+      );
+    } catch (e) {
+      debugPrint('[AccountSettings] export failed: $e');
+      if (context.mounted) {
+        showSnackBar(
+          context: context,
+          content: AppStrings.tr(ref, 'requestAccountInfoSub'),
+          type: SnacBarType.error,
+        );
+      }
     }
   }
 
@@ -195,21 +229,6 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
             title: AppStrings.tr(ref, 'securityAndAccess'),
             rows: [
               SettingsRow(
-                icon: Icons.shield_outlined,
-                title: AppStrings.tr(ref, 'securityNotifications'),
-                subtitle: AppStrings.tr(ref, 'securityNotificationsSub'),
-                showChevron: false,
-                trailing: Switch(
-                  value: _securityNotifications,
-                  activeTrackColor: AppColors.primary,
-                  activeThumbColor: Colors.white,
-                  onChanged: (val) async {
-                    setState(() => _securityNotifications = val);
-                    await SharedPref.instance.setBool('sec_notifications', val);
-                  },
-                ),
-              ),
-              SettingsRow(
                 icon: Icons.pin_outlined,
                 title: AppStrings.tr(ref, 'twoStepVerification'),
                 subtitle: _twoStepEnabled
@@ -223,38 +242,10 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
             title: AppStrings.tr(ref, 'accountManagement'),
             rows: [
               SettingsRow(
-                icon: Icons.phone_android_outlined,
-                title: AppStrings.tr(ref, 'changeNumber'),
-                subtitle:
-                    '${AppStrings.tr(ref, 'currentNumber')}${widget.user.phone.getFormattedNumber()}',
-                onTap: () {
-                  showAppDialog(
-                    context: context,
-                    title: AppStrings.tr(ref, 'changeNumber'),
-                    icon: Icons.phone_android_outlined,
-                    contentText:
-                        AppStrings.tr(ref, 'changeNumberDialogContent'),
-                    actions: [
-                      AppDialogAction(
-                        label: AppStrings.tr(ref, 'ok'),
-                        isPrimary: true,
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                    ],
-                  );
-                },
-              ),
-              SettingsRow(
                 icon: Icons.description_outlined,
                 title: AppStrings.tr(ref, 'requestAccountInfo'),
                 subtitle: AppStrings.tr(ref, 'requestAccountInfoSub'),
-                onTap: () {
-                  showSnackBar(
-                    context: context,
-                    content: AppStrings.tr(ref, 'accountReportSubmitted'),
-                    type: SnacBarType.info,
-                  );
-                },
+                onTap: () => _exportAccountData(context),
               ),
               SettingsRow(
                 icon: Icons.delete_outline,

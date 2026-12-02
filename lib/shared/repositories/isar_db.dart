@@ -46,6 +46,10 @@ class IsarDb {
 
   static Isar? get instance => _instance ?? Isar.getInstance();
 
+  /// True once the database is available. Callers on the startup path should
+  /// check this instead of letting the [isar] getter throw.
+  static bool get isOpen => _instance != null || Isar.getInstance() != null;
+
   static Future<void> init() async {
     final existing = Isar.getInstance();
     if (existing != null) {
@@ -99,6 +103,10 @@ class IsarDb {
   }
 
   static Future<void> addMessage(Message message) async {
+    if (!isOpen) {
+      debugPrint('[IsarDb] addMessage skipped: database not open yet');
+      return;
+    }
     // Drop message if incoming from a blocked contact
     if (BlockService.isBlocked(message.senderId)) {
       debugPrint(
@@ -161,6 +169,10 @@ class IsarDb {
   }
 
   static Future<void> addMessages(List<Message> messages) async {
+    if (!isOpen) {
+      debugPrint('[IsarDb] addMessages skipped: database not open yet');
+      return;
+    }
     final allowedMessages =
         messages.where((m) => !BlockService.isBlocked(m.senderId)).toList();
     if (allowedMessages.isEmpty) return;

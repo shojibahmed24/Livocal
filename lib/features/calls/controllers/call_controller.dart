@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:livocal/features/chat/models/call_log_helper.dart';
 import 'package:livocal/features/chat/models/message.dart';
 import 'package:livocal/shared/constants/app_config.dart';
+import 'package:livocal/shared/services/analytics_service.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 import 'package:livocal/features/freelancer/services/time_tracking_service.dart';
 import 'package:livocal/shared/utils/abc.dart';
@@ -638,6 +639,11 @@ class CallController extends StateNotifier<CallControllerState> {
       state = state.copyWith(activeSession: null);
       return null;
     }
+    AnalyticsService.log('call_started', {
+      'translated': effectiveTranslation ? 'true' : 'false',
+      'from': myLang,
+      'to': inferredPeerLang,
+    });
 
     // Always establish real WebRTC session and send high-priority FCM wake-up
     _webrtcClient.startOutgoingCall(session.callId);

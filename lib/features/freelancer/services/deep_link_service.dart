@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:app_links/app_links.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -13,11 +12,13 @@ import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/utils/abc.dart';
 import 'package:livocal/shared/utils/navigator_key.dart';
 
-/// Handles `livocal://chat/<username>` links from the public profile page.
+/// Handles `livocal://chat/<username>` links and verified
+/// `https://livocal.app/u/<username>` App Links from the public profile page.
 class DeepLinkService {
   DeepLinkService._();
 
   static bool _started = false;
+  static const Set<String> _appLinkHosts = {'livocal.app', 'www.livocal.app'};
 
   static Future<void> init() async {
     if (_started) return;
@@ -36,10 +37,18 @@ class DeepLinkService {
   }
 
   static Future<void> _handle(Uri uri) async {
-    if (uri.scheme != 'livocal' || uri.host != 'chat') return;
-    final username = uri.pathSegments.isNotEmpty
-        ? uri.pathSegments.first.trim()
-        : (uri.queryParameters['username'] ?? '').trim();
+    final isCustom = uri.scheme == 'livocal' && uri.host == 'chat';
+    final isAppLink = uri.scheme == 'https' &&
+        _appLinkHosts.contains(uri.host) &&
+        uri.pathSegments.length >= 2 &&
+        (uri.pathSegments.first == 'u' || uri.pathSegments.first == 'chat');
+    if (!isCustom && !isAppLink) return;
+
+    final username = isCustom
+        ? (uri.pathSegments.isNotEmpty
+            ? uri.pathSegments.first.trim()
+            : (uri.queryParameters['username'] ?? '').trim())
+        : uri.pathSegments[1].trim();
     if (username.isEmpty) return;
 
     final self = getCurrentUser();

@@ -1,8 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
@@ -82,14 +83,24 @@ class HelpSettingsScreen extends ConsumerWidget {
             dialogStateSetter?.call(() => isSubmitting = true);
             try {
               final user = FirebaseAuth.instance.currentUser;
-              await FirebaseFirestore.instance.collection('feedback').add({
-                'userId': user?.uid ?? 'anonymous',
-                'phoneNumber': user?.phoneNumber ?? '',
-                'message': message,
-                'platform': Platform.operatingSystem,
-                'appVersion': AppVersion.version,
-                'createdAt': FieldValue.serverTimestamp(),
-              });
+              final token = await user?.getIdToken();
+              final response = await http
+                  .post(
+                    Uri.parse(AppConfig.feedbackUrl),
+                    headers: {
+                      'Content-Type': 'application/json',
+                      if (token != null) 'Authorization': 'Bearer $token',
+                    },
+                    body: jsonEncode({
+                      'message': message,
+                      'platform': Platform.operatingSystem,
+                      'appVersion': AppVersion.version,
+                    }),
+                  )
+                  .timeout(const Duration(seconds: 15));
+              if (response.statusCode != 200) {
+                throw Exception('feedback_${response.statusCode}');
+              }
 
               if (context.mounted) {
                 Navigator.pop(context);

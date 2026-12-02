@@ -9,6 +9,7 @@ import 'package:livocal/shared/models/user_wallet.dart';
 import 'package:livocal/shared/repositories/wallet_repository.dart';
 import 'package:livocal/shared/services/play_billing_service.dart';
 import 'package:livocal/shared/services/play_packs.dart';
+import 'package:livocal/shared/services/analytics_service.dart';
 import 'package:livocal/shared/ui/livocal_buttons.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
@@ -49,7 +50,8 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
   int _selectedPackMinutes = 180;
   double _selectedPackAmount = 3000.0;
   String _selectedPackId = 'pro_180';
-  String _selectedPaymentMethod = 'bKash / Nagad';
+  String _selectedPaymentMethod =
+      PlayBillingService.enabled ? 'Google Play' : 'bKash / Nagad';
   String _selectedCryptoNetwork = 'TRC-20'; // 'TRC-20' or 'BEP-20'
   bool _isProcessing = false;
   final TextEditingController _promoController = TextEditingController();
@@ -373,6 +375,11 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
     });
 
     if (result.success) {
+      AnalyticsService.log('recharge_submitted', {
+        'method': paymentMethodKey,
+        'pack': _selectedPackId,
+        'minutes': _selectedPackMinutes,
+      });
       Navigator.of(context).pop();
       widget.onRecharged?.call();
       showSnackBar(
@@ -656,44 +663,56 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildPaymentMethodTile(
-                        title: 'bKash / Nagad',
-                        subtitle: AppStrings.tr(ref, 'bdtLocal'),
-                        icon: Icons.account_balance_wallet_rounded,
-                        isDark: isDark,
+                if (!PlayBillingService.enabled)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildPaymentMethodTile(
+                          title: 'bKash / Nagad',
+                          subtitle: AppStrings.tr(ref, 'bdtLocal'),
+                          icon: Icons.account_balance_wallet_rounded,
+                          isDark: isDark,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildPaymentMethodTile(
-                        title: 'Binance Pay',
-                        subtitle: 'Binance ID (USDT)',
-                        icon: Icons.currency_exchange_rounded,
-                        isDark: isDark,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _buildPaymentMethodTile(
+                          title: 'Binance Pay',
+                          subtitle: 'Binance ID (USDT)',
+                          icon: Icons.currency_exchange_rounded,
+                          isDark: isDark,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildPaymentMethodTile(
-                        title: 'Crypto USDT',
-                        subtitle: 'TRC20 / BEP20',
-                        icon: Icons.toll_rounded,
-                        isDark: isDark,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _buildPaymentMethodTile(
+                          title: 'Crypto USDT',
+                          subtitle: 'TRC20 / BEP20',
+                          icon: Icons.toll_rounded,
+                          isDark: isDark,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                if (_playAvailable) ...[
-                  const SizedBox(height: 8),
-                  _buildPaymentMethodTile(
-                    title: 'Google Play',
-                    subtitle: AppStrings.tr(ref, 'googlePlaySubtitle'),
-                    icon: Icons.shop_rounded,
-                    isDark: isDark,
+                    ],
                   ),
+                // Google Play policy: when Play Billing is enabled the Play
+                // build shows only the Play purchase path. Manual bKash/
+                // crypto gateways are for the web/APK build, not Play.
+                if (PlayBillingService.enabled) ...[
+                  if (_playAvailable || _playLoading)
+                    _buildPaymentMethodTile(
+                      title: 'Google Play',
+                      subtitle: AppStrings.tr(ref, 'googlePlaySubtitle'),
+                      icon: Icons.shop_rounded,
+                      isDark: isDark,
+                    )
+                  else
+                    Text(
+                      AppStrings.tr(ref, 'googlePlayUnavailable'),
+                      style: TextStyle(
+                        color: isDark ? Colors.white60 : Colors.black54,
+                        fontSize: 12,
+                      ),
+                    ),
                 ],
                 const SizedBox(height: 12),
 

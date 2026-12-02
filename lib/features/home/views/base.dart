@@ -191,7 +191,7 @@ class _HomePageState extends ConsumerState<HomePage>
         }
 
         if (nonBlockedMessages.isNotEmpty) {
-          IsarDb.addMessages(nonBlockedMessages);
+          await IsarDb.addMessages(nonBlockedMessages);
         }
       },
       onError: (err) {

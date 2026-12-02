@@ -103,6 +103,7 @@ class AuthController {
     required WidgetRef ref,
     required String userId,
   }) async {
+    final savedFcmToken = SharedPref.instance.getString('fcmToken');
     try {
       ref.read(firebaseFirestoreRepositoryProvider).setActivityStatus(
             userId: userId,
@@ -110,6 +111,16 @@ class AuthController {
           );
     } catch (e) {
       debugPrint('Logout setActivityStatus error: $e');
+    }
+
+    if (savedFcmToken != null && savedFcmToken.isNotEmpty) {
+      try {
+        await ref
+            .read(firebaseFirestoreRepositoryProvider)
+            .removeFcmToken(savedFcmToken);
+      } catch (e) {
+        debugPrint('Logout removeFcmToken error: $e');
+      }
     }
 
     try {
