@@ -81,16 +81,6 @@ function packCard(packId, packs) {
   </article>`;
 }
 
-function bnPackSummary(packs) {
-  return PACK_ORDER.map((id) => {
-    const pack = packs[id];
-    if (!pack) return '';
-    return `${pack.baseMinutes} মিনিট ৳${bdt(pack.priceBdt)}`;
-  })
-    .filter(Boolean)
-    .join(', ');
-}
-
 export function renderPricingPage({
   origin = '',
   assetVersion = '',
@@ -187,13 +177,6 @@ export function renderPricingPage({
       <p>New accounts receive a 14-day trial with 20 translation minutes. When the trial ends, same-language calls and messaging still work with no payment.</p>
       <h3 style="margin-top:16px">Need more than 500 minutes?</h3>
       <p>Email <a href="mailto:support@livocal.app">support@livocal.app</a> and we will arrange an agency balance.</p>
-    </div>
-  </section>
-
-  <section aria-labelledby="bn-title">
-    <h2 class="section-title" id="bn-title">বাংলায় সংক্ষেপে</h2>
-    <div class="card">
-      <p>একই ভাষার কল ও মেসেজ সবসময় ফ্রি। ভিন্ন ভাষার অনুবাদ কলের জন্য মিনিট লাগে — ${bnPackSummary(packs)}। Google Play, bKash, Nagad, Binance Pay বা USDT দিয়ে পেমেন্ট করা যায়। নতুন অ্যাকাউন্টে ১৪ দিনের ট্রায়ালে ২০ মিনিট ফ্রি।</p>
     </div>
   </section>
 
