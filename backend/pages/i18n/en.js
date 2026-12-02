@@ -26,7 +26,7 @@ export default {
   trust: [
     'Made in Bangladesh',
     '70+ languages',
-    'Client needs no app',
+    'Browser voice rooms',
     'Invoices + booking',
     'No card required',
     'Guest calls in the browser',
@@ -47,9 +47,9 @@ export default {
     title: 'Everything a freelancer needs, in one place',
     sub: 'Six tools that used to live in six different apps.',
     items: [
-      { i: 'mic', t: 'Translated calls', b: 'Speak your language. Your client hears theirs, in real time.' },
+      { i: 'mic', t: 'Translated calls (app-to-app)', b: 'Both sides use Livocal. You speak your language; they hear theirs.' },
       { i: 'user', t: 'Public profile', b: 'Portfolio, services, reviews and a QR code on one link.' },
-      { i: 'calendar', t: 'Booking', b: '60-minute slots, timezone-safe. The client needs no app.' },
+      { i: 'calendar', t: 'Booking', b: '60-minute slots, timezone-safe. Clients book from the browser.' },
       { i: 'receipt', t: 'Invoices', b: 'Line items, tax, due dates, shareable link and PDF.' },
       { i: 'spark', t: 'AI proposals', b: 'A client-ready scope written from a single brief.' },
       { i: 'doc', t: 'CV builder', b: 'One-page PDF with Bangla and English fonts built in.' },
@@ -61,14 +61,14 @@ export default {
     sub: 'Three steps, no setup calls.',
     steps: [
       { t: 'Create your profile', b: 'Add your work, services, rate and portfolio. Publish in one tap.' },
-      { t: 'Share one link', b: 'Send livocal.app/u/you. Clients book and join calls from the browser.' },
+      { t: 'Share one link', b: 'Send livocal.app/u/you. Clients book in the browser; translated calls open the app.' },
       { t: 'Talk, invoice, get paid', b: 'Translated voice, then a clean invoice and a reminder.' },
     ],
   },
   client: {
-    kicker: 'Zero install',
-    title: 'Your client never installs anything',
-    body: 'They open a link, allow the microphone and talk. No store, no sign-up, no account.',
+    kicker: 'Browser voice room',
+    title: 'Your client can join a voice room without installing anything',
+    body: 'They open the link, allow the microphone and talk — no store, no sign-up, no account. For live translation, both sides use the Livocal app.',
     bullets: ['Opens in any browser', 'One-time signed link', 'Microphone permission asked politely'],
     cta: 'See a live room',
   },
@@ -117,7 +117,7 @@ export default {
     title: 'Questions, answered',
     items: [
       { q: 'Is Livocal free?', a: 'Yes during launch. Premium will be $5/month later, and you will be told before anything changes.' },
-      { q: 'Does the client need the app?', a: 'No. They receive a link and join the call from any browser. Only you install the app.' },
+      { q: 'Does the client need the app?', a: 'For a browser voice room, no. For live translation, yes — both people need the Livocal app.' },
       { q: 'Which languages are supported?', a: 'Voice translation works between 70+ languages in any direction — Bangla to Spanish, Mandarin to Arabic, anything. The app interface itself comes in 7 languages.' },
       { q: 'Are my calls recorded?', a: 'No. Audio is translated in real time and never stored. Call summaries are text you choose to save.' },
       { q: 'What happens to my data?', a: 'It stays yours. You can delete the account and its data from Settings, or from livocal.app/delete-account.' },

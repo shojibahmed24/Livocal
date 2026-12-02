@@ -147,6 +147,10 @@ import {
 } from './services/billing/play.js';
 import { verifyPlayPurchase } from './services/billing/verify.js';
 import { deployFirestoreRules } from './services/deploy_rules.js';
+import {
+  startFirestoreExport,
+  waitForFirestoreExport,
+} from './services/firestore_backup.js';
 import { OFFICIAL_PACKS, normalizePacks, validatePacksInput } from './services/billing/packs.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -4933,6 +4937,131 @@ app.post('/api/ops/deploy-rules', apiLimiter, async (req, res) => {
       code: safeCodes.has(err.message) ? err.message : 'upstream_error',
     });
   }
+});
+
+// Start a managed Firestore export into the private storage bucket. Uses the
+// same ops key as rules deployment (RULES_DEPLOY_SECRET or DIGEST_SECRET).
+app.post('/api/ops/backup', apiLimiter, async (req, res) => {
+  if (!RULES_DEPLOY_SECRET) {
+    return res.status(503).json({ error: 'backup_disabled' });
+  }
+  if (!safeEqualSecret(req.headers['x-deploy-key'], RULES_DEPLOY_SECRET)) {
+    return res.status(401).json({ error: 'unauthorized' });
+  }
+  if (!serviceAccount) {
+    return res.status(503).json({ error: 'firebase_credentials_missing' });
+  }
+  if (!firestoreDb) {
+    return res.status(503).json({ error: 'firestore_unavailable' });
+  }
+
+  const statusRef = firestoreDb
+    .collection('system_config')
+    .doc('firestore_backup');
+  try {
+    const statusSnap = await statusRef.get();
+    const status = statusSnap.exists ? statusSnap.data() || {} : {};
+    const startedMs = Date.parse(status.startedAt || '') || 0;
+    if (
+      status.status === 'running' ||
+      (startedMs && Date.now() - startedMs < 20 * 60 * 60 * 1000)
+    ) {
+      return res.json({
+        ok: true,
+        skipped: true,
+        reason: status.status === 'running' ? 'already_running' : 'recent_backup',
+        last: {
+          status: status.status || '',
+          startedAt: status.startedAt || '',
+          completedAt: status.completedAt || '',
+          prefix: status.prefix || '',
+        },
+      });
+    }
+  } catch (statusErr) {
+    console.warn('[Backup] status read failed:', statusErr.message);
+  }
+
+  let started;
+  try {
+    started = await startFirestoreExport({
+      serviceAccount,
+      bucket: process.env.FIRESTORE_BACKUP_BUCKET || '',
+    });
+  } catch (err) {
+    console.error(
+      '[Backup] start failed:',
+      err?.response?.data ? JSON.stringify(err.response.data).slice(0, 500) : err.message
+    );
+    await statusRef
+      .set(
+        {
+          status: 'failed',
+          error: 'start_failed',
+          failedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      )
+      .catch(() => {});
+    return res.status(502).json({ error: 'backup_start_failed' });
+  }
+
+  const { project, bucket, prefix, operation, client } = started;
+  await statusRef
+    .set(
+      {
+        status: 'running',
+        project,
+        bucket,
+        prefix,
+        operation,
+        startedAt: new Date().toISOString(),
+        completedAt: '',
+        error: '',
+      },
+      { merge: true }
+    )
+    .catch(() => {});
+
+  // Finish in the background; the export itself continues even if this
+  // instance is recycled, and a later run can inspect the operation.
+  void (async () => {
+    try {
+      const result = await waitForFirestoreExport({ client, operation });
+      await statusRef.set(
+        {
+          status: result.error ? 'failed' : 'completed',
+          completedAt: new Date().toISOString(),
+          error: result.error || '',
+        },
+        { merge: true }
+      );
+      console.log(
+        `[Backup] export ${operation} finished: ${result.error || 'ok'}`
+      );
+    } catch (err) {
+      console.error('[Backup] poll failed:', err.message);
+      await statusRef
+        .set(
+          {
+            status: 'failed',
+            error: 'poll_failed',
+            completedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        )
+        .catch(() => {});
+    }
+  })();
+
+  return res.json({
+    ok: true,
+    project,
+    bucket,
+    prefix,
+    operation,
+    status: 'running',
+  });
 });
 
 // Hosted Public Terms of Service Page for Google Play & App Store Compliance

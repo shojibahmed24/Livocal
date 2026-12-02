@@ -26,7 +26,7 @@ export default {
   trust: [
     'Made in Bangladesch',
     '70+ Sprachen',
-    'Kunde braucht keine App',
+    'Sprachräume im Browser',
     'Rechnungen + Buchung',
     'Keine Karte nötig',
     'Gastanrufe im Browser',
@@ -47,9 +47,9 @@ export default {
     title: 'Alles, was Freelancer brauchen, an einem Ort',
     sub: 'Sechs Werkzeuge, die früher in sechs Apps lagen.',
     items: [
-      { i: 'mic', t: 'Übersetzte Anrufe', b: 'Du sprichst deine Sprache, der Kunde hört seine — in Echtzeit.' },
+      { i: 'mic', t: 'Übersetzte Anrufe (App zu App)', b: 'Beide Seiten nutzen Livocal. Du sprichst deine Sprache, der Kunde hört seine.' },
       { i: 'user', t: 'Öffentliches Profil', b: 'Portfolio, Leistungen, Bewertungen und QR-Code in einem Link.' },
-      { i: 'calendar', t: 'Buchung', b: '60-Minuten-Slots, zeitzonensicher. Ohne App für den Kunden.' },
+      { i: 'calendar', t: 'Buchung', b: '60-Minuten-Slots, zeitzonensicher. Kunden buchen im Browser.' },
       { i: 'receipt', t: 'Rechnungen', b: 'Positionen, Steuer, Fälligkeit, Link und PDF.' },
       { i: 'spark', t: 'KI-Angebote', b: 'Ein kundenfertiger Leistungsumfang aus einem Briefing.' },
       { i: 'doc', t: 'CV-Generator', b: 'Einseitiges PDF mit bengalischen und lateinischen Schriften.' },
@@ -61,14 +61,14 @@ export default {
     sub: 'Drei Schritte, keine Einrichtungsgespräche.',
     steps: [
       { t: 'Profil erstellen', b: 'Arbeit, Leistungen, Satz und Portfolio eintragen. Mit einem Tipp veröffentlichen.' },
-      { t: 'Einen Link teilen', b: 'livocal.app/u/dein-name senden. Kunden buchen und kommen aus dem Browser.' },
+      { t: 'Einen Link teilen', b: 'livocal.app/u/dein-name senden. Kunden buchen im Browser; für übersetzte Anrufe öffnen sie die App.' },
       { t: 'Sprechen, abrechnen, kassieren', b: 'Übersetzte Stimme, dann eine klare Rechnung und eine Erinnerung.' },
     ],
   },
   client: {
-    kicker: 'Ohne Installation',
-    title: 'Dein Kunde installiert nichts',
-    body: 'Er öffnet einen Link, erlaubt das Mikrofon und spricht. Kein Store, keine Anmeldung, kein Konto.',
+    kicker: 'Sprachraum im Browser',
+    title: 'Dein Kunde kann einem Sprachraum ohne Installation beitreten',
+    body: 'Er öffnet den Link, erlaubt das Mikrofon und spricht — kein Store, keine Anmeldung, kein Konto. Für Live-Übersetzung brauchen beide Seiten die Livocal-App.',
     bullets: ['Läuft in jedem Browser', 'Einmalig signierter Link', 'Mikrofon-Freigabe wird höflich erfragt'],
     cta: 'Live-Raum ansehen',
   },
@@ -117,7 +117,7 @@ export default {
     title: 'Häufige Fragen',
     items: [
       { q: 'Ist Livocal kostenlos?', a: 'Zum Start ja. Premium kostet später 5 $/Monat, und du wirst vor jeder Änderung informiert.' },
-      { q: 'Braucht der Kunde die App?', a: 'Nein. Er bekommt einen Link und tritt dem Anruf aus jedem Browser bei. Nur du installierst die App.' },
+      { q: 'Braucht der Kunde die App?', a: 'Für einen Sprachraum im Browser: nein. Für übersetzte Anrufe: ja — beide Seiten brauchen die Livocal-App.' },
       { q: 'Welche Sprachen gibt es?', a: 'Sprachübersetzung funktioniert zwischen über 70 Sprachen in jede Richtung — Bengalisch nach Spanisch, Mandarin nach Arabisch, egal. Die App-Oberfläche gibt es in 7 Sprachen.' },
       { q: 'Werden Anrufe aufgezeichnet?', a: 'Nein. Audio wird live übersetzt und nie gespeichert. Die Zusammenfassung ist Text, den du speicherst.' },
       { q: 'Was passiert mit meinen Daten?', a: 'Sie bleiben deine. Lösche Konto und Daten in den Einstellungen oder unter livocal.app/delete-account.' },

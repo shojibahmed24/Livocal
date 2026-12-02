@@ -51,4 +51,10 @@ services:
         sync: false
       - key: NAGAD_NUMBER
         sync: false
+      - key: SUPPORT_EMAIL
+        value: support@livocal.app
+      - key: FIRESTORE_BACKUP_BUCKET
+        value: livocal24.firebasestorage.app
+      - key: RULES_DEPLOY_SECRET
+        sync: false
 

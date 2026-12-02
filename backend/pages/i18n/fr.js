@@ -26,7 +26,7 @@ export default {
   trust: [
     'Fabriqué au Bangladesh',
     'Plus de 70 langues',
-    'Le client n’a pas besoin d’app',
+    'Salons vocaux dans le navigateur',
     'Factures + réservation',
     'Sans carte',
     'Appels invités dans le navigateur',
@@ -47,9 +47,9 @@ export default {
     title: 'Tout ce qu’il faut à un freelance, au même endroit',
     sub: 'Six outils qui vivaient dans six applis différentes.',
     items: [
-      { i: 'mic', t: 'Appels traduits', b: 'Vous parlez votre langue, le client entend la sienne, en direct.' },
+      { i: 'mic', t: 'Appels traduits (app à app)', b: 'Les deux côtés utilisent Livocal. Vous parlez votre langue, le client entend la sienne.' },
       { i: 'user', t: 'Profil public', b: 'Portfolio, services, avis et QR code sur un seul lien.' },
-      { i: 'calendar', t: 'Réservation', b: 'Créneaux de 60 minutes, sans souci de fuseau horaire.' },
+      { i: 'calendar', t: 'Réservation', b: 'Créneaux de 60 minutes, sans souci de fuseau horaire. Le client réserve depuis le navigateur.' },
       { i: 'receipt', t: 'Factures', b: 'Lignes, taxes, échéances, lien partageable et PDF.' },
       { i: 'spark', t: 'Propositions IA', b: 'Un périmètre prêt pour le client à partir d’un brief.' },
       { i: 'doc', t: 'Générateur de CV', b: 'PDF d’une page avec polices bengalie et latine.' },
@@ -61,14 +61,14 @@ export default {
     sub: 'Trois étapes, aucun appel de configuration.',
     steps: [
       { t: 'Créez votre profil', b: 'Ajoutez votre travail, vos services, votre tarif et votre portfolio.' },
-      { t: 'Partagez un lien', b: 'Envoyez livocal.app/u/votre-nom. Le client réserve et rejoint depuis le navigateur.' },
+      { t: 'Partagez un lien', b: 'Envoyez livocal.app/u/votre-nom. Le client réserve depuis le navigateur ; pour les appels traduits, il ouvre l’app.' },
       { t: 'Parlez, facturez, encaissez', b: 'Voix traduite, puis une facture claire et un rappel.' },
     ],
   },
   client: {
-    kicker: 'Zéro installation',
-    title: 'Votre client n’installe rien',
-    body: 'Il ouvre un lien, autorise le micro et parle. Pas de store, pas d’inscription, pas de compte.',
+    kicker: 'Salon vocal navigateur',
+    title: 'Votre client peut rejoindre un salon vocal sans rien installer',
+    body: 'Il ouvre le lien, autorise le micro et parle — sans store, sans inscription, sans compte. Pour la traduction en direct, les deux côtés utilisent l’app Livocal.',
     bullets: ['Fonctionne dans tout navigateur', 'Lien signé à usage unique', 'Autorisation micro demandée avec tact'],
     cta: 'Voir une salle en direct',
   },
@@ -117,7 +117,7 @@ export default {
     title: 'Questions fréquentes',
     items: [
       { q: 'Livocal est-il gratuit ?', a: 'Oui pendant le lancement. Premium coûtera 5 $/mois ensuite, et vous serez prévenu avant tout changement.' },
-      { q: 'Le client a-t-il besoin de l’app ?', a: 'Non. Il reçoit un lien et rejoint l’appel depuis n’importe quel navigateur. Vous seul installez l’app.' },
+      { q: 'Le client a-t-il besoin de l’app ?', a: 'Pour un salon vocal navigateur, non. Pour un appel traduit, oui — les deux personnes ont besoin de l’app Livocal.' },
       { q: 'Quelles langues sont prises en charge ?', a: 'La traduction vocale fonctionne entre plus de 70 langues dans tous les sens — bengali vers espagnol, mandarin vers arabe, n’importe quoi. L’interface de l’app est en 7 langues.' },
       { q: 'Mes appels sont-ils enregistrés ?', a: 'Non. L’audio est traduit en direct et jamais stocké. Le résumé est un texte que vous choisissez de garder.' },
       { q: 'Que deviennent mes données ?', a: 'Elles restent à vous. Supprimez le compte et ses données depuis Réglages ou livocal.app/delete-account.' },

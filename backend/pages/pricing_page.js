@@ -122,7 +122,7 @@ export function renderPricingPage({
   <section class="pub-hero">
     <span class="eyebrow">Pricing</span>
     <h1>Pay only when you translate.</h1>
-    <p>Messaging, booking and same-language voice calls are free. Translated calls use prepaid minutes, so you never pay for a conversation you did not need translated.</p>
+    <p>Messaging, booking and same-language voice calls are free. Translated calls in the app use prepaid minutes, so you never pay for a conversation you did not need translated.</p>
   </section>
 
   <section aria-labelledby="plans-title">
@@ -182,7 +182,7 @@ export function renderPricingPage({
 
   <section class="pub-hero" style="padding-bottom:0">
     <h2>Ready to call without the language barrier?</h2>
-    <p>Install Livocal, share a link, and your client joins from any browser.</p>
+    <p>Install Livocal on both sides for translated calls. Browser guests can still join a voice-only room.</p>
     <p style="margin-top:18px"><a class="btn btn--primary" href="/#access">Get Livocal</a></p>
   </section>
 </main>

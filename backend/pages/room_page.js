@@ -58,7 +58,7 @@ export function renderRoomPage({
     <audio id="remote" autoplay playsinline aria-label="Remote voice"></audio>
     <div class="room-err" id="err" role="alert"></div>
     <p class="room-note">
-      Browser rooms are voice-only. Live translation runs in the Livocal app.
+      Browser rooms are voice-only. For live translation, both people need the Livocal app.
     </p>
     <p class="room-foot">Voice only · Powered by Livocal</p>
   </main>

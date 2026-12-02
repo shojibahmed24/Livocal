@@ -1,39 +1,56 @@
 name: Firestore backup
 
-# Scheduled Firestore export to a private GCS bucket. Requires:
-#   secrets.GCP_SA_KEY        service account JSON with datastore.export permission
-#   vars.FIRESTORE_BACKUP_BUCKET  e.g. gs://livocal24-backups
-# Skips cleanly when the owner has not configured them yet.
+# Starts a managed Firestore export through the relay, which already holds the
+# Firebase credentials. No GCP service-account secret is needed; the ops key is
+# RULES_DEPLOY_SECRET (fallback: DIGEST_SECRET).
 on:
   schedule:
     - cron: '30 1 * * *' # 07:30 Asia/Dhaka
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   export:
     runs-on: ubuntu-latest
     steps:
-      - name: Check configuration
-        id: check
-        run: |
-          if [ -z "${{ secrets.GCP_SA_KEY }}" ] || [ -z "${{ vars.FIRESTORE_BACKUP_BUCKET }}" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Authenticate to Google Cloud
-        if: steps.check.outputs.configured == 'true'
-        uses: google-github-actions/auth@v2
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          node-version: 20
 
-      - name: Set up gcloud
-        if: steps.check.outputs.configured == 'true'
-        uses: google-github-actions/setup-gcloud@v2
-
-      - name: Export Firestore
-        if: steps.check.outputs.configured == 'true'
+      - name: Start Firestore export
+        env:
+          RULES_DEPLOY_SECRET: ${{ secrets.RULES_DEPLOY_SECRET || secrets.DIGEST_SECRET }}
         run: |
-          gcloud firestore export "${{ vars.FIRESTORE_BACKUP_BUCKET }}/$(date -u +%Y-%m-%dT%H%M)" \
-            --project livocal24
+          if [ -z "$RULES_DEPLOY_SECRET" ]; then
+            echo "RULES_DEPLOY_SECRET / DIGEST_SECRET is not configured" >&2
+            exit 1
+          fi
+          node <<'NODE'
+          const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+          (async () => {
+            for (let attempt = 1; attempt <= 10; attempt += 1) {
+              const res = await fetch('https://livocal.app/api/ops/backup', {
+                method: 'POST',
+                headers: {
+                  'content-type': 'application/json',
+                  'x-deploy-key': process.env.RULES_DEPLOY_SECRET,
+                },
+                body: '{}',
+              });
+              const text = await res.text();
+              console.log(`attempt ${attempt}: HTTP ${res.status}: ${text}`);
+              if (res.ok) return;
+              if (res.status !== 404 && res.status !== 502) {
+                throw new Error(`backup failed with HTTP ${res.status}`);
+              }
+              if (attempt < 10) await wait(15000);
+            }
+            throw new Error('backup endpoint did not become ready');
+          })().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          NODE
