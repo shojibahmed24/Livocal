@@ -315,6 +315,14 @@ plus the multi-language call correction.
   blocks `/i/`, `/pr/`, `/room/`, `/buyer/`.
 - Temporary call transcripts (up to 24 h) are now disclosed in privacy/FAQ in
   all 7 languages.
+- Dart-side TLS pinning is active for `livocal.app`/`www.livocal.app` using a
+  host-aware `HttpOverrides` factory and the GTS WE1 + Root R4 + GlobalSign
+  roots (verified by `tool/check_pinning.dart`); Firebase/Cloudinary keep the
+  platform trust store. A 13+ confirmation checkbox was added to signup.
+- A Storage rules deploy endpoint/workflow was added, but the Firebase Storage
+  bucket is not provisioned in the project yet (`NOT_FOUND`), so the workflow
+  step is skipped until the owner creates the bucket. TTL for transcripts/2FA
+  is still pending.
 - Invite friend points to `https://livocal.app`; app-lock screen has “Forgot
   PIN? Sign out”; Help has a Terms of Service action.
 - CI now runs the full backend suite and the date-sensitive reschedule fixture
