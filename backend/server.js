@@ -240,7 +240,10 @@ const GEMINI_FALLBACK_TEXT_MODEL =
 
 const OPENROUTER_FALLBACK_MODEL =
     process.env.OPENROUTER_FALLBACK_MODEL?.trim() ||
-    'google/gemma-4-31b-it:free';
+    // Never silently fall back to a free model: free OpenRouter endpoints can
+    // be rate-limited and may use submitted text for model improvement.
+    // Gemini is the fallback when this is empty or both OpenRouter calls fail.
+    '';
 
 // Public profile media (photo, cover, portfolio, case studies). Uploads are
 // proxied through the relay so the API secret never ships in the app.
@@ -1395,6 +1398,8 @@ app.get('/health', async (req, res) => {
       ? 'openrouter'
       : (GEMINI_API_KEY ? 'gemini' : 'fallback'),
     openrouterModel: OPENROUTER_MODEL,
+    openrouterFallbackModel: OPENROUTER_FALLBACK_MODEL || null,
+    openrouterModelIsFree: /:free$/i.test(OPENROUTER_MODEL),
     summaryModel: SUMMARY_MODEL,
     imageUploadProvider: CLOUDINARY_READY ? 'cloudinary' : 'none',
     imageUploadConfigured: CLOUDINARY_READY,
