@@ -231,6 +231,12 @@ plus the multi-language call correction.
 - Browser guest-room page rebuilt on the brand layer with labelled controls,
   `role=status` / `role=alert` live regions, `noindex`, focus and motion
   support.
+- Lighthouse on the live pages: `/pricing` and `/privacy-policy` both score
+  1.00 for Accessibility, Best Practices and SEO with zero failing audits.
+  Privacy now has a `main` landmark, meta description and canonical URL.
+- `brand.css` and `buyer.css` URLs are cache-busted with the deploy commit
+  (`?v=<hash>`); legal-page HTML caches for 5 minutes so a deploy cannot leave
+  a stale stylesheet link behind.
 - Admin support feedback now has search, status filter, 20-row pagination and
   CSV export (formula-injection safe, masked phone numbers), plus a responsive
   filter bar and better mobile table touch/wrapping.

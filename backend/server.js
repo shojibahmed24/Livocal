@@ -2363,7 +2363,7 @@ app.get('/api/public/ice', apiLimiter, async (req, res) => {
 // ── Account deletion page (Google Play requirement) ────────────────────────
 app.get('/delete-account', (req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.setHeader('Cache-Control', 'public, max-age=300');
   return res.send(
     renderDeleteAccountPage({
       origin: publicOrigin(req),
