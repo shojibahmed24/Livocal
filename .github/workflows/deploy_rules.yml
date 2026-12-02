@@ -81,42 +81,8 @@ jobs:
           });
           NODE
 
-      - name: Enable Firestore TTL policies
-        env:
-          RULES_DEPLOY_SECRET: ${{ secrets.RULES_DEPLOY_SECRET || secrets.DIGEST_SECRET }}
-        run: |
-          if [ -z "$RULES_DEPLOY_SECRET" ]; then
-            echo "RULES_DEPLOY_SECRET / DIGEST_SECRET is not configured" >&2
-            exit 1
-          fi
-          node <<'NODE'
-          const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-          (async () => {
-            let lastStatus = 0;
-            for (let attempt = 1; attempt <= 40; attempt += 1) {
-              const res = await fetch('https://livocal.app/api/ops/enable-ttl', {
-                method: 'POST',
-                headers: {
-                  'content-type': 'application/json',
-                  'x-deploy-key': process.env.RULES_DEPLOY_SECRET,
-                },
-                body: '{}',
-              });
-              lastStatus = res.status;
-              const text = await res.text();
-              console.log(`attempt ${attempt}: HTTP ${lastStatus}: ${text}`);
-              if (lastStatus === 200) return;
-              if (lastStatus !== 404) {
-                throw new Error(`TTL enable failed with HTTP ${lastStatus}`);
-              }
-              if (attempt < 40) await wait(15000);
-            }
-            throw new Error(`TTL endpoint did not become ready (last HTTP ${lastStatus})`);
-          })().catch((err) => {
-            console.error(err);
-            process.exit(1);
-          });
-          NODE
+
+
 
 
 
