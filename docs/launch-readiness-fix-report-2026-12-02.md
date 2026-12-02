@@ -321,8 +321,16 @@ plus the multi-language call correction.
   platform trust store. A 13+ confirmation checkbox was added to signup.
 - A Storage rules deploy endpoint/workflow was added, but the Firebase Storage
   bucket is not provisioned in the project yet (`NOT_FOUND`), so the workflow
-  step is skipped until the owner creates the bucket. TTL for transcripts/2FA
-  is still pending.
+  step is skipped until the owner creates the bucket. TTL enablement returns
+  `403` because the relay service account lacks `datastore.indexAdmin`; the
+  endpoint is ready for the owner to grant IAM and run once.
+- Cloudflare's `CF-Connecting-IP` header is now trusted only when the TCP peer
+  is a Cloudflare edge address; a direct Render request cannot spoof the IP
+  bucket. Enforced CSP (`script-src 'self'`) is live on `/pricing`, terms,
+  delete-account and invoice/proposal pages; pages with inline scripts still
+  need a nonce migration.
+- The relay now reports Express and process errors to `ERROR_WEBHOOK_URL` when
+  configured; `/health` exposes `errorReportingConfigured` for ops.
 - Invite friend points to `https://livocal.app`; app-lock screen has “Forgot
   PIN? Sign out”; Help has a Terms of Service action.
 - CI now runs the full backend suite and the date-sensitive reschedule fixture
