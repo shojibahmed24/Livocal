@@ -91,7 +91,12 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
   @override
   void initState() {
     super.initState();
-    _senderPhoneController.text = widget.user.phoneNumber;
+    // Only bKash/Nagad uses the account phone as the sender number. Binance
+    // and crypto fields must start empty so a phone number is never mistaken
+    // for a Binance ID or wallet address.
+    if (_selectedPaymentMethod == 'bKash / Nagad') {
+      _senderPhoneController.text = widget.user.phoneNumber;
+    }
     _fetchDepositInfo();
     if (PlayBillingService.enabled) {
       _playEvents = PlayBillingService.instance.events.listen(_onPlayEvent);
@@ -354,7 +359,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
       promoCode: promo.isNotEmpty ? promo : null,
       senderPhone: _selectedPaymentMethod == 'bKash / Nagad'
           ? identifier
-          : widget.user.phoneNumber,
+          : '',
       minutes: _selectedPackMinutes,
       amount: _selectedPaymentMethod == 'bKash / Nagad'
           ? _selectedPackAmount
@@ -843,8 +848,8 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold)),
                               selected: _selectedCryptoNetwork == 'TRC-20',
-                              onSelected: (_) => setState(
-                                  () => _selectedCryptoNetwork = 'TRC-20'),
+                              onSelected: (_) =>
+                                  _selectCryptoNetwork('TRC-20'),
                               selectedColor:
                                   primaryColor.withValues(alpha: 0.25),
                             ),
@@ -855,8 +860,8 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold)),
                               selected: _selectedCryptoNetwork == 'BEP-20',
-                              onSelected: (_) => setState(
-                                  () => _selectedCryptoNetwork = 'BEP-20'),
+                              onSelected: (_) =>
+                                  _selectCryptoNetwork('BEP-20'),
                               selectedColor:
                                   primaryColor.withValues(alpha: 0.25),
                             ),
@@ -1354,6 +1359,33 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
     );
   }
 
+  /// Switches the payment method and resets fields that are method-specific.
+  /// The bKash/Nagad sender number is the only field that may be prefilled
+  /// from the signed-in account; Binance and crypto must start empty.
+  void _selectPaymentMethod(String title) {
+    if (_selectedPaymentMethod == title) return;
+    setState(() {
+      _selectedPaymentMethod = title;
+      _trxIdController.clear();
+      if (title == 'bKash / Nagad') {
+        _senderPhoneController.text = widget.user.phoneNumber;
+      } else {
+        _senderPhoneController.clear();
+      }
+    });
+  }
+
+  /// TRC-20 and BEP-20 addresses have different formats, so switching the
+  /// network clears any address/hash entered for the other network.
+  void _selectCryptoNetwork(String network) {
+    if (_selectedCryptoNetwork == network) return;
+    setState(() {
+      _selectedCryptoNetwork = network;
+      _senderPhoneController.clear();
+      _trxIdController.clear();
+    });
+  }
+
   Widget _buildPaymentMethodTile({
     required String title,
     required String subtitle,
@@ -1365,7 +1397,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () => setState(() => _selectedPaymentMethod = title),
+      onTap: () => _selectPaymentMethod(title),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
