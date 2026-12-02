@@ -145,8 +145,18 @@ plus the multi-language call correction.
 - `flutter analyze`: **0 errors, 0 warnings**, 134 pre-existing info notices.
 - `flutter test`: **189/189 passed**.
 - Debug arm64 APK built: `build/app/outputs/flutter-apk/app-debug.apk`
-  (188 MB, 2026-12-02 06:56). Phone was disconnected at install time, so the
-  on-device smoke test is pending.
+  (188 MB, 2026-12-02 15:24). Installed on the TECNO KM6 and launched.
+- On-device smoke test:
+  - launch OK; no `PigeonUserDetails` or Isar startup error
+  - Settings shows the new 2FA/Change number rows and the corrected
+    “App lock PIN and account deletion” subtitle
+  - 2FA setup produced a QR, enable stored the secret and recovery codes
+  - logout → OTP login → **2FA challenge screen** → fresh TOTP accepted →
+    Home; 2FA disable also verified
+  - Request account info opened the Android share sheet with the JSON export
+  - Change number screen opens with the current number
+  - (First 2FA attempt failed because the PC clock was 43 s behind; the
+    verifier now allows ±60 s clock skew. A real authenticator uses phone time.)
 - Backend:
   - `node --check server.js` clean
   - `test:languages` 72 languages / sample pairs pass
@@ -184,6 +194,8 @@ plus the multi-language call correction.
 - `d5c3574` feat(security): private status media, TOTP 2FA, phone change, paid AI model
 - `f410892` feat(app): private status media, server 2FA, phone change and App Check headers
 - `710afef` fix(2fa): rate-limit login challenge verification
+- `ea311fc` test(auth): cover 2FA challenge and document hardening pass
+- `9bb295f` debug(2fa): log verification failure reasons
 
 
 ## Still owner-side (cannot be fixed from this repo)
