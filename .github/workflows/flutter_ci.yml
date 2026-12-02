@@ -59,6 +59,13 @@ jobs:
       - name: Syntax Check
         run: node --check server.js
 
+      - name: Rules & billing checks
+        run: |
+          npm run test:rules
+          npm run test:packs
+          npm run test:pricing
+          npm run test:play
+
       - name: Translation & media unit checks
         run: |
           node scripts/test_translation_pairs.js

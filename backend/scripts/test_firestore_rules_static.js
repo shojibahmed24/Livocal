@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rules = fs.readFileSync(
+  path.resolve(__dirname, '../../firestore.rules'),
+  'utf8'
+);
+
+function block(name) {
+  const marker = `match /${name}/{token}`;
+  const start = rules.indexOf(marker);
+  assert.ok(start >= 0, `missing rules block for ${name}`);
+  const end = rules.indexOf('    }', start);
+  assert.ok(end > start, `unterminated rules block for ${name}`);
+  return rules.slice(start, end);
+}
+
+for (const collection of ['public_invoices', 'public_proposals']) {
+  const section = block(collection);
+  assert.ok(
+    section.includes('allow get: if true;'),
+    `${collection} must allow get for a known token`
+  );
+  assert.ok(
+    section.includes('allow list: if false;'),
+    `${collection} must deny list so the collection cannot be enumerated`
+  );
+  assert.ok(
+    !section.includes('allow read: if true;'),
+    `${collection} must not use allow read: if true`
+  );
+}
+
+console.log('firestore rules static checks passed');

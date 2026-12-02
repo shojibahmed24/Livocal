@@ -146,6 +146,7 @@ import {
   playBillingEnabled,
 } from './services/billing/play.js';
 import { verifyPlayPurchase } from './services/billing/verify.js';
+import { deployFirestoreRules } from './services/deploy_rules.js';
 import { OFFICIAL_PACKS, normalizePacks, validatePacksInput } from './services/billing/packs.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -4854,6 +4855,83 @@ app.post('/api/digest/run', async (req, res) => {
   } catch (err) {
     console.error('[Digest] error:', err.message);
     return res.status(500).json({ error: 'failed' });
+  }
+});
+
+// ── Ops: deploy Firestore rules from the repo ──────────────────────────────
+// Uses the relay's existing Firebase service account, so production rules can
+// be updated without a separate GitHub/GCP secret. Protected by a dedicated
+// RULES_DEPLOY_SECRET (falls back to DIGEST_SECRET) and logged to admin_audit.
+const RULES_DEPLOY_SECRET = (
+  process.env.RULES_DEPLOY_SECRET ||
+  process.env.DIGEST_SECRET ||
+  ''
+).trim();
+
+function safeEqualSecret(provided, expected) {
+  const a = Buffer.from(String(provided || ''));
+  const b = Buffer.from(String(expected || ''));
+  return a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a, b);
+}
+
+app.post('/api/ops/deploy-rules', apiLimiter, async (req, res) => {
+  if (!RULES_DEPLOY_SECRET) {
+    return res.status(503).json({ error: 'rules_deploy_disabled' });
+  }
+  if (!safeEqualSecret(req.headers['x-deploy-key'], RULES_DEPLOY_SECRET)) {
+    return res.status(401).json({ error: 'unauthorized' });
+  }
+  if (!serviceAccount) {
+    return res.status(503).json({ error: 'firebase_credentials_missing' });
+  }
+
+  let rulesContent = '';
+  if (typeof req.body?.rules === 'string' && req.body.rules.trim()) {
+    rulesContent = req.body.rules;
+  } else {
+    try {
+      rulesContent = fs.readFileSync(
+        path.resolve(__dirname, '..', 'firestore.rules'),
+        'utf8'
+      );
+    } catch (readErr) {
+      console.error('[RulesDeploy] read failed:', readErr.message);
+      return res.status(500).json({ error: 'rules_file_missing' });
+    }
+  }
+
+  try {
+    const result = await deployFirestoreRules({
+      serviceAccount,
+      rulesContent,
+      projectId: process.env.FIREBASE_PROJECT_ID || '',
+    });
+    logAdminAuthEvent(req, 'rules_deploy', 'success');
+    console.log(
+      `[RulesDeploy] released ${result.rulesetName} for ${result.project} at ${result.updateTime}`
+    );
+    return res.json({
+      ok: true,
+      project: result.project,
+      ruleset: result.rulesetName,
+      updateTime: result.updateTime,
+    });
+  } catch (err) {
+    logAdminAuthEvent(req, 'rules_deploy', 'failed');
+    console.error(
+      '[RulesDeploy] failed:',
+      err?.response?.data ? JSON.stringify(err.response.data).slice(0, 500) : err.message
+    );
+    const safeCodes = new Set([
+      'FIREBASE_CREDENTIALS_MISSING',
+      'INVALID_RULES_CONTENT',
+      'RULES_TOO_LARGE',
+      'RULESET_CREATE_FAILED',
+    ]);
+    return res.status(502).json({
+      error: 'rules_deploy_failed',
+      code: safeCodes.has(err.message) ? err.message : 'upstream_error',
+    });
   }
 });
 
