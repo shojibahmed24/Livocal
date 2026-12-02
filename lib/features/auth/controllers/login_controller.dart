@@ -6,12 +6,20 @@ import 'package:livocal/features/auth/views/countries.dart';
 import 'package:livocal/shared/utils/abc.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/phone_normalizer.dart';
+import 'package:livocal/shared/utils/shared_pref.dart';
 
 import '../../../shared/models/user.dart';
 import '../views/verification.dart';
 
 Country _resolveDefaultCountry() {
   try {
+    final saved = SharedPref.instance.getString('last_country_code');
+    if (saved != null && saved.isNotEmpty) {
+      final match = countriesList.where(
+        (c) => c.countryCode.toUpperCase() == saved.toUpperCase(),
+      );
+      if (match.isNotEmpty) return match.first;
+    }
     final deviceLocale = WidgetsBinding.instance.platformDispatcher.locale;
     final countryCode = deviceLocale.countryCode;
     if (countryCode != null && countryCode.isNotEmpty) {
@@ -91,6 +99,10 @@ class LoginController extends StateNotifier<Country> {
 
     await _formatPhoneNumber(country.countryCode);
     state = country;
+    try {
+      await SharedPref.instance
+          .setString('last_country_code', country.countryCode);
+    } catch (_) {}
 
     if (editPhoneCode) _updatePhoneCode(country.phoneCode);
   }

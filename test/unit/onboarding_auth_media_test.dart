@@ -33,6 +33,16 @@ void main() {
       // Valid default for Livocal is Bangladesh (+880) or device locale
       expect(country.phoneCode, anyOf(equals('880'), equals('1'), isNotEmpty));
     });
+
+    test('defaultCountryProvider restores the last saved country', () async {
+      await SharedPref.instance.setString('last_country_code', 'IN');
+      final container = ProviderContainer();
+      final country = container.read(defaultCountryProvider);
+
+      expect(country.countryCode.toUpperCase(), 'IN');
+      expect(country.phoneCode, '91');
+      container.dispose();
+    });
   });
 
   group('ScaffoldWithSearch Duplicate Icon Bug Tests', () {

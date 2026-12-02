@@ -45,15 +45,23 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
   }
 
   Future<void> _exportAccountData(BuildContext context) async {
+    var dialogOpen = false;
     try {
       final token = await FirebaseAuth.instance.currentUser?.getIdToken();
       if (token == null) throw StateError('not signed in');
+      if (context.mounted) {
+        showAppProgressDialog(
+          context: context,
+          message: AppStrings.tr(ref, 'exportPreparing'),
+        );
+        dialogOpen = true;
+      }
       final response = await http
           .get(
             Uri.parse(AppConfig.accountExportUrl),
             headers: await AppCheckService.withAppCheck({
-            'Authorization': 'Bearer $token',
-          }),
+              'Authorization': 'Bearer $token',
+            }),
           )
           .timeout(const Duration(seconds: 90));
       if (response.statusCode != 200) {
@@ -62,6 +70,10 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/livocal-account-export.json');
       await file.writeAsString(response.body);
+      if (context.mounted && dialogOpen) {
+        Navigator.of(context, rootNavigator: true).pop();
+        dialogOpen = false;
+      }
       await Share.shareXFiles(
         [XFile(file.path, mimeType: 'application/json')],
         subject: 'Livocal account data',
@@ -69,6 +81,10 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
     } catch (e) {
       debugPrint('[AccountSettings] export failed: $e');
       if (context.mounted) {
+        if (dialogOpen) {
+          Navigator.of(context, rootNavigator: true).pop();
+          dialogOpen = false;
+        }
         showSnackBar(
           context: context,
           content: AppStrings.tr(ref, 'requestAccountInfoSub'),
@@ -82,9 +98,7 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
     final pinController = TextEditingController();
     showAppDialog(
       context: context,
-      title: _twoStepEnabled
-          ? AppStrings.tr(ref, 'disableTwoStep')
-          : AppStrings.tr(ref, 'enableTwoStep'),
+      title: AppStrings.tr(ref, 'appLockPin'),
       icon: Icons.pin_outlined,
       iconColor: _twoStepEnabled ? Colors.redAccent : AppColors.primary,
       content: Column(
@@ -235,8 +249,8 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
             rows: [
               SettingsRow(
                 icon: Icons.verified_user_outlined,
-                title: 'Two-factor authentication',
-                subtitle: 'Authenticator app (TOTP)',
+                title: AppStrings.tr(ref, 'twoFactorAuthentication'),
+                subtitle: AppStrings.tr(ref, 'twoFactorSubtitle'),
                 onTap: () {
                   Navigator.push(
                     context,
@@ -248,7 +262,7 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
               ),
               SettingsRow(
                 icon: Icons.pin_outlined,
-                title: 'App lock PIN',
+                title: AppStrings.tr(ref, 'appLockPin'),
                 subtitle: _twoStepEnabled
                     ? AppStrings.tr(ref, 'twoStepEnabledSub')
                     : AppStrings.tr(ref, 'twoStepDisabledSub'),

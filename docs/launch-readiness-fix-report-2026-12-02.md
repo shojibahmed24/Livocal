@@ -143,7 +143,7 @@ plus the multi-language call correction.
 ## Verification
 
 - `flutter analyze`: **0 errors, 0 warnings**, 134 pre-existing info notices.
-- `flutter test`: **190/190 passed**.
+- `flutter test`: **191/191 passed**.
 - Debug arm64 APK built: `build/app/outputs/flutter-apk/app-debug.apk`
   (188 MB, 2026-12-02 16:19). Installed on the TECNO KM6 and launched.
 - On-device smoke test:
@@ -234,7 +234,29 @@ plus the multi-language call correction.
 
 ## Known residual privacy note
 
-Status images are still uploaded to Cloudinary (public, unguessable URL) and
-are now deleted within 24 h by the sweeper. Moving status media to private
-signed delivery is a post-launch hardening item; chat attachments are already
-private.
+Status images are uploaded to the private Supabase `status` bucket and served
+through the authenticated relay proxy (`/api/files/private/status/...`), which
+allows only the author and `allowedUserIds`. Chat attachments are private too.
+The 24 h sweeper still deletes expired status media.
+
+## UI hardening pass (2026-12-02)
+
+- Security screens localized in all 7 app languages (en, bn, hi, ar, es, fr,
+  de): 2FA setup, 2FA login challenge, change number, recovery-code dialog and
+  export progress.
+- Copy fix: the 2FA challenge field is now "Authenticator or recovery code"
+  (6-digit TOTP or a 10-12 character recovery code), matching the server.
+- Recovery codes dialog gained a **Copy all** action; codes stay single-use.
+- Settings: "Payment Receiving Accounts" row and payment labels localized.
+- Recharge sheet: bKash/Nagad, Binance Pay, Crypto USDT, TRC20/BEP20 and the
+  promo hint are localized; crypto network chips moved to a `Wrap`, removing
+  the Arabic RTL / large-font overflow.
+- Design tokens: wallet gradients, pack-card surfaces, popular badge, decline
+  button and call-session colours now use `AppColors` instead of local hex
+  values.
+- Account export shows a progress dialog and always closes it on success or
+  failure.
+- Login country: the last selected country is persisted (`last_country_code`)
+  and restored after logout; device locale, then Bangladesh, remain fallbacks.
+- Tests: added a country-restore unit test; localization key parity covers the
+  new strings in every locale.

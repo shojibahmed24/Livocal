@@ -219,8 +219,16 @@ class CallScaffold extends StatelessWidget {
     final textSecondary =
         isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
     final gradientColors = isDark
-        ? const [Color(0xFF0A0F1E), Color(0xFF121A2B), Color(0xFF0A0F1E)]
-        : const [Color(0xFFF7F8FC), Color(0xFFE9EDFF), Color(0xFFF7F8FC)];
+        ? const [
+            AppColors.darkBackground,
+            AppColors.darkSurface,
+            AppColors.darkBackground,
+          ]
+        : const [
+            AppColors.lightBackground,
+            AppColors.primaryContainerLight,
+            AppColors.lightBackground,
+          ];
 
     return Scaffold(
       backgroundColor: bg,

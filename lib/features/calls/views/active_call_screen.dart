@@ -761,7 +761,7 @@ class _ActiveCallScreenState extends ConsumerState<ActiveCallScreen> {
                                   Text(
                                     AppStrings.tr(ref, 'peerSpeaksHears'),
                                     style: TextStyle(
-                                      color: Color(0xFF53BDEC),
+                                      color: AppColors.info,
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -988,7 +988,7 @@ class _ActiveCallScreenState extends ConsumerState<ActiveCallScreen> {
                             : 'translateOffBtn',
                       ),
                       isActive: callState.translationEnabled,
-                      activeColor: Color(0xFF53BDEC),
+                      activeColor: AppColors.info,
                       onTap: () => controller.toggleTranslationEnabled(
                           !callState.translationEnabled),
                     ),
@@ -1004,7 +1004,7 @@ class _ActiveCallScreenState extends ConsumerState<ActiveCallScreen> {
                         borderRadius: BorderRadius.circular(32),
                         child: CircleAvatar(
                           radius: 28,
-                          backgroundColor: Color(0xFFE53935),
+                          backgroundColor: AppColors.error,
                           child: Icon(
                             Icons.call_end_rounded,
                             color: Colors.white,
@@ -1026,7 +1026,7 @@ class _ActiveCallScreenState extends ConsumerState<ActiveCallScreen> {
   Color _borderColorForGeminiState(GeminiLiveState state, Color green) {
     switch (state) {
       case GeminiLiveState.speaking:
-        return Color(0xFF53BDEC);
+        return AppColors.info;
       case GeminiLiveState.translating:
         return Colors.amberAccent;
       case GeminiLiveState.listening:
@@ -1056,7 +1056,7 @@ class _AnimatedVoicePulseDot extends StatelessWidget {
     final size = 12.0 + (rmsLevel * 10.0);
     Color dotColor = activeColor;
     if (state == GeminiLiveState.speaking) {
-      dotColor = Color(0xFF53BDEC);
+      dotColor = AppColors.info;
     } else if (state == GeminiLiveState.translating) {
       dotColor = Colors.amber;
     }
@@ -1108,13 +1108,13 @@ class _TranscriptBubbleCard extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: isSelf
-              ? Color(0xFF3F4ED8).withValues(alpha: 0.85)
+              ? AppColors.primaryDark.withValues(alpha: 0.85)
               : Theme.of(context).colorScheme.surfaceContainer,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isSelf
                 ? AppColors.primary.withValues(alpha: 0.4)
-                : Color(0xFF53BDEC).withValues(alpha: 0.35),
+                : AppColors.info.withValues(alpha: 0.35),
           ),
         ),
         child: Column(
@@ -1170,7 +1170,7 @@ class _TranscriptBubbleCard extends StatelessWidget {
               children: [
                 Icon(
                   Icons.volume_up_rounded,
-                  color: Color(0xFF53BDEC),
+                  color: AppColors.info,
                   size: 16,
                 ),
                 SizedBox(width: 6),

@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/services/app_check_service.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 
 /// Authenticator-app (TOTP) enrollment and disable screen. Secrets live only
 /// in the relay's server-only account_security collection.
@@ -26,6 +28,9 @@ class _TwoFactorSettingsScreenState extends State<TwoFactorSettingsScreen> {
   String? _secret;
   String? _error;
   final _code = TextEditingController();
+
+  String _t(String key) =>
+      AppStrings.get(key, Localizations.localeOf(context).languageCode);
 
   @override
   void initState() {
@@ -130,14 +135,34 @@ class _TwoFactorSettingsScreenState extends State<TwoFactorSettingsScreen> {
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Save your recovery codes'),
+            title: Text(AppStrings.get(
+                'saveRecoveryCodes', Localizations.localeOf(ctx).languageCode)),
             content: SingleChildScrollView(
-              child: SelectableText(codes.join('\n')),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(AppStrings.get(
+                      'recoveryCodesHint',
+                      Localizations.localeOf(ctx).languageCode)),
+                  const SizedBox(height: 12),
+                  SelectableText(codes.join('\n')),
+                ],
+              ),
             ),
             actions: [
               TextButton(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: codes.join('\n')));
+                  Navigator.pop(ctx);
+                },
+                child: Text(AppStrings.get(
+                    'copyAll', Localizations.localeOf(ctx).languageCode)),
+              ),
+              TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Done'),
+                child: Text(AppStrings.get(
+                    'ok', Localizations.localeOf(ctx).languageCode)),
               ),
             ],
           ),
@@ -178,16 +203,16 @@ class _TwoFactorSettingsScreenState extends State<TwoFactorSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Two-factor authentication')),
+      appBar: AppBar(title: Text(_t('twoFactorAuthentication'))),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
           if (_loading)
             const Center(child: CircularProgressIndicator())
           else if (_enabled) ...[
-            const Text(
-              'Authenticator 2FA is enabled. Enter a current code to disable it.',
-              style: TextStyle(fontSize: 14, height: 1.5),
+            Text(
+              _t('twoFactorEnabledIntro'),
+              style: const TextStyle(fontSize: 14, height: 1.5),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -195,27 +220,26 @@ class _TwoFactorSettingsScreenState extends State<TwoFactorSettingsScreen> {
               keyboardType: TextInputType.text,
               textCapitalization: TextCapitalization.characters,
               maxLength: 12,
-              decoration: const InputDecoration(
-                labelText: 'Authenticator or recovery code',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: _t('authenticatorOrRecovery'),
+                border: const OutlineInputBorder(),
                 counterText: '',
               ),
             ),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: _busy ? null : _disable,
-              child: const Text('Disable 2FA'),
+              child: Text(_t('disable2fa')),
             ),
           ] else if (_otpauthUrl == null) ...[
-            const Text(
-              'Add Livocal to Google Authenticator, Authy or 1Password. '
-              'You will need the code on every new login.',
-              style: TextStyle(fontSize: 14, height: 1.5),
+            Text(
+              _t('twoFactorIntro'),
+              style: const TextStyle(fontSize: 14, height: 1.5),
             ),
             const SizedBox(height: 20),
             FilledButton(
               onPressed: _busy ? null : _setup,
-              child: const Text('Set up authenticator'),
+              child: Text(_t('setUpAuthenticator')),
             ),
           ] else ...[
             Center(
@@ -228,25 +252,26 @@ class _TwoFactorSettingsScreenState extends State<TwoFactorSettingsScreen> {
             const SizedBox(height: 12),
             if (_secret != null)
               SelectableText(
-                'Manual key: $_secret',
+                '${_t('manualKey')} $_secret',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 12),
               ),
             const SizedBox(height: 16),
             TextField(
               controller: _code,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              decoration: const InputDecoration(
-                labelText: '6-digit code from the app',
-                border: OutlineInputBorder(),
+              keyboardType: TextInputType.text,
+              textCapitalization: TextCapitalization.characters,
+              maxLength: 12,
+              decoration: InputDecoration(
+                labelText: _t('authenticatorCode'),
+                border: const OutlineInputBorder(),
                 counterText: '',
               ),
             ),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: _busy ? null : _enable,
-              child: const Text('Verify and enable'),
+              child: Text(_t('verifyAndEnable')),
             ),
           ],
           if (_error != null) ...[

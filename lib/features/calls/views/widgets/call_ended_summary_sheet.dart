@@ -143,7 +143,7 @@ class CallEndedSummarySheet extends ConsumerWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF121A2B) : Colors.white,
+        color: isDark ? AppColors.darkSurface : Colors.white,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         boxShadow: [
           BoxShadow(
@@ -215,8 +215,8 @@ class CallEndedSummarySheet extends ConsumerWidget {
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: BoxDecoration(
                   color: isDark
-                      ? const Color(0xFF1E2A47)
-                      : const Color(0xFFF3F5F7),
+                      ? AppColors.darkSurfaceContainerHigh
+                      : AppColors.lightSurfaceContainer,
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
                     color: isDark
@@ -323,8 +323,8 @@ class CallEndedSummarySheet extends ConsumerWidget {
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: BoxDecoration(
                   color: isDark
-                      ? const Color(0xFF1E2A47)
-                      : const Color(0xFFF3F5F7),
+                      ? AppColors.darkSurfaceContainerHigh
+                      : AppColors.lightSurfaceContainer,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: isDark

@@ -255,8 +255,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               SettingsRow(
                 icon: Icons.account_balance_wallet_outlined,
-                title: 'Payment Receiving Accounts',
-                subtitle: 'Binance Pay, USDT TRC-20/BEP-20, bKash & Nagad',
+                title: AppStrings.tr(ref, 'paymentReceivingAccounts'),
+                subtitle: AppStrings.tr(ref, 'paymentReceivingSubtitle'),
                 onTap: () {
                   Navigator.push(
                     context,

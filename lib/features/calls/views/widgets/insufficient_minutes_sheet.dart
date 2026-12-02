@@ -34,8 +34,8 @@ class InsufficientMinutesSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceColor = isDark ? const Color(0xFF16203A) : Colors.white;
-    final textColor = isDark ? Colors.white : const Color(0xFF0A0F1E);
+    final surfaceColor = isDark ? AppColors.darkSurfaceContainer : Colors.white;
+    final textColor = isDark ? Colors.white : AppColors.darkBackground;
     final secondaryText = isDark ? Colors.grey[400] : Colors.grey[600];
 
     return Container(

@@ -8536,6 +8536,250 @@ class AppStrings {
     },
   };
 
+  // New UI strings added after the original dictionaries. Defaults keep every
+  // locale complete; translated overrides live in _uiValues below.
+  static const Map<String, String> _uiDefaults = {
+    'appLockPin': "App lock PIN",
+    'twoFactorAuthentication': "Two-factor authentication",
+    'twoFactorSubtitle': "Authenticator app (TOTP)",
+    'twoFactorIntro':
+        "Add Livocal to Google Authenticator, Authy or 1Password. You will need the code on every new login.",
+    'twoFactorEnabledIntro':
+        "Authenticator 2FA is enabled. Enter a current code to disable it.",
+    'authenticatorOrRecovery': "Authenticator or recovery code",
+    'authenticatorCode': "6-digit code from the app",
+    'manualKey': "Manual key:",
+    'setUpAuthenticator': "Set up authenticator",
+    'verifyAndEnable': "Verify and enable",
+    'disable2fa': "Disable 2FA",
+    'saveRecoveryCodes': "Save your recovery codes",
+    'recoveryCodesHint':
+        "Store these somewhere safe. Each code works once and will not be shown again.",
+    'copyAll': "Copy all",
+    'recoveryCodesCopied': "Recovery codes copied",
+    'phoneChangedSignIn': "Phone number changed. Please sign in again.",
+    'phoneInUse': "That number is already linked to another account.",
+    'changeNumberFailed':
+        "Could not change the number. Check the code and retry.",
+    'enterValidPhone': "Enter a valid phone number with country code.",
+    'authCodeHint': "Enter the code from your authenticator app.",
+    'invalidCode': "Invalid or expired code.",
+    'exportPreparing': "Preparing your data export…",
+    'paymentReceivingAccounts': "Payment Receiving Accounts",
+    'paymentReceivingSubtitle':
+        "Binance Pay, USDT TRC-20/BEP-20, bKash & Nagad",
+    'bKashNagad': "bKash / Nagad",
+    'binancePay': "Binance Pay",
+    'cryptoUsdt': "Crypto USDT",
+    'binanceIdUsdt': "Binance ID (USDT)",
+    'trc20Bep20': "TRC20 / BEP20",
+    'trc20Tron': "TRC-20 (TRON)",
+    'bep20Bsc': "BEP-20 (BSC)",
+    'promoHint': "e.g. LIVOCAL2026",
+  };
+
+  static const Map<String, Map<String, String>> _uiValues = {
+    'bn': {
+      'appLockPin': "অ্যাপ লক পিন",
+      'twoFactorAuthentication': "দ্বি-ফ্যাক্টর প্রমাণীকরণ",
+      'twoFactorSubtitle': "Authenticator অ্যাপ (TOTP)",
+      'twoFactorIntro':
+          "Google Authenticator, Authy বা 1Password-এ Livocal যোগ করুন। প্রতিবার নতুন লগইনে কোড লাগবে।",
+      'twoFactorEnabledIntro':
+          "Authenticator 2FA চালু আছে। বন্ধ করতে বর্তমান কোড দিন।",
+      'authenticatorOrRecovery': "Authenticator বা রিকভারি কোড",
+      'authenticatorCode': "অ্যাপের ৬-সংখ্যার কোড",
+      'manualKey': "ম্যানুয়াল কী:",
+      'setUpAuthenticator': "Authenticator সেটআপ করুন",
+      'verifyAndEnable': "যাচাই করে চালু করুন",
+      'disable2fa': "2FA বন্ধ করুন",
+      'saveRecoveryCodes': "রিকভারি কোড সংরক্ষণ করুন",
+      'recoveryCodesHint':
+          "এগুলো নিরাপদ জায়গায় রাখুন। প্রতিটি কোড একবার কাজ করে; আবার দেখানো হবে না।",
+      'copyAll': "সব কপি করুন",
+      'recoveryCodesCopied': "রিকভারি কোড কপি হয়েছে",
+      'phoneChangedSignIn':
+          "ফোন নম্বর পরিবর্তন হয়েছে। নতুন নম্বর দিয়ে আবার সাইন ইন করুন।",
+      'phoneInUse': "এই নম্বরটি অন্য অ্যাকাউন্টে যুক্ত আছে।",
+      'changeNumberFailed':
+          "নম্বর পরিবর্তন হয়নি। কোড দেখে আবার চেষ্টা করুন।",
+      'enterValidPhone': "দেশের কোডসহ সঠিক ফোন নম্বর দিন।",
+      'authCodeHint': "Authenticator অ্যাপের কোড দিন।",
+      'invalidCode': "কোডটি ভুল বা মেয়াদোত্তীর্ণ।",
+      'exportPreparing': "আপনার ডেটা এক্সপোর্ট প্রস্তুত হচ্ছে…",
+      'paymentReceivingAccounts': "পেমেন্ট গ্রহণের অ্যাকাউন্ট",
+      'paymentReceivingSubtitle':
+          "Binance Pay, USDT TRC-20/BEP-20, bKash ও Nagad",
+      'promoHint': "যেমন LIVOCAL2026",
+    },
+    'hi': {
+      'appLockPin': "ऐप लॉक पिन",
+      'twoFactorAuthentication': "दो-कारक प्रमाणीकरण",
+      'twoFactorSubtitle': "Authenticator ऐप (TOTP)",
+      'twoFactorIntro':
+          "Google Authenticator, Authy या 1Password में Livocal जोड़ें। हर नए लॉगिन पर कोड चाहिए।",
+      'twoFactorEnabledIntro':
+          "Authenticator 2FA चालू है। बंद करने के लिए वर्तमान कोड दर्ज करें।",
+      'authenticatorOrRecovery': "Authenticator या रिकवरी कोड",
+      'authenticatorCode': "ऐप से 6 अंकों का कोड",
+      'manualKey': "मैनुअल कुंजी:",
+      'setUpAuthenticator': "Authenticator सेट करें",
+      'verifyAndEnable': "सत्यापित करें और चालू करें",
+      'disable2fa': "2FA बंद करें",
+      'saveRecoveryCodes': "रिकवरी कोड सहेजें",
+      'recoveryCodesHint':
+          "इन्हें सुरक्षित जगह रखें। हर कोड एक बार काम करता है; फिर नहीं दिखेगा।",
+      'copyAll': "सभी कॉपी करें",
+      'recoveryCodesCopied': "रिकवरी कोड कॉपी हो गए",
+      'phoneChangedSignIn':
+          "फ़ोन नंबर बदल गया। नए नंबर से फिर साइन इन करें।",
+      'phoneInUse': "यह नंबर पहले से किसी और खाते से जुड़ा है।",
+      'changeNumberFailed': "नंबर नहीं बदला। कोड जांचकर फिर कोशिश करें।",
+      'enterValidPhone': "देश कोड के साथ सही फ़ोन नंबर दर्ज करें।",
+      'authCodeHint': "Authenticator ऐप का कोड दर्ज करें।",
+      'invalidCode': "कोड गलत या समाप्त है।",
+      'exportPreparing': "आपका डेटा एक्सपोर्ट तैयार हो रहा है…",
+      'paymentReceivingAccounts': "भुगतान प्राप्त करने के खाते",
+      'paymentReceivingSubtitle':
+          "Binance Pay, USDT TRC-20/BEP-20, bKash और Nagad",
+      'promoHint': "जैसे LIVOCAL2026",
+    },
+    'ar': {
+      'appLockPin': "رمز قفل التطبيق",
+      'twoFactorAuthentication': "المصادقة الثنائية",
+      'twoFactorSubtitle': "تطبيق المصادقة (TOTP)",
+      'twoFactorIntro':
+          "أضف Livocal إلى Google Authenticator أو Authy أو 1Password. ستحتاج الرمز في كل تسجيل دخول جديد.",
+      'twoFactorEnabledIntro':
+          "المصادقة الثنائية مفعّلة. أدخل رمزًا حاليًا لتعطيلها.",
+      'authenticatorOrRecovery': "رمز المصادقة أو رمز الاسترداد",
+      'authenticatorCode': "رمز من 6 أرقام من التطبيق",
+      'manualKey': "المفتاح اليدوي:",
+      'setUpAuthenticator': "إعداد تطبيق المصادقة",
+      'verifyAndEnable': "التحقق والتفعيل",
+      'disable2fa': "تعطيل المصادقة الثنائية",
+      'saveRecoveryCodes': "احفظ رموز الاسترداد",
+      'recoveryCodesHint':
+          "احفظها في مكان آمن. كل رمز يعمل مرة واحدة ولن يظهر مرة أخرى.",
+      'copyAll': "نسخ الكل",
+      'recoveryCodesCopied': "تم نسخ رموز الاسترداد",
+      'phoneChangedSignIn':
+          "تم تغيير رقم الهاتف. سجّل الدخول مرة أخرى بالرقم الجديد.",
+      'phoneInUse': "هذا الرقم مرتبط بحساب آخر.",
+      'changeNumberFailed': "لم يتم تغيير الرقم. تحقق من الرمز وحاول مجددًا.",
+      'enterValidPhone': "أدخل رقم هاتف صحيحًا مع رمز الدولة.",
+      'authCodeHint': "أدخل الرمز من تطبيق المصادقة.",
+      'invalidCode': "الرمز غير صحيح أو منتهي الصلاحية.",
+      'exportPreparing': "جارٍ تجهيز تصدير بياناتك…",
+      'paymentReceivingAccounts': "حسابات استلام المدفوعات",
+      'paymentReceivingSubtitle':
+          "Binance Pay وUSDT TRC-20/BEP-20 وbKash وNagad",
+      'promoHint': "مثال: LIVOCAL2026",
+    },
+    'es': {
+      'appLockPin': "PIN de bloqueo de la app",
+      'twoFactorAuthentication': "Autenticación de dos factores",
+      'twoFactorSubtitle': "App de autenticación (TOTP)",
+      'twoFactorIntro':
+          "Añade Livocal a Google Authenticator, Authy o 1Password. Necesitarás el código en cada inicio de sesión.",
+      'twoFactorEnabledIntro':
+          "La 2FA está activada. Introduce un código actual para desactivarla.",
+      'authenticatorOrRecovery': "Código de autenticación o recuperación",
+      'authenticatorCode': "Código de 6 dígitos de la app",
+      'manualKey': "Clave manual:",
+      'setUpAuthenticator': "Configurar autenticador",
+      'verifyAndEnable': "Verificar y activar",
+      'disable2fa': "Desactivar 2FA",
+      'saveRecoveryCodes': "Guarda tus códigos de recuperación",
+      'recoveryCodesHint':
+          "Guárdalos en un lugar seguro. Cada código funciona una vez y no se volverá a mostrar.",
+      'copyAll': "Copiar todo",
+      'recoveryCodesCopied': "Códigos de recuperación copiados",
+      'phoneChangedSignIn':
+          "Número cambiado. Inicia sesión de nuevo con el nuevo número.",
+      'phoneInUse': "Ese número ya está vinculado a otra cuenta.",
+      'changeNumberFailed':
+          "No se pudo cambiar el número. Revisa el código y reintenta.",
+      'enterValidPhone': "Introduce un número válido con el código de país.",
+      'authCodeHint': "Introduce el código de tu app de autenticación.",
+      'invalidCode': "Código incorrecto o caducado.",
+      'exportPreparing': "Preparando la exportación de tus datos…",
+      'paymentReceivingAccounts': "Cuentas para recibir pagos",
+      'paymentReceivingSubtitle':
+          "Binance Pay, USDT TRC-20/BEP-20, bKash y Nagad",
+      'promoHint': "p. ej. LIVOCAL2026",
+    },
+    'fr': {
+      'appLockPin': "Code PIN de l'app",
+      'twoFactorAuthentication': "Authentification à deux facteurs",
+      'twoFactorSubtitle': "Application d'authentification (TOTP)",
+      'twoFactorIntro':
+          "Ajoutez Livocal à Google Authenticator, Authy ou 1Password. Le code sera demandé à chaque connexion.",
+      'twoFactorEnabledIntro':
+          "La 2FA est activée. Saisissez un code actuel pour la désactiver.",
+      'authenticatorOrRecovery': "Code d'authentification ou de récupération",
+      'authenticatorCode': "Code à 6 chiffres de l'app",
+      'manualKey': "Clé manuelle :",
+      'setUpAuthenticator': "Configurer l'authentificateur",
+      'verifyAndEnable': "Vérifier et activer",
+      'disable2fa': "Désactiver la 2FA",
+      'saveRecoveryCodes': "Enregistrez vos codes de récupération",
+      'recoveryCodesHint':
+          "Conservez-les en lieu sûr. Chaque code fonctionne une fois et ne sera plus affiché.",
+      'copyAll': "Tout copier",
+      'recoveryCodesCopied': "Codes de récupération copiés",
+      'phoneChangedSignIn':
+          "Numéro modifié. Reconnectez-vous avec le nouveau numéro.",
+      'phoneInUse': "Ce numéro est déjà lié à un autre compte.",
+      'changeNumberFailed':
+          "Impossible de changer le numéro. Vérifiez le code et réessayez.",
+      'enterValidPhone':
+          "Saisissez un numéro valide avec l'indicatif du pays.",
+      'authCodeHint':
+          "Saisissez le code de votre application d'authentification.",
+      'invalidCode': "Code incorrect ou expiré.",
+      'exportPreparing': "Préparation de l'export de vos données…",
+      'paymentReceivingAccounts': "Comptes de réception des paiements",
+      'paymentReceivingSubtitle':
+          "Binance Pay, USDT TRC-20/BEP-20, bKash et Nagad",
+      'promoHint': "ex. LIVOCAL2026",
+    },
+    'de': {
+      'appLockPin': "App-Sperr-PIN",
+      'twoFactorAuthentication': "Zwei-Faktor-Authentifizierung",
+      'twoFactorSubtitle': "Authenticator-App (TOTP)",
+      'twoFactorIntro':
+          "Füge Livocal zu Google Authenticator, Authy oder 1Password hinzu. Der Code wird bei jeder Anmeldung benötigt.",
+      'twoFactorEnabledIntro':
+          "2FA ist aktiviert. Gib einen aktuellen Code ein, um sie zu deaktivieren.",
+      'authenticatorOrRecovery': "Authenticator- oder Wiederherstellungscode",
+      'authenticatorCode': "6-stelliger Code aus der App",
+      'manualKey': "Manueller Schlüssel:",
+      'setUpAuthenticator': "Authenticator einrichten",
+      'verifyAndEnable': "Prüfen und aktivieren",
+      'disable2fa': "2FA deaktivieren",
+      'saveRecoveryCodes': "Wiederherstellungscodes speichern",
+      'recoveryCodesHint':
+          "Bewahre sie sicher auf. Jeder Code funktioniert einmal und wird nicht erneut angezeigt.",
+      'copyAll': "Alle kopieren",
+      'recoveryCodesCopied': "Wiederherstellungscodes kopiert",
+      'phoneChangedSignIn':
+          "Telefonnummer geändert. Melde dich mit der neuen Nummer an.",
+      'phoneInUse':
+          "Diese Nummer ist bereits mit einem anderen Konto verknüpft.",
+      'changeNumberFailed':
+          "Nummer konnte nicht geändert werden. Prüfe den Code und versuche es erneut.",
+      'enterValidPhone': "Gib eine gültige Nummer mit Ländervorwahl ein.",
+      'authCodeHint': "Gib den Code aus deiner Authenticator-App ein.",
+      'invalidCode': "Code ungültig oder abgelaufen.",
+      'exportPreparing': "Dein Datenexport wird vorbereitet…",
+      'paymentReceivingAccounts': "Konten für Zahlungseingänge",
+      'paymentReceivingSubtitle':
+          "Binance Pay, USDT TRC-20/BEP-20, bKash und Nagad",
+      'promoHint': "z. B. LIVOCAL2026",
+    },
+  };
+
   /// Base maps merged with [_extraValues] and [_playValues] so every locale
   /// exposes the same keys.
   static final Map<String, Map<String, String>> _mergedValues = {
@@ -8544,6 +8788,8 @@ class AppStrings {
         ...entry.value,
         ...?_extraValues[entry.key],
         ...?_playValues[entry.key],
+        ..._uiDefaults,
+        ...?_uiValues[entry.key],
       },
   };
 

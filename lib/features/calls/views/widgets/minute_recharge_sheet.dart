@@ -491,11 +491,9 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: isDark
-                          ? [const Color(0xFF0F2B24), const Color(0xFF13232C)]
-                          : [const Color(0xFFE8F5E9), const Color(0xFFE0F2F1)],
-                    ),
+                    gradient: isDark
+                        ? AppColors.walletGradientDark
+                        : AppColors.walletGradientLight,
                     borderRadius: BorderRadius.circular(16),
                     border:
                         Border.all(color: primaryColor.withValues(alpha: 0.35)),
@@ -668,7 +666,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                     children: [
                       Expanded(
                         child: _buildPaymentMethodTile(
-                          title: 'bKash / Nagad',
+                          title: AppStrings.tr(ref, 'bKashNagad'),
                           subtitle: AppStrings.tr(ref, 'bdtLocal'),
                           icon: Icons.account_balance_wallet_rounded,
                           isDark: isDark,
@@ -677,8 +675,8 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: _buildPaymentMethodTile(
-                          title: 'Binance Pay',
-                          subtitle: 'Binance ID (USDT)',
+                          title: AppStrings.tr(ref, 'binancePay'),
+                          subtitle: AppStrings.tr(ref, 'binanceIdUsdt'),
                           icon: Icons.currency_exchange_rounded,
                           isDark: isDark,
                         ),
@@ -686,8 +684,8 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: _buildPaymentMethodTile(
-                          title: 'Crypto USDT',
-                          subtitle: 'TRC20 / BEP20',
+                          title: AppStrings.tr(ref, 'cryptoUsdt'),
+                          subtitle: AppStrings.tr(ref, 'trc20Bep20'),
                           icon: Icons.toll_rounded,
                           isDark: isDark,
                         ),
@@ -749,7 +747,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                           textCapitalization: TextCapitalization.characters,
                           style: TextStyle(color: textColor, fontSize: 13),
                           decoration: InputDecoration(
-                            hintText: 'e.g. LIVOCAL2026',
+                            hintText: AppStrings.tr(ref, 'promoHint'),
                             hintStyle: TextStyle(
                                 color: isDark ? Colors.white38 : Colors.black38,
                                 fontSize: 12),
@@ -758,8 +756,8 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                                 horizontal: 12, vertical: 10),
                             filled: true,
                             fillColor: isDark
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFF1F5F9),
+                                ? AppColors.darkSurface
+                                : AppColors.lightSurfaceContainer,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(10),
                               borderSide: BorderSide.none,
@@ -809,8 +807,8 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: isDark
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFF1F5F9),
+                        ? AppColors.darkSurface
+                        : AppColors.lightSurfaceContainer,
                     borderRadius: BorderRadius.circular(14),
                     border:
                         Border.all(color: primaryColor.withValues(alpha: 0.35)),
@@ -850,7 +848,10 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
 
                       // Crypto Network Switcher (For Crypto USDT)
                       if (_selectedPaymentMethod == 'Crypto USDT') ...[
-                        Row(
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
                               AppStrings.tr(ref, 'selectNetwork'),
@@ -860,10 +861,9 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600),
                             ),
-                            const SizedBox(width: 10),
                             ChoiceChip(
-                              label: const Text('TRC-20 (TRON)',
-                                  style: TextStyle(
+                              label: Text(AppStrings.tr(ref, 'trc20Tron'),
+                                  style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold)),
                               selected: _selectedCryptoNetwork == 'TRC-20',
@@ -872,10 +872,9 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                               selectedColor:
                                   primaryColor.withValues(alpha: 0.25),
                             ),
-                            const SizedBox(width: 6),
                             ChoiceChip(
-                              label: const Text('BEP-20 (BSC)',
-                                  style: TextStyle(
+                              label: Text(AppStrings.tr(ref, 'bep20Bsc'),
+                                  style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold)),
                               selected: _selectedCryptoNetwork == 'BEP-20',
@@ -895,7 +894,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                             horizontal: 12, vertical: 8),
                         decoration: BoxDecoration(
                           color:
-                              isDark ? const Color(0xFF1E293B) : Colors.white,
+                              isDark ? AppColors.darkSurfaceContainerHigh : Colors.white,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                               color: isDark ? Colors.white12 : Colors.black12),
@@ -1094,7 +1093,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                               horizontal: 12, vertical: 12),
                           filled: true,
                           fillColor:
-                              isDark ? const Color(0xFF1E293B) : Colors.white,
+                              isDark ? AppColors.darkSurfaceContainerHigh : Colors.white,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
                             borderSide: BorderSide(
@@ -1135,7 +1134,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                               horizontal: 12, vertical: 12),
                           filled: true,
                           fillColor:
-                              isDark ? const Color(0xFF1E293B) : Colors.white,
+                              isDark ? AppColors.darkSurfaceContainerHigh : Colors.white,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
                             borderSide: BorderSide(
@@ -1187,7 +1186,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurfaceContainer,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
       ),
@@ -1284,13 +1283,13 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
         decoration: BoxDecoration(
           color: isSelected
               ? primaryColor.withValues(alpha: isDark ? 0.16 : 0.08)
-              : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC)),
+              : (isDark ? AppColors.darkSurface : AppColors.lightSurface),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isSelected
                 ? primaryColor
                 : (isPopular
-                    ? const Color(0xFFF59E0B).withValues(alpha: 0.5)
+                    ? AppColors.warning.withValues(alpha: 0.5)
                     : (isDark ? Colors.white12 : Colors.black12)),
             width: isSelected ? 1.8 : 1,
           ),
@@ -1326,7 +1325,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: isPopular
-                          ? const Color(0xFFF59E0B).withValues(alpha: 0.2)
+                          ? AppColors.warning.withValues(alpha: 0.2)
                           : primaryColor.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(6),
                     ),
@@ -1334,7 +1333,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                       badge,
                       style: TextStyle(
                         color:
-                            isPopular ? const Color(0xFFF59E0B) : primaryColor,
+                            isPopular ? AppColors.warning : primaryColor,
                         fontSize: 10.5,
                         fontWeight: FontWeight.bold,
                       ),
@@ -1422,7 +1421,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
         decoration: BoxDecoration(
           color: isSelected
               ? primaryColor.withValues(alpha: isDark ? 0.16 : 0.08)
-              : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC)),
+              : (isDark ? AppColors.darkSurface : AppColors.lightSurface),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected

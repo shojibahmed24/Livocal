@@ -84,7 +84,7 @@ class _SwipeToAnswerState extends State<SwipeToAnswer> {
                       width: 58,
                       height: 58,
                       decoration: const BoxDecoration(
-                        color: Color(0xFFE53935),
+                        color: AppColors.error,
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(

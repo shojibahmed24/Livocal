@@ -36,7 +36,7 @@ class _TwoFactorChallengeScreenState
   Future<void> _verify() async {
     final code = _code.text.trim();
     if (code.length < 6) {
-      setState(() => _error = 'Enter the code from your authenticator app.');
+      setState(() => _error = AppStrings.tr(ref, 'invalidCode'));
       return;
     }
     setState(() {
@@ -53,7 +53,7 @@ class _TwoFactorChallengeScreenState
     }
     setState(() {
       _busy = false;
-      _error = 'Invalid or expired code.';
+      _error = AppStrings.tr(ref, 'invalidCode');
     });
   }
 
@@ -61,7 +61,7 @@ class _TwoFactorChallengeScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(AppStrings.tr(ref, 'twoStepVerification')),
+        title: Text(AppStrings.tr(ref, 'twoFactorAuthentication')),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
@@ -71,9 +71,9 @@ class _TwoFactorChallengeScreenState
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Open your authenticator app and enter the 6-digit code for Livocal.',
-            style: TextStyle(fontSize: 14, height: 1.5),
+          Text(
+            AppStrings.tr(ref, 'authCodeHint'),
+            style: const TextStyle(fontSize: 14, height: 1.5),
           ),
           const SizedBox(height: 20),
           TextField(
@@ -83,7 +83,7 @@ class _TwoFactorChallengeScreenState
             textCapitalization: TextCapitalization.characters,
             maxLength: 12,
             decoration: InputDecoration(
-              labelText: AppStrings.tr(ref, 'enter6DigitCode'),
+              labelText: AppStrings.tr(ref, 'authenticatorOrRecovery'),
               border: const OutlineInputBorder(),
               counterText: '',
             ),

@@ -49,7 +49,8 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
   Future<void> _sendCode() async {
     final phone = _parsePhone();
     if (phone == null) {
-      setState(() => _error = 'Enter a valid phone number with country code.');
+      setState(() =>
+          _error = AppStrings.tr(ref, 'enterValidPhone'));
       return;
     }
     setState(() {
@@ -89,7 +90,7 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
     final phone = _e164 ?? _parsePhone();
     final code = _code.text.trim();
     if (phone == null || code.length != 6) {
-      setState(() => _error = 'Enter the 6-digit code.');
+      setState(() => _error = AppStrings.tr(ref, 'invalidCode'));
       return;
     }
     setState(() {
@@ -118,7 +119,7 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
       if (!mounted) return;
       showSnackBar(
         context: context,
-        content: 'Phone number changed. Please sign in again.',
+        content: AppStrings.tr(ref, 'phoneChangedSignIn'),
         type: SnacBarType.info,
       );
       await AuthController.logout(
@@ -132,8 +133,8 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
     } catch (e) {
       setState(() {
         _error = e.toString().contains('phone_in_use')
-            ? 'That number is already linked to another account.'
-            : 'Could not change the number. Check the code and retry.';
+            ? AppStrings.tr(ref, 'phoneInUse')
+            : AppStrings.tr(ref, 'changeNumberFailed');
       });
     } finally {
       if (mounted) setState(() => _busy = false);

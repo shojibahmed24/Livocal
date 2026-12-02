@@ -45,6 +45,14 @@ class AppColors {
   static const Color lightIncomingBubble = Color(0xFFFFFFFF);
   static const Color lightOutgoingBubble = Color(0xFFDDE2FF);
 
+  // Wallet balance card gradients.
+  static const LinearGradient walletGradientDark = LinearGradient(
+    colors: [Color(0xFF0F2B24), Color(0xFF13232C)],
+  );
+  static const LinearGradient walletGradientLight = LinearGradient(
+    colors: [Color(0xFFE8F5E9), Color(0xFFE0F2F1)],
+  );
+
   // Accents & system feedback.
   static const Color error = Color(0xFFFF5C7A);
   static const Color errorLight = Color(0xFFD92D4E);
