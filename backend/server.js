@@ -11,6 +11,7 @@ import { renderRoomPage } from './pages/room_page.js';
 import { renderAppHub } from './pages/app_page.js';
 import { renderDeleteAccountPage } from './pages/legal_page.js';
 import { renderLanding } from './pages/landing_page.js';
+import { renderErrorPage } from './pages/error_pages.js';
 import { renderPricingPage } from './pages/pricing_page.js';
 import { buildExport } from './services/admin/export.js';
 import { reverseRecharge, ReverseError } from './services/billing/reverse.js';
@@ -1552,9 +1553,9 @@ async function checkSupabaseBucket() {
   return value;
 }
 
-app.get('/health', async (req, res) => {
+async function buildHealthDetail() {
   const supabaseBucket = await checkSupabaseBucket();
-  res.json({
+  return {
     status: 'ok',
     service: 'Livocal Live Relay Gateway',
     uptime: Math.round(process.uptime()),
@@ -1605,7 +1606,33 @@ app.get('/health', async (req, res) => {
     errorReportingConfigured: errorReportingConfigured(),
     privacyRoute: true,
     timestamp: new Date().toISOString(),
+  };
+}
+
+// Public liveness probe: no provider names, models or configuration flags.
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'Livocal Live Relay Gateway',
+    uptime: Math.round(process.uptime()),
+    timestamp: new Date().toISOString(),
   });
+});
+
+// Detailed configuration is for the private monitor only.
+app.get('/api/ops/health-detail', apiLimiter, async (req, res) => {
+  if (!RULES_DEPLOY_SECRET) {
+    return res.status(503).json({ error: 'ops_disabled' });
+  }
+  if (!safeEqualSecret(req.headers['x-deploy-key'], RULES_DEPLOY_SECRET)) {
+    return res.status(401).json({ error: 'unauthorized' });
+  }
+  try {
+    return res.json(await buildHealthDetail());
+  } catch (err) {
+    console.error('[Health] detail failed:', err.message);
+    return res.status(502).json({ error: 'health_detail_failed' });
+  }
 });
 
 // ── Phone OTP (Twilio global / SMS Bangladesh local) ───────────────────────
@@ -11356,12 +11383,43 @@ app.post(
   }
 );
 
+// Branded 404 for browsers, JSON for API clients.
+app.use((req, res) => {
+  const accept = String(req.headers.accept || '');
+  res.status(404);
+  res.setHeader('Cache-Control', 'no-store');
+  if (accept.includes('text/html')) {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(
+      renderErrorPage({
+        status: 404,
+        title: 'Page not found',
+        message: 'The page you are looking for does not exist or has moved.',
+      })
+    );
+  }
+  return res.json({ error: 'not_found' });
+});
+
 // Final Express error boundary: log, alert the owner webhook, return a safe 500.
 app.use((err, req, res, next) => {
   console.error('[Express] unhandled error:', err?.message || err);
   reportError({ source: 'express', error: err, request: req });
   if (res.headersSent) return next(err);
-  return res.status(500).send('error');
+  res.setHeader('Cache-Control', 'no-store');
+  if (String(req.headers.accept || '').includes('text/html')) {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res
+      .status(500)
+      .send(
+        renderErrorPage({
+          status: 500,
+          title: 'Something went wrong',
+          message: 'We could not complete that request. Please try again.',
+        })
+      );
+  }
+  return res.status(500).json({ error: 'internal_error' });
 });
 
 const server = http.createServer(app);

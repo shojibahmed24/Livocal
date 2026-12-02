@@ -403,3 +403,14 @@ The 24 h sweeper still deletes expired status media.
   collapses to a localized "Solid color" label.
 - `flutter analyze`: 0 errors / 0 warnings (121 info-level lints).
 - `flutter test`: 196 passed, 1 skipped (manual live-TLS check).
+
+## Backend hardening (2026-12-03)
+
+- `/health` no longer publishes provider names, model IDs or configuration
+  flags; it returns only status, uptime and timestamp. The full detail moved to
+  `GET /api/ops/health-detail`, guarded by the ops deploy key.
+- Browser requests that miss every route now get a branded 404 page; API
+  clients get `{"error":"not_found"}`. Unhandled errors return a branded 500
+  page or `{"error":"internal_error"}`; both are `no-store` and `noindex`.
+- Added `test:errors` to the backend CI step; it checks HTML escaping of the
+  error page (title/URL) so a reflection bug cannot land.
