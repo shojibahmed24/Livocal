@@ -17,10 +17,13 @@ export function renderRoomPage({
   token,
   peerName,
   guestUrl,
+  assetVersion = '',
 }) {
   const isHost = role === 'host';
   const name = esc(peerName || 'Livocal');
   const title = isHost ? `Guest room — ${name}` : `Join ${name}`;
+  const brandHref = `/site/brand.css${assetVersion ? `?v=${esc(assetVersion)}` : ''}`;
+  const logoHref = `/site/logo.svg${assetVersion ? `?v=${esc(assetVersion)}` : ''}`;
   const shareBlock = isHost
     ? `<div class="share">
         <label for="guestUrl">Guest link</label>
@@ -37,12 +40,12 @@ export function renderRoomPage({
 <title>${title}</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#04070d">
-<link rel="stylesheet" href="/site/brand.css">
+<link rel="stylesheet" href="${brandHref}">
 </head>
 <body class="pub room-page">
 <div class="room-shell">
   <a class="pub-brand room-brand" href="/" aria-label="Livocal">
-    <img src="/site/logo.svg" alt="" width="30" height="30">
+    <img src="${logoHref}" alt="" width="30" height="30">
     <span>Li<em>vocal</em></span>
   </a>
   <main class="room-card">

@@ -6,6 +6,13 @@ import {
 } from '../services/buyer/i18n.js';
 import { safeTimeZone } from '../services/buyer/timezone.js';
 
+// Cache-buster for /buyer-assets static files.
+const ASSET_VERSION = (
+  process.env.RENDER_GIT_COMMIT ||
+  process.env.GIT_COMMIT ||
+  'dev'
+).slice(0, 8);
+
 function esc(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -128,7 +135,7 @@ function layout({ title, buyer, csrf, active = '', body, message = '', lang = 'e
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(title)} · Livocal</title>
-<link rel="stylesheet" href="/buyer-assets/buyer.css">
+<link rel="stylesheet" href="/buyer-assets/buyer.css?v=${ASSET_VERSION}">
 </head>
 <body>
 <header class="topbar">
@@ -201,7 +208,7 @@ export function renderBuyerLogin({
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(t(lang, 'loginTitle'))} · Livocal</title>
-<link rel="stylesheet" href="/buyer-assets/buyer.css">
+<link rel="stylesheet" href="/buyer-assets/buyer.css?v=${ASSET_VERSION}">
 </head>
 <body class="auth-body">
 <main class="auth-card">

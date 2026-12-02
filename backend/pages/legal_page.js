@@ -5,8 +5,10 @@
  * Google Play requires an externally reachable URL where users can request
  * deletion of their account and data, even without the app installed.
  */
-export function renderDeleteAccountPage({ origin, supportEmail }) {
+export function renderDeleteAccountPage({ origin, supportEmail, assetVersion = '' }) {
   const mail = supportEmail || 'support@livocal.app';
+  const brandHref = `/site/brand.css${assetVersion ? `?v=${assetVersion}` : ''}`;
+  const logoHref = `/site/logo.svg${assetVersion ? `?v=${assetVersion}` : ''}`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -16,14 +18,14 @@ export function renderDeleteAccountPage({ origin, supportEmail }) {
 <meta name="description" content="How to delete your Livocal account and data, or request deletion by email.">
 <link rel="canonical" href="${origin}/delete-account">
 <meta name="theme-color" content="#04070d">
-<link rel="stylesheet" href="/site/brand.css">
+<link rel="stylesheet" href="${brandHref}">
 </head>
 <body class="pub legal-page">
 <a class="skip" href="#main">Skip to content</a>
 <div class="container" id="main">
   <div class="top-bar">
     <a class="pub-brand" href="${origin}" aria-label="Livocal">
-      <img src="/site/logo.svg" alt="" width="30" height="30">
+      <img src="${logoHref}" alt="" width="30" height="30">
       <span>Li<em>vocal</em></span>
     </a>
     <span class="badge" style="margin:0">com.livocal.app</span>

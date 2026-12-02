@@ -392,6 +392,10 @@ body.pub li a,
   font-size: 12px;
   text-align: center;
 }
+.legal-page footer a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .legal-page > header {
   max-width: 860px;
   margin: 0 auto;

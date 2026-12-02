@@ -200,6 +200,13 @@ const ALLOWED_VOICES = new Set([
 
 
 const PORT = parseInt(process.env.PORT || '8080', 10);
+
+// Cache-buster for shared public assets (brand.css etc.). Changes per deploy.
+const PUBLIC_ASSET_VERSION = (
+  process.env.RENDER_GIT_COMMIT ||
+  process.env.GIT_COMMIT ||
+  'dev'
+).slice(0, 8);
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim() || '';
 // azure | gemini — switch engines from the Render environment, no code change.
 const TRANSLATION_PROVIDER = activeProvider();
@@ -1714,7 +1721,7 @@ for (const code of LANDING_LANGS) {
 app.get(['/pricing', '/plans'], (req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
-  return res.send(renderPricingPage({ origin: publicOrigin(req) }));
+  return res.send(renderPricingPage({ origin: publicOrigin(req), assetVersion: PUBLIC_ASSET_VERSION }));
 });
 
 // Hosted Public Privacy Policy Page for Google Play & App Store Compliance
@@ -1729,14 +1736,14 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
   <meta name="description" content="How Livocal collects, uses and protects your data, including private calls, chat media and account deletion.">
   <meta name="theme-color" content="#04070d">
   <link rel="canonical" href="${publicOrigin(req)}/privacy-policy">
-  <link rel="stylesheet" href="/site/brand.css">
+  <link rel="stylesheet" href="/site/brand.css?v=${PUBLIC_ASSET_VERSION}">
 </head>
 <body class="pub legal-page">
 <a class="skip" href="#main">Skip to content</a>
   <main class="container" id="main">
     <div class="top-bar">
       <a class="pub-brand" href="/" aria-label="Livocal">
-        <img src="/site/logo.svg" alt="" width="30" height="30">
+        <img src="/site/logo.svg?v=${PUBLIC_ASSET_VERSION}" alt="" width="30" height="30">
         <span>Li<em>vocal</em></span>
       </a>
       <div class="badge" style="margin:0">Official Compliance Document</div>
@@ -2361,6 +2368,7 @@ app.get('/delete-account', (req, res) => {
     renderDeleteAccountPage({
       origin: publicOrigin(req),
       supportEmail: process.env.SUPPORT_EMAIL || 'support@livocal.app',
+      assetVersion: PUBLIC_ASSET_VERSION,
     })
   );
 });
@@ -2678,6 +2686,7 @@ app.get('/room/:slug', async (req, res) => {
         token: String(req.query.t),
         peerName: room.hostName || 'Livocal',
         guestUrl,
+        assetVersion: PUBLIC_ASSET_VERSION,
       })
     );
   } catch (err) {
@@ -2801,6 +2810,7 @@ app.get('/join/:token', async (req, res) => {
       token: req.params.token,
       peerName: room.hostName,
       guestUrl: '',
+      assetVersion: PUBLIC_ASSET_VERSION,
     })
   );
 });
@@ -4846,12 +4856,12 @@ app.get(['/terms-of-service', '/terms'], (req, res) => {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Livocal - Terms of Service | সেবার শর্তাবলী</title>
-  <link rel="stylesheet" href="/site/brand.css">
+  <link rel="stylesheet" href="/site/brand.css?v=${PUBLIC_ASSET_VERSION}">
 </head>
 <body class="pub legal-page">
   <header class="legal-head">
     <a class="pub-brand" href="/" aria-label="Livocal">
-      <img src="/site/logo.svg" alt="" width="30" height="30">
+      <img src="/site/logo.svg?v=${PUBLIC_ASSET_VERSION}" alt="" width="30" height="30">
       <span>Li<em>vocal</em></span>
     </a>
     <h1 style="margin-top:20px">Terms of Service</h1>

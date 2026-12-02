@@ -72,7 +72,9 @@ function packCard(packId) {
   </article>`;
 }
 
-export function renderPricingPage({ origin = '' } = {}) {
+export function renderPricingPage({ origin = '', assetVersion = '' } = {}) {
+  const brandHref = `/site/brand.css${assetVersion ? `?v=${esc(assetVersion)}` : ''}`;
+  const logoHref = `/site/logo.svg${assetVersion ? `?v=${esc(assetVersion)}` : ''}`;
   const packIds = ['starter_60', 'pro_180', 'agency_500'];
   return `<!DOCTYPE html>
 <html lang="en">
@@ -83,7 +85,7 @@ export function renderPricingPage({ origin = '' } = {}) {
 <meta name="description" content="Livocal pricing: free messaging and same-language calls, Premium at $5/month, and prepaid translation minute packs.">
 <meta name="theme-color" content="#04070d">
 <link rel="canonical" href="${esc(origin)}/pricing">
-<link rel="stylesheet" href="/site/brand.css">
+<link rel="stylesheet" href="${brandHref}">
 </head>
 <body class="pub pricing-page">
 <a class="skip" href="#main">Skip to content</a>
@@ -91,7 +93,7 @@ export function renderPricingPage({ origin = '' } = {}) {
 <header class="pub-head">
   <div class="pub-head__in">
     <a class="pub-brand" href="/" aria-label="Livocal">
-      <img src="/site/logo.svg" alt="" width="30" height="30">
+      <img src="${logoHref}" alt="" width="30" height="30">
       <span>Li<em>vocal</em></span>
     </a>
     <nav class="pub-nav" aria-label="Primary">
