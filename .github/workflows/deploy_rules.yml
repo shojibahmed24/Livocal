@@ -111,8 +111,10 @@ jobs:
               if (lastStatus === 401 || lastStatus === 403) {
                 throw new Error('storage rules deploy auth failed');
               }
-              if (lastStatus !== 404 && lastStatus !== 502) {
-                throw new Error(`storage rules deploy failed with HTTP ${lastStatus}`);
+              if (lastStatus !== 404) {
+                throw new Error(
+                  `storage rules deploy failed with HTTP ${lastStatus}: ${text}`
+                );
               }
               if (attempt < 40) await wait(15000);
             }
