@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:livocal/shared/constants/app_config.dart';
+import 'package:livocal/shared/services/app_check_service.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/app_version.dart';
@@ -87,10 +88,10 @@ class HelpSettingsScreen extends ConsumerWidget {
               final response = await http
                   .post(
                     Uri.parse(AppConfig.feedbackUrl),
-                    headers: {
+                    headers: await AppCheckService.withAppCheck({
                       'Content-Type': 'application/json',
                       if (token != null) 'Authorization': 'Bearer $token',
-                    },
+                    }),
                     body: jsonEncode({
                       'message': message,
                       'platform': Platform.operatingSystem,

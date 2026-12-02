@@ -24,6 +24,10 @@ class FirebaseAuthRepository implements AuthenticationRepository {
   final FirebaseFirestore firestore;
   final http.Client client;
 
+  /// Set when the relay asks for a TOTP code instead of returning a token.
+  static String? pendingTwoFactorChallengeId;
+  static String? pendingTwoFactorPhone;
+
   FirebaseAuthRepository({
     required this.auth,
     required this.firestore,
@@ -67,6 +71,15 @@ class FirebaseAuthRepository implements AuthenticationRepository {
           .timeout(const Duration(seconds: 20));
 
       final data = _body(response);
+      pendingTwoFactorChallengeId = null;
+      pendingTwoFactorPhone = null;
+      if (response.statusCode == 200 &&
+          data['twoFactorRequired'] == true &&
+          data['challengeId'] is String) {
+        pendingTwoFactorChallengeId = data['challengeId'] as String;
+        pendingTwoFactorPhone = phone;
+        return false;
+      }
       if (response.statusCode == 200 && data['token'] is String) {
         final cred = await auth.signInWithCustomToken(data['token'] as String);
         SharedPref.instance
@@ -87,6 +100,43 @@ class FirebaseAuthRepository implements AuthenticationRepository {
       return false;
     } catch (e, st) {
       debugPrint('[AuthRepository] verifyOtp error: $e\n$st');
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> verifyTwoFactor(String challengeId, String code) async {
+    try {
+      final response = await client
+          .post(
+            Uri.parse(AppConfig.twoFactorVerifyUrl),
+            headers: await AppCheckService.withAppCheck({
+              'Content-Type': 'application/json',
+            }),
+            body: jsonEncode({'challengeId': challengeId, 'code': code}),
+          )
+          .timeout(const Duration(seconds: 20));
+      final data = _body(response);
+      if (response.statusCode == 200 && data['token'] is String) {
+        final cred = await auth.signInWithCustomToken(data['token'] as String);
+        SharedPref.instance
+            .setBool('otp_is_new_user', data['isNewUser'] == true);
+        if (pendingTwoFactorPhone != null) {
+          SharedPref.instance.setString(
+              'otp_phone_e164', pendingTwoFactorPhone!);
+        }
+        pendingTwoFactorChallengeId = null;
+        pendingTwoFactorPhone = null;
+        AnalyticsService.log('login_success', {
+          'method': 'phone_otp_2fa',
+          'is_new_user': data['isNewUser'] == true ? 'true' : 'false',
+        });
+        return cred.user != null;
+      }
+      debugPrint('[AuthRepository] 2FA rejected: ${response.statusCode}');
+      return false;
+    } catch (e, st) {
+      debugPrint('[AuthRepository] verifyTwoFactor error: $e\n$st');
       return false;
     }
   }

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:livocal/features/status/models/status_model.dart';
 import 'package:livocal/features/status/services/status_service.dart';
+import 'package:livocal/shared/services/private_file_service.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/text_safe.dart';
 import 'package:livocal/theme/app_colors.dart';
@@ -33,6 +34,7 @@ class _StatusViewScreenState extends State<StatusViewScreen>
   late int _currentIndex;
   late AnimationController _progressController;
   bool _isPaused = false;
+  Map<String, String>? _mediaHeaders;
 
   @override
   void initState() {
@@ -52,6 +54,9 @@ class _StatusViewScreenState extends State<StatusViewScreen>
 
     _markCurrentAsViewed();
     _progressController.forward();
+    PrivateFileService.authHeaders().then((headers) {
+      if (mounted) setState(() => _mediaHeaders = headers);
+    });
   }
 
   void _markCurrentAsViewed() {
@@ -184,32 +189,41 @@ class _StatusViewScreenState extends State<StatusViewScreen>
               // Main Media or Text Status Body
               Center(
                 child: isMedia
-                    ? CachedNetworkImage(
-                        imageUrl: status.mediaUrl!,
-                        fit: BoxFit.contain,
-                        placeholder: (_, __) => const CircularProgressIndicator(
-                            color: Colors.white),
-                        errorWidget: (ctx, __, ___) => Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.broken_image,
-                                size: 64,
-                                color: Colors.white54,
+                    ? (status.mediaUrl!.contains('/api/files/private/') &&
+                            _mediaHeaders == null
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : CachedNetworkImage(
+                            imageUrl: status.mediaUrl!,
+                            httpHeaders: status.mediaUrl!.contains(
+                                    '/api/files/private/')
+                                ? _mediaHeaders
+                                : null,
+                            fit: BoxFit.contain,
+                            placeholder: (_, __) =>
+                                const CircularProgressIndicator(
+                                    color: Colors.white),
+                            errorWidget: (ctx, __, ___) => Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.broken_image,
+                                    size: 64,
+                                    color: Colors.white54,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    AppStrings.get(
+                                      'failedToLoadMedia',
+                                      Localizations.localeOf(ctx).languageCode,
+                                    ),
+                                    style: const TextStyle(
+                                        color: Colors.white54),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                AppStrings.get(
-                                  'failedToLoadMedia',
-                                  Localizations.localeOf(ctx).languageCode,
-                                ),
-                                style: const TextStyle(color: Colors.white54),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
+                            ),
+                          ))
                     : Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 32),
                         child: Text(

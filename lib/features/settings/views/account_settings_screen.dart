@@ -6,7 +6,10 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
+import 'package:livocal/features/settings/views/change_number_screen.dart';
+import 'package:livocal/features/settings/views/two_factor_settings_screen.dart';
 import 'package:livocal/shared/constants/app_config.dart';
+import 'package:livocal/shared/services/app_check_service.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
@@ -48,7 +51,9 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
       final response = await http
           .get(
             Uri.parse(AppConfig.accountExportUrl),
-            headers: {'Authorization': 'Bearer $token'},
+            headers: await AppCheckService.withAppCheck({
+            'Authorization': 'Bearer $token',
+          }),
           )
           .timeout(const Duration(seconds: 90));
       if (response.statusCode != 200) {
@@ -229,8 +234,21 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
             title: AppStrings.tr(ref, 'securityAndAccess'),
             rows: [
               SettingsRow(
+                icon: Icons.verified_user_outlined,
+                title: 'Two-factor authentication',
+                subtitle: 'Authenticator app (TOTP)',
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const TwoFactorSettingsScreen(),
+                    ),
+                  );
+                },
+              ),
+              SettingsRow(
                 icon: Icons.pin_outlined,
-                title: AppStrings.tr(ref, 'twoStepVerification'),
+                title: 'App lock PIN',
                 subtitle: _twoStepEnabled
                     ? AppStrings.tr(ref, 'twoStepEnabledSub')
                     : AppStrings.tr(ref, 'twoStepDisabledSub'),
@@ -241,6 +259,20 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
           SettingsGroup(
             title: AppStrings.tr(ref, 'accountManagement'),
             rows: [
+              SettingsRow(
+                icon: Icons.phone_android_outlined,
+                title: AppStrings.tr(ref, 'changeNumber'),
+                subtitle:
+                    '${AppStrings.tr(ref, 'currentNumber')}${widget.user.phone.getFormattedNumber()}',
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ChangeNumberScreen(user: widget.user),
+                    ),
+                  );
+                },
+              ),
               SettingsRow(
                 icon: Icons.description_outlined,
                 title: AppStrings.tr(ref, 'requestAccountInfo'),

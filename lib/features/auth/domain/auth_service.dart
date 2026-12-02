@@ -43,6 +43,10 @@ class AuthController {
     );
   }
 
+  Future<bool> verifyTwoFactor(String challengeId, String code) async {
+    return await authRepository.verifyTwoFactor(challengeId, code);
+  }
+
   Future<void> sendVerificationCode(
     BuildContext context,
     String phoneNumber,

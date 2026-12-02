@@ -3,8 +3,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fba;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:livocal/features/auth/data/repositories/auth_repository.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
 import 'package:livocal/features/auth/views/auth_complete.dart';
+import 'package:livocal/features/auth/views/two_factor_challenge_screen.dart';
 import 'package:livocal/features/auth/views/user_details.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
@@ -177,13 +179,29 @@ class VerificationController {
     );
 
     try {
-      final success = await authController.verifyOtp(
+      var success = await authController.verifyOtp(
         _verificationCode,
         smsCode,
       );
+      final challengeId = FirebaseAuthRepository.pendingTwoFactorChallengeId;
+      final challengePhone = FirebaseAuthRepository.pendingTwoFactorPhone ??
+          phone.getFormattedNumber();
 
       if (context.mounted) {
         Navigator.of(context, rootNavigator: true).pop();
+      }
+
+      if (!success && challengeId != null && challengeId.isNotEmpty) {
+        if (!context.mounted) return;
+        success = await Navigator.of(context).push<bool>(
+              MaterialPageRoute(
+                builder: (_) => TwoFactorChallengeScreen(
+                  challengeId: challengeId,
+                  phone: challengePhone,
+                ),
+              ),
+            ) ??
+            false;
       }
 
       if (success) {

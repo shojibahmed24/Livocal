@@ -7,6 +7,8 @@ abstract class AuthenticationRepository {
     String smsCode,
   );
 
+  Future<bool> verifyTwoFactor(String challengeId, String code);
+
   Future<void> signInWithPhone(
     BuildContext context,
     ProviderRef ref,

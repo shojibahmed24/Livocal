@@ -2,10 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:livocal/features/status/models/status_model.dart';
+import 'package:livocal/features/status/services/status_media_service.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
-import 'package:livocal/shared/services/image_upload_service.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 
 class StatusService {
@@ -129,13 +128,9 @@ class StatusService {
             '[StatusService] Error getting contacts for status metadata: $e');
       }
 
-      // 2. Upload to Cloudinary through the relay. Firebase Storage needs the
-      // Blaze plan and is unavailable on the current project, so status photos
-      // use the same signed image pipeline as profile images.
-      final downloadUrl = await ImageUploadService.upload(
-        XFile(imageFile.path),
-        folder: 'status',
-      );
+      // 2. Upload to the private Supabase status folder through the relay.
+      // The proxy only serves it to the author and the status's allowed users.
+      final downloadUrl = await StatusMediaService.upload(imageFile);
 
       // 3. Create StatusModel
       final status = StatusModel(

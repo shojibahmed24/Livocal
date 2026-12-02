@@ -59,6 +59,19 @@ class AppConfig {
   /// Specific REST endpoints
   static String get otpSendUrl => '$relayHttpBaseUrl/api/auth/otp/send';
   static String get feedbackUrl => '$relayHttpBaseUrl/api/feedback';
+  static String get statusMediaUrl => '$relayHttpBaseUrl/api/status/media';
+  static String get accountChangeNumberUrl =>
+      '$relayHttpBaseUrl/api/account/change-number';
+  static String get twoFactorVerifyUrl =>
+      '$relayHttpBaseUrl/api/auth/2fa/verify';
+  static String get twoFactorStatusUrl =>
+      '$relayHttpBaseUrl/api/account/2fa/status';
+  static String get twoFactorSetupUrl =>
+      '$relayHttpBaseUrl/api/account/2fa/setup';
+  static String get twoFactorEnableUrl =>
+      '$relayHttpBaseUrl/api/account/2fa/enable';
+  static String get twoFactorDisableUrl =>
+      '$relayHttpBaseUrl/api/account/2fa/disable';
   static String get accountExportUrl => '$relayHttpBaseUrl/api/account/export';
 
   static String get otpVerifyUrl => '$relayHttpBaseUrl/api/auth/otp/verify';
