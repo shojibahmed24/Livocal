@@ -107,6 +107,9 @@ flutter:
     - assets/fonts/NotoSans-Regular.ttf
     - assets/fonts/NotoSans-Bold.ttf
     - assets/images/avatar.png
+    - assets/certs/gts_we1.pem
+    - assets/certs/gts_root_r4.pem
+    - assets/certs/globalsign_root_ca.pem
 
   fonts:
     - family: AzeretMono

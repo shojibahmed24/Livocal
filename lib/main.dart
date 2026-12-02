@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -33,12 +34,16 @@ import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/services/native_channel.dart';
 import 'package:livocal/shared/services/analytics_service.dart';
 import 'package:livocal/shared/services/security_service.dart';
+import 'package:livocal/shared/services/pinned_tls.dart';
 import 'package:livocal/shared/utils/navigator_key.dart';
 import 'package:livocal/features/freelancer/services/deep_link_service.dart';
 import 'package:livocal/theme/theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  await PinnedTls.init();
+  HttpOverrides.global = PinnedHttpOverrides();
 
   ErrorWidget.builder = (details) => CustomErrorWidget(details: details);
 

@@ -8571,6 +8571,8 @@ class AppStrings {
         "Prepaid minutes for translated calls. Same-language calls stay free.",
     'minutesShort': "min",
     'termsOfService': "Terms of Service",
+    'ageConfirmation':
+        "I am 13 years or older and accept the Terms of Service.",
     'paymentReceivingAccounts': "Payment Receiving Accounts",
     'paymentReceivingSubtitle':
         "Binance Pay, USDT TRC-20/BEP-20, bKash & Nagad",
@@ -8619,6 +8621,8 @@ class AppStrings {
           "অনুবাদ কলের জন্য প্রিপেইড মিনিট। একই ভাষার কল ফ্রি।",
       'minutesShort': "মিনিট",
       'termsOfService': "সেবার শর্তাবলী",
+      'ageConfirmation':
+          "আমার বয়স ১৩ বছর বা তার বেশি এবং আমি সেবার শর্তাবলী মেনে নিচ্ছি।",
       'paymentReceivingAccounts': "পেমেন্ট গ্রহণের অ্যাকাউন্ট",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash ও Nagad",
@@ -8657,6 +8661,8 @@ class AppStrings {
           "अनुवादित कॉल के लिए प्रीपेड मिनट. एक ही भाषा की कॉल मुफ़्त।",
       'minutesShort': "मिनट",
       'termsOfService': "सेवा की शर्तें",
+      'ageConfirmation':
+          "मेरी उम्र 13 वर्ष या अधिक है और मैं सेवा की शर्तें स्वीकार करता/करती हूँ।",
       'paymentReceivingAccounts': "भुगतान प्राप्त करने के खाते",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash और Nagad",
@@ -8695,6 +8701,8 @@ class AppStrings {
           "دقائق مدفوعة مسبقًا للمكالمات المترجمة. المكالمات بنفس اللغة مجانية.",
       'minutesShort': "دقيقة",
       'termsOfService': "شروط الخدمة",
+      'ageConfirmation':
+          "عمري 13 عامًا أو أكثر وأوافق على شروط الخدمة.",
       'paymentReceivingAccounts': "حسابات استلام المدفوعات",
       'paymentReceivingSubtitle':
           "Binance Pay وUSDT TRC-20/BEP-20 وbKash وNagad",
@@ -8734,6 +8742,8 @@ class AppStrings {
           "Minutos prepagados para llamadas traducidas. Las llamadas en el mismo idioma son gratis.",
       'minutesShort': "min",
       'termsOfService': "Términos del servicio",
+      'ageConfirmation':
+          "Tengo 13 años o más y acepto los Términos del servicio.",
       'paymentReceivingAccounts': "Cuentas para recibir pagos",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash y Nagad",
@@ -8775,6 +8785,8 @@ class AppStrings {
           "Minutes prépayées pour les appels traduits. Les appels dans la même langue restent gratuits.",
       'minutesShort': "min",
       'termsOfService': "Conditions d’utilisation",
+      'ageConfirmation':
+          "J’ai 13 ans ou plus et j’accepte les Conditions d’utilisation.",
       'paymentReceivingAccounts': "Comptes de réception des paiements",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash et Nagad",
@@ -8815,6 +8827,8 @@ class AppStrings {
           "Guthaben-Minuten für übersetzte Anrufe. Anrufe in derselben Sprache bleiben gratis.",
       'minutesShort': "Min.",
       'termsOfService': "Nutzungsbedingungen",
+      'ageConfirmation':
+          "Ich bin 13 Jahre oder älter und akzeptiere die Nutzungsbedingungen.",
       'paymentReceivingAccounts': "Konten für Zahlungseingänge",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash und Nagad",

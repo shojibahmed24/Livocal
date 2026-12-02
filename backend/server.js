@@ -147,6 +147,7 @@ import {
 } from './services/billing/play.js';
 import { verifyPlayPurchase } from './services/billing/verify.js';
 import { deployFirestoreRules } from './services/deploy_rules.js';
+import { deployStorageRules } from './services/deploy_storage_rules.js';
 import {
   startFirestoreExport,
   waitForFirestoreExport,
@@ -5081,6 +5082,65 @@ app.post('/api/ops/backup', apiLimiter, async (req, res) => {
     operation,
     status: 'running',
   });
+});
+
+app.post('/api/ops/deploy-storage-rules', apiLimiter, async (req, res) => {
+  if (!RULES_DEPLOY_SECRET) {
+    return res.status(503).json({ error: 'rules_deploy_disabled' });
+  }
+  if (!safeEqualSecret(req.headers['x-deploy-key'], RULES_DEPLOY_SECRET)) {
+    return res.status(401).json({ error: 'unauthorized' });
+  }
+  if (!serviceAccount) {
+    return res.status(503).json({ error: 'firebase_credentials_missing' });
+  }
+
+  let rulesContent = '';
+  if (typeof req.body?.storageRules === 'string' && req.body.storageRules.trim()) {
+    rulesContent = req.body.storageRules;
+  } else {
+    try {
+      rulesContent = fs.readFileSync(
+        path.resolve(__dirname, '..', 'storage.rules'),
+        'utf8'
+      );
+    } catch (readErr) {
+      console.error('[StorageRulesDeploy] read failed:', readErr.message);
+      return res.status(500).json({ error: 'rules_file_missing' });
+    }
+  }
+
+  try {
+    const result = await deployStorageRules({
+      serviceAccount,
+      rulesContent,
+      projectId: process.env.FIREBASE_PROJECT_ID || '',
+      bucket: process.env.FIREBASE_STORAGE_BUCKET || '',
+    });
+    logAdminAuthEvent(req, 'storage_rules_deploy', 'success');
+    console.log(
+      `[StorageRulesDeploy] released ${result.rulesetName} for ${result.bucket}`
+    );
+    return res.json({
+      ok: true,
+      project: result.project,
+      bucket: result.bucket,
+      ruleset: result.rulesetName,
+      updateTime: result.updateTime,
+    });
+  } catch (err) {
+    logAdminAuthEvent(req, 'storage_rules_deploy', 'failed');
+    console.error(
+      '[StorageRulesDeploy] failed:',
+      err?.response?.data ? JSON.stringify(err.response.data).slice(0, 500) : err.message
+    );
+    return res.status(502).json({
+      error: 'storage_rules_deploy_failed',
+      code: String(err.message || '').slice(0, 120),
+      googleStatus: String(err?.response?.data?.error?.status || '').slice(0, 80),
+      reason: String(err?.response?.data?.error?.message || '').slice(0, 240),
+    });
+  }
 });
 
 // Hosted Public Terms of Service Page for Google Play & App Store Compliance

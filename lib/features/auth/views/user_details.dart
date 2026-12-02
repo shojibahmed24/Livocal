@@ -44,6 +44,7 @@ class _UserProfileCreationPageState
   late final StreamSubscription<bool> _keyboardSubscription;
   final _focusNode = FocusNode();
   String _accountType = 'freelancer';
+  bool _ageConfirmed = false;
 
   @override
   void initState() {
@@ -464,20 +465,42 @@ class _UserProfileCreationPageState
                 ),
                 const SizedBox(height: 24.0),
                 Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                  child: CheckboxListTile(
+                    value: _ageConfirmed,
+                    onChanged: (value) =>
+                        setState(() => _ageConfirmed = value ?? false),
+                    title: Text(
+                      AppStrings.tr(ref, 'ageConfirmation'),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                  ),
+                ),
+                const SizedBox(height: 8.0),
+                Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 80,
                     vertical: 20,
                   ),
-                  child: GreenElevatedButton(
-                    onPressed: () => ref
-                        .read(userDetailsControllerProvider.notifier)
-                        .onNextBtnPressed(
-                          context,
-                          ref,
-                          widget.phone,
-                          accountType: _accountType,
-                        ),
-                    text: 'Next',
+                  child: Opacity(
+                    opacity: _ageConfirmed ? 1 : 0.5,
+                    child: GreenElevatedButton(
+                      onPressed: () {
+                        if (!_ageConfirmed) return;
+                        ref
+                            .read(userDetailsControllerProvider.notifier)
+                            .onNextBtnPressed(
+                              context,
+                              ref,
+                              widget.phone,
+                              accountType: _accountType,
+                            );
+                      },
+                      text: 'Next',
+                    ),
                   ),
                 ),
               ],
