@@ -440,7 +440,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 subtitle: AppStrings.tr(ref, 'inviteFriendSub'),
                 onTap: () {
                   Share.share(
-                    'Join me on Livocal — the next-generation chat app with live speech-to-speech AI voice translation! Download here: https://github.com/shojibahmed24/Livocal',
+                    'Join me on Livocal — live voice translation, booking and invoices for freelancers. https://livocal.app',
                   );
                 },
               ),

@@ -20,6 +20,18 @@ function initial(name) {
   return Array.from(trimmed)[0].toUpperCase();
 }
 
+/** Only absolute http(s) URLs are allowed in public profile links. */
+function safeHttpUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? raw : '';
+  } catch (_) {
+    return '';
+  }
+}
+
 function rateLine(rate) {
   if (!rate || !(Number(rate.amount) > 0)) return '';
   const basis = rate.basis === 'project' ? 'project' : 'hour';
@@ -55,7 +67,7 @@ function portfolioCards(items) {
   return items
     .map((item, index) => {
       const label = esc(item.label || 'Project');
-      const url = esc(item.url || '#');
+      const url = esc(safeHttpUrl(item.url)) || '#';
       const image = esc(item.imageUrl || '');
       const hue = (index * 47 + 160) % 360;
       const thumb = image
@@ -163,8 +175,8 @@ function caseCards(items) {
       const image = item.imageUrl
         ? `<div class="case-media"><img src="${esc(item.imageUrl)}" alt="${esc(item.title || 'Case study')}" loading="lazy"></div>`
         : '';
-      const link = item.url
-        ? `<a class="case-link" href="${esc(item.url)}" target="_blank" rel="noopener nofollow">View project →</a>`
+      const link = safeHttpUrl(item.url)
+        ? `<a class="case-link" href="${esc(safeHttpUrl(item.url))}" target="_blank" rel="noopener nofollow">View project →</a>`
         : '';
       const files = caseFileLinks(item.files);
       return `<article class="case ${index % 2 === 1 ? 'reverse' : ''}">
@@ -273,25 +285,33 @@ export function renderProfilePage({
     )
     .join('');
 
+  const github = safeHttpUrl(p.githubUrl);
+  const linkedin = safeHttpUrl(p.linkedinUrl);
+  const website = safeHttpUrl(p.websiteUrl);
+  const cv = safeHttpUrl(p.cvUrl);
+  const cover = safeHttpUrl(p.coverUrl);
+
   const socials = [
-    p.githubUrl
-      ? `<a class="social" href="${esc(p.githubUrl)}" target="_blank" rel="noopener nofollow">GitHub</a>`
+    github
+      ? `<a class="social" href="${esc(github)}" target="_blank" rel="noopener nofollow">GitHub</a>`
       : '',
-    p.linkedinUrl
-      ? `<a class="social" href="${esc(p.linkedinUrl)}" target="_blank" rel="noopener nofollow">LinkedIn</a>`
+    linkedin
+      ? `<a class="social" href="${esc(linkedin)}" target="_blank" rel="noopener nofollow">LinkedIn</a>`
       : '',
-    p.websiteUrl
-      ? `<a class="social" href="${esc(p.websiteUrl)}" target="_blank" rel="noopener nofollow">Website</a>`
+    website
+      ? `<a class="social" href="${esc(website)}" target="_blank" rel="noopener nofollow">Website</a>`
       : '',
-    p.cvUrl
-      ? `<a class="social social-cv" href="${esc(p.cvUrl)}" target="_blank" rel="noopener nofollow">Download CV</a>`
+    cv
+      ? `<a class="social social-cv" href="${esc(cv)}" target="_blank" rel="noopener nofollow">Download CV</a>`
       : '',
   ]
     .filter(Boolean)
     .join('');
 
-  const heroStyle = p.coverUrl
-    ? ` style="background-image:linear-gradient(rgba(4,7,13,.72),var(--card)),url('${esc(p.coverUrl)}');background-size:cover;background-position:center;"`
+  const heroStyle = cover
+    ? ` style="background-image:linear-gradient(rgba(4,7,13,.72),var(--card)),url('${esc(
+        encodeURI(cover).replace(/'/g, '%27')
+      )}');background-size:cover;background-position:center;"`
     : '';
 
   const sections = {
@@ -342,8 +362,8 @@ export function renderProfilePage({
     name,
     jobTitle: p.headline || undefined,
     description: p.bio || undefined,
-    image: p.avatarUrl || undefined,
-    sameAs: [p.githubUrl, p.linkedinUrl, p.websiteUrl].filter(Boolean),
+    image: safeHttpUrl(p.avatarUrl) || undefined,
+    sameAs: [github, linkedin, website].filter(Boolean),
     knowsLanguage: (Array.isArray(p.languages) ? p.languages : []).map(
       (item) => item.code || item
     ),
@@ -375,7 +395,7 @@ export function renderProfilePage({
 <meta name="twitter:image" content="${esc(
     p.avatarUrl || `${origin || ''}/static/og-image.png`
   )}">
-<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
 <script>
   try {
     var saved = localStorage.getItem('livocal-theme');

@@ -88,8 +88,14 @@ service cloud.firestore {
     match /profiles/{uid} {
       allow read: if resource.data.published == true ||
         (isAuthenticated() && request.auth.uid == uid);
-      allow write: if isAuthenticated() && request.auth.uid == uid &&
-        !request.resource.data.keys().hasAny(['phone', 'email', 'phoneNumber']);
+      allow create: if isAuthenticated() && request.auth.uid == uid &&
+        !request.resource.data.keys().hasAny(['phone', 'email', 'phoneNumber']) &&
+        !request.resource.data.keys().hasAny(['ratingAvg', 'ratingCount']);
+      allow update: if isAuthenticated() && request.auth.uid == uid &&
+        !request.resource.data.keys().hasAny(['phone', 'email', 'phoneNumber']) &&
+        !request.resource.data.diff(resource.data)
+          .affectedKeys().hasAny(['ratingAvg', 'ratingCount']);
+      allow delete: if isAuthenticated() && request.auth.uid == uid;
     }
 
     // Slug lease: unique claim per public link (uid may not be reassigned).
@@ -290,7 +296,11 @@ service cloud.firestore {
       allow read: if isCallParty(resource.data);
       allow update: if isCallParty(resource.data)
         && request.resource.data.callerId == resource.data.callerId
-        && request.resource.data.calleeId == resource.data.calleeId;
+        && request.resource.data.calleeId == resource.data.calleeId
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'status', 'connectedAt', 'callerLangCode', 'calleeLangCode'
+          ]);
       allow delete: if isCallParty(resource.data);
 
       // AI call summary (written by the relay with the Admin SDK only)

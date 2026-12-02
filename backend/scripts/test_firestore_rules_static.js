@@ -10,7 +10,7 @@ const rules = fs.readFileSync(
 );
 
 function block(name) {
-  const marker = `match /${name}/{token}`;
+  const marker = `match /${name}/`;
   const start = rules.indexOf(marker);
   assert.ok(start >= 0, `missing rules block for ${name}`);
   const end = rules.indexOf('    }', start);
@@ -33,5 +33,18 @@ for (const collection of ['public_invoices', 'public_proposals']) {
     `${collection} must not use allow read: if true`
   );
 }
+
+const calls = block('calls');
+assert.ok(
+  calls.includes(".hasOnly([") &&
+    calls.includes("'status', 'connectedAt', 'callerLangCode', 'calleeLangCode'"),
+  'calls updates must be limited to status/timestamps/language fields'
+);
+
+const profiles = block('profiles');
+assert.ok(
+  profiles.includes("'ratingAvg', 'ratingCount'"),
+  'profiles must freeze server-managed rating aggregates'
+);
 
 console.log('firestore rules static checks passed');

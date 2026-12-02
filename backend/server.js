@@ -342,7 +342,6 @@ const DOC_EXTENSIONS = new Set([
   '7z',
   'json',
   'xml',
-  'apk',
   'mp3',
   'm4a',
   'aac',
@@ -382,7 +381,6 @@ const DOC_MIME = {
   '7z': 'application/x-7z-compressed',
   json: 'application/json',
   xml: 'application/xml',
-  apk: 'application/vnd.android.package-archive',
   mp3: 'audio/mpeg',
   m4a: 'audio/mp4',
   aac: 'audio/aac',
@@ -397,6 +395,14 @@ const DOC_MIME = {
   mkv: 'video/x-matroska',
   avi: 'video/x-msvideo',
 };
+
+// Media that can safely render inline. Everything else (PDF, archives,
+// documents, XML/JSON, installers) is forced to download instead.
+const INLINE_MEDIA_EXTENSIONS = new Set([
+  'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'gif',
+  'mp3', 'm4a', 'aac', 'wav', 'ogg', 'opus', 'amr',
+  'mp4', 'mov', 'webm', '3gp', 'mkv', 'avi',
+]);
 
 // Metered TURN: when an API key is configured the relay fetches short-lived ICE
 // servers per request instead of shipping static credentials to every client.
@@ -1266,6 +1272,8 @@ app.use('/api/', apiLimiter);
 const APP_CHECK_ENFORCE = process.env.APP_CHECK_ENFORCE === 'true';
 
 const APP_CHECK_PROTECTED_PATHS = new Set([
+  '/api/auth/otp/send',
+  '/api/auth/otp/verify',
   '/api/translate',
   '/api/contacts/match',
   '/api/presence/ping',
@@ -2464,6 +2472,10 @@ app.get('/robots.txt', (req, res) => {
       'Disallow: /api/',
       'Disallow: /admin',
       'Disallow: /join/',
+      'Disallow: /buyer/',
+      'Disallow: /room/',
+      'Disallow: /i/',
+      'Disallow: /pr/',
       '',
       `Sitemap: ${origin}/sitemap.xml`,
       '',
@@ -4600,6 +4612,7 @@ app.post('/buyer/profile', requireBuyerPage, async (req, res) => {
 // Public invoice view: no login, no Storage. Print/Save as PDF in the browser.
 app.get('/i/:token', async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   const token = String(req.params.token || '').trim();
   if (!/^[a-z0-9]{16,40}$/.test(token)) return res.status(404).send('Not found');
   try {
@@ -4642,6 +4655,7 @@ app.get('/i/:token', async (req, res) => {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
 <title>${esc(inv.number || 'Invoice')} — ${esc(inv.ownerName || 'Livocal')}</title>
 <style>
   *{box-sizing:border-box}
@@ -4722,6 +4736,7 @@ app.get('/i/:token', async (req, res) => {
 // Public proposal view (share link, no login).
 app.get('/pr/:token', async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   const token = String(req.params.token || '').trim();
   if (!/^[a-z0-9]{16,40}$/.test(token)) return res.status(404).send('Not found');
   try {
@@ -4746,6 +4761,7 @@ app.get('/pr/:token', async (req, res) => {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
 <title>Proposal — ${esc(p.ownerName || 'Freelancer')}</title>
 <style>
   *{box-sizing:border-box}
@@ -6211,6 +6227,7 @@ app.post('/api/wallet/deduct-minute', authenticateRequest, async (req, res) => {
 
   try {
     const walletRef = firestoreDb.collection('users').doc(callerUid).collection('wallet').doc('current');
+    const billingRates = billingRatesFromPacks(await getBillingPacks());
 
     const result = await firestoreDb.runTransaction(async (t) => {
       const snap = await t.get(walletRef);
@@ -6260,11 +6277,11 @@ app.post('/api/wallet/deduct-minute', authenticateRequest, async (req, res) => {
       const billingRef = firestoreDb
         .collection('call_billing_records')
         .doc(`${cleanCallId}_${billingMinuteIndex}`);
-      const geminiCostUsd = 0.035; // Gemini 3.5 Live audio cost per minute (~$0.035)
-      const retailBdt = 20.0;     // Freelancer retail price per minute (~৳20)
-      const usdToBdt = 120.0;
-      const costBdt = geminiCostUsd * usdToBdt; // ~4.2 BDT
-      const netProfitBdt = retailBdt - costBdt; // ~15.8 BDT per minute (~79% profit margin)
+      const geminiCostUsd = billingRates.geminiCostUsd;
+      const retailBdt = billingRates.bdtPerMinute;
+      const usdToBdt = billingRates.exchangeRate;
+      const costBdt = geminiCostUsd * usdToBdt;
+      const netProfitBdt = retailBdt - costBdt;
 
       t.create(billingRef, {
         recordId: billingRef.id,
@@ -6276,6 +6293,9 @@ app.post('/api/wallet/deduct-minute', authenticateRequest, async (req, res) => {
         minuteIndex: billingMinuteIndex,
         geminiCostUsd,
         retailBdt,
+        retailBdtPerMinute: retailBdt,
+        retailUsdtPerMinute: billingRates.usdtPerMinute,
+        exchangeRate: usdToBdt,
         costBdt,
         netProfitBdt,
         remainingMinutesAfter: remainingMinutes,
@@ -10655,6 +10675,10 @@ app.get(
     if (rawPath.includes('..') || rawPath.includes('\\')) {
       return res.status(400).end();
     }
+    const ext = rawPath.split('.').pop().toLowerCase();
+    if (!INLINE_MEDIA_EXTENSIONS.has(ext)) {
+      res.setHeader('Content-Disposition', 'attachment');
+    }
     const parts = rawPath.split('/');
 
     if (parts[0] === 'status') {
@@ -11354,6 +11378,28 @@ function finalizeBillingSession(key) {
 
 const SAFE_LANG_CODE_REGEX = /^[a-zA-Z]{2,4}(-[a-zA-Z0-9]{2,4})?$/;
 const SAFE_NAME_REGEX = /^[a-zA-Z0-9\s()/\-]{2,40}$/;
+
+/**
+ * Revenue/profit reference for the billing ledger. Uses the current
+ * starter pack (the base rate) instead of a stale hardcoded ৳20/min.
+ */
+function billingRatesFromPacks(packs) {
+  const pack =
+    packs?.starter_60 ||
+    (packs && typeof packs === 'object' ? Object.values(packs)[0] : null);
+  const minutes = Math.max(1, Number(pack?.baseMinutes) || 1);
+  const priceBdt = Number(pack?.priceBdt) || 20;
+  const priceUsdt = Number(pack?.priceUsdt) || 1;
+  const exchangeRate = Number(process.env.USD_BDT_RATE) || 120;
+  const geminiCostUsd = Number(process.env.GEMINI_MINUTE_COST_USD) || 0.035;
+  return {
+    bdtPerMinute: priceBdt / minutes,
+    usdtPerMinute: priceUsdt / minutes,
+    exchangeRate,
+    geminiCostUsd,
+    costBdt: geminiCostUsd * exchangeRate,
+  };
+}
 const DEFAULT_LANG_A = { code: 'bn', englishName: 'Bengali', nativeName: 'বাংলা', speechStyleHint: 'spoken conversational Bengali' };
 const DEFAULT_LANG_B = { code: 'en', englishName: 'English', nativeName: 'English', speechStyleHint: 'clear conversational English' };
 
@@ -12131,6 +12177,7 @@ wss.on('connection', (clientWs, req) => {
       (async () => {
         try {
           const walletRef = firestoreDb.collection('users').doc(authenticatedUid).collection('wallet').doc('current');
+          const billingRates = billingRatesFromPacks(await getBillingPacks());
           const deductionResult = await firestoreDb.runTransaction(async (t) => {
             const snap = await t.get(walletRef);
             if (!snap.exists) {
@@ -12167,9 +12214,9 @@ wss.on('connection', (clientWs, req) => {
 
             // Audit ledger record in call_billing_records
             const billingRef = firestoreDb.collection('call_billing_records').doc();
-            const geminiCostUsd = 0.035;
-            const retailBdt = 20.0;
-            const usdToBdt = 120.0;
+            const geminiCostUsd = billingRates.geminiCostUsd;
+            const retailBdt = billingRates.bdtPerMinute;
+            const usdToBdt = billingRates.exchangeRate;
             const costBdt = geminiCostUsd * usdToBdt;
             const netProfitBdt = retailBdt - costBdt;
 
@@ -12182,6 +12229,9 @@ wss.on('connection', (clientWs, req) => {
               minuteIndex: 1,
               geminiCostUsd,
               retailBdt,
+              retailBdtPerMinute: retailBdt,
+              retailUsdtPerMinute: billingRates.usdtPerMinute,
+              exchangeRate: usdToBdt,
               costBdt,
               netProfitBdt,
               remainingMinutesAfter: remainingMinutes,
@@ -12209,6 +12259,7 @@ wss.on('connection', (clientWs, req) => {
             remainingMinutes: deductionResult.remainingMinutes,
             isCallee: false,
             createdAt: Date.now(),
+            rates: billingRates,
             disconnectTimer: null,
             meteringInterval: null,
           };
@@ -12217,6 +12268,7 @@ wss.on('connection', (clientWs, req) => {
           persistentSession.meteringInterval = setInterval(async () => {
             try {
               const walletDocRef = firestoreDb.collection('users').doc(authenticatedUid).collection('wallet').doc('current');
+              const rates = persistentSession.rates || billingRatesFromPacks(await getBillingPacks());
               const result = await firestoreDb.runTransaction(async (t) => {
                 const snap = await t.get(walletDocRef);
                 if (!snap.exists) {
@@ -12252,9 +12304,9 @@ wss.on('connection', (clientWs, req) => {
                 });
 
                 const billingRef = firestoreDb.collection('call_billing_records').doc();
-                const geminiCostUsd = 0.035;
-                const retailBdt = 20.0;
-                const usdToBdt = 120.0;
+                const geminiCostUsd = rates.geminiCostUsd;
+                const retailBdt = rates.bdtPerMinute;
+                const usdToBdt = rates.exchangeRate;
                 const costBdt = geminiCostUsd * usdToBdt;
                 const netProfitBdt = retailBdt - costBdt;
 
@@ -12267,6 +12319,9 @@ wss.on('connection', (clientWs, req) => {
                   minuteIndex: persistentSession.billedMinutes + 1,
                   geminiCostUsd,
                   retailBdt,
+                  retailBdtPerMinute: retailBdt,
+                  retailUsdtPerMinute: rates.usdtPerMinute,
+                  exchangeRate: usdToBdt,
                   costBdt,
                   netProfitBdt,
                   remainingMinutesAfter: remainingMinutes,
