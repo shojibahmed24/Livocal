@@ -9,8 +9,15 @@ const ANDROID_PUBLISHER_BASE =
 import { PLAY_PRODUCTS } from './packs.js';
 export { PLAY_PRODUCTS };
 
-export function playProductFor(productId) {
-  return PLAY_PRODUCTS[String(productId || '')] || null;
+export function playProductFor(productId, packs = null) {
+  const base = PLAY_PRODUCTS[String(productId || '')] || null;
+  if (!base) return null;
+  const pack = packs && packs[base.packId] ? packs[base.packId] : null;
+  return {
+    ...base,
+    minutes: Number(pack?.baseMinutes) || base.minutes,
+    priceUsdt: Number(pack?.priceUsdt) || base.priceUsdt,
+  };
 }
 
 export function playBillingEnabled() {
@@ -93,11 +100,12 @@ export async function verifyPlayProductPurchase({
   productId,
   purchaseToken,
   expectedAccountId = '',
+  packs = null,
   fetchImpl = fetch,
   accessTokenProvider = getPlayAccessToken,
   config = playBillingConfig(),
 } = {}) {
-  const product = playProductFor(productId);
+  const product = playProductFor(productId, packs);
   if (!product) return { ok: false, reason: 'unknown_product' };
   if (!config.enabled) return { ok: false, reason: 'not_enabled' };
   if (!config.serviceAccountJson) return { ok: false, reason: 'not_configured' };

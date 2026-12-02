@@ -13,6 +13,7 @@
     "test:play": "node scripts/test_play_billing.js",
     "test:csv": "node scripts/test_csv_export.js",
     "test:pricing": "node scripts/test_pricing_page.js",
+    "test:packs": "node scripts/test_minute_packs.js",
     "test:refund": "node scripts/test_recharge_refund.js",
     "test:email": "node scripts/test_email.js",
     "test:languages": "node scripts/test_translation_pairs.js",

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:livocal/shared/models/user.dart';
+import 'package:livocal/shared/models/minute_pack.dart';
 import 'package:livocal/shared/models/user_wallet.dart';
 import 'package:livocal/shared/repositories/wallet_repository.dart';
 import 'package:livocal/shared/services/play_billing_service.dart';
@@ -47,9 +48,10 @@ class MinuteRechargeSheet extends ConsumerStatefulWidget {
 }
 
 class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
-  int _selectedPackMinutes = 180;
-  double _selectedPackAmount = 3000.0;
-  String _selectedPackId = 'pro_180';
+  int _selectedPackMinutes = 0;
+  double _selectedPackAmount = 0;
+  String _selectedPackId = '';
+  List<MinutePack> _packs = const <MinutePack>[];
   String _selectedPaymentMethod =
       PlayBillingService.enabled ? 'Google Play' : 'bKash / Nagad';
   String _selectedCryptoNetwork = 'TRC-20'; // 'TRC-20' or 'BEP-20'
@@ -67,10 +69,10 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
   bool _playLoading = false;
 
   double get _selectedPackAmountUsdt {
-    if (_selectedPackId == 'starter_60') return 10.0;
-    if (_selectedPackId == 'pro_180') return 25.0;
-    if (_selectedPackId == 'agency_500') return 60.0;
-    return 25.0;
+    for (final pack in _packs) {
+      if (pack.id == _selectedPackId) return pack.priceUsdt.toDouble();
+    }
+    return 0;
   }
 
   String get _bkashNumber => _depositInfo?['bkash']?['number'] as String? ?? '';
@@ -224,18 +226,29 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
       _depositInfoError = null;
     });
     try {
-      final info = await ref.read(walletRepositoryProvider).getDepositInfo();
+      final bundle =
+          await ref.read(walletRepositoryProvider).getDepositBundle();
       if (!mounted) return;
-      if (info != null) {
+      if (bundle != null && bundle.packs.isNotEmpty) {
+        final selected = bundle.packs.firstWhere(
+          (pack) => pack.id == 'pro_180',
+          orElse: () => bundle.packs.first,
+        );
         setState(() {
-          _depositInfo = info;
+          _depositInfo = bundle.depositInfo;
+          _packs = bundle.packs;
+          _selectedPackId = selected.id;
+          _selectedPackMinutes = selected.baseMinutes;
+          _selectedPackAmount = selected.priceBdt.toDouble();
           _isLoadingDepositInfo = false;
           _depositInfoError = null;
         });
       } else {
         setState(() {
+          _packs = bundle?.packs ?? const <MinutePack>[];
           _isLoadingDepositInfo = false;
-          _depositInfoError = AppStrings.tr(ref, 'depositAccountNotFound');
+          _depositInfoError =
+              AppStrings.tr(ref, 'packsUnavailable');
         });
       }
     } catch (e) {
@@ -243,7 +256,7 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
       setState(() {
         _isLoadingDepositInfo = false;
         _depositInfoError =
-            '${AppStrings.tr(ref, 'depositAccountNotFound')} ($e)';
+            '${AppStrings.tr(ref, 'packsUnavailable')} ($e)';
       });
     }
   }
@@ -269,7 +282,47 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
     });
   }
 
+  String _packTitle(MinutePack pack) {
+    final base = switch (pack.id) {
+      'starter_60' => AppStrings.tr(ref, 'starterPackTitle'),
+      'pro_180' => AppStrings.tr(ref, 'proPackTitle'),
+      'agency_500' => AppStrings.tr(ref, 'agencyPackTitle'),
+      _ => pack.name,
+    };
+    // Old titles embed launch minutes, e.g. "Starter Pack (60 Mins)". Strip
+    // that parenthetical so the backend value is the only source of minutes.
+    final cleaned = base
+        .replaceAll(RegExp(r'\s*\([^)]*\d[^)]*\)'), '')
+        .trim();
+    final label = cleaned.isEmpty ? pack.name : cleaned;
+    return '$label · ${pack.baseMinutes} ${AppStrings.tr(ref, 'minutesShort')}';
+  }
+
+  String _packDesc(MinutePack pack) {
+    return AppStrings.tr(ref, 'minutePackDesc');
+  }
+
+  String? _packBadge(MinutePack pack) {
+    switch (pack.id) {
+      case 'pro_180':
+        return AppStrings.tr(ref, 'popularBadge');
+      case 'agency_500':
+        return AppStrings.tr(ref, 'bestValueBadge');
+      default:
+        return null;
+    }
+  }
+
   Future<void> _processRecharge() async {
+    if (_selectedPackId.isEmpty || _selectedPackMinutes <= 0) {
+      showSnackBar(
+        context: context,
+        content: AppStrings.tr(ref, 'packsUnavailable'),
+        type: SnacBarType.error,
+      );
+      return;
+    }
+
     if (_currentDepositAccount.isEmpty) {
       showSnackBar(
         context: context,
@@ -611,45 +664,54 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
                 ),
                 const SizedBox(height: 10),
 
-                // Pack 1: Starter Pack (60 Mins)
-                _buildPackCard(
-                  packId: 'starter_60',
-                  title: AppStrings.tr(ref, 'starterPackTitle'),
-                  minutes: 60,
-                  amount: 1200.0,
-                  subtitle: AppStrings.tr(ref, 'starterPackDesc'),
-                  badge: null,
-                  isDark: isDark,
-                  textColor: textColor,
-                ),
-                const SizedBox(height: 10),
-
-                // Pack 2: Freelancer Pro (180 Mins) - POPULAR
-                _buildPackCard(
-                  packId: 'pro_180',
-                  title: AppStrings.tr(ref, 'proPackTitle'),
-                  minutes: 180,
-                  amount: 3000.0,
-                  subtitle: AppStrings.tr(ref, 'proPackDesc'),
-                  badge: AppStrings.tr(ref, 'popularBadge'),
-                  isPopular: true,
-                  isDark: isDark,
-                  textColor: textColor,
-                ),
-                const SizedBox(height: 10),
-
-                // Pack 3: Agency Pack (500 Mins) - BEST VALUE
-                _buildPackCard(
-                  packId: 'agency_500',
-                  title: AppStrings.tr(ref, 'agencyPackTitle'),
-                  minutes: 500,
-                  amount: 7200.0,
-                  subtitle: AppStrings.tr(ref, 'agencyPackDesc'),
-                  badge: AppStrings.tr(ref, 'bestValueBadge'),
-                  isDark: isDark,
-                  textColor: textColor,
-                ),
-                const SizedBox(height: 16),
+                if (_isLoadingDepositInfo)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 14),
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  )
+                else if (_packs.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? AppColors.darkSurface
+                          : AppColors.lightSurface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isDark ? Colors.white12 : Colors.black12,
+                      ),
+                    ),
+                    child: Text(
+                      AppStrings.tr(ref, 'packsUnavailable'),
+                      style: TextStyle(
+                        color: isDark ? Colors.white70 : Colors.black54,
+                        fontSize: 12,
+                      ),
+                    ),
+                  )
+                else ...[
+                  for (final pack in _packs)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _buildPackCard(
+                        packId: pack.id,
+                        title: _packTitle(pack),
+                        minutes: pack.baseMinutes,
+                        amount: pack.priceBdt.toDouble(),
+                        subtitle: _packDesc(pack),
+                        badge: _packBadge(pack),
+                        isPopular: pack.id == 'pro_180',
+                        isDark: isDark,
+                        textColor: textColor,
+                      ),
+                    ),
+                ],
+                const SizedBox(height: 6),
 
                 // Payment Method Selector
                 Text(
@@ -1180,9 +1242,8 @@ class _MinuteRechargeSheetState extends ConsumerState<MinuteRechargeSheet> {
     required bool isDark,
     required Color textColor,
   }) {
-    final pack = PlayPacks.byPackId(_selectedPackId);
     final product = _playProductForSelectedPack();
-    final minutes = pack?.minutes ?? _selectedPackMinutes;
+    final minutes = _selectedPackMinutes;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(

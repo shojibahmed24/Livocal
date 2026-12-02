@@ -71,6 +71,7 @@ import {
 import { renderAdminLogin } from './pages/admin_login.js';
 import { renderAdminSecurity } from './pages/admin_security.js';
 import { renderAdminSupport } from './pages/admin_support.js';
+import { renderAdminPacks } from './pages/admin_packs.js';
 import {
   renderBookingDetail,
   renderBookings,
@@ -145,7 +146,7 @@ import {
   playBillingEnabled,
 } from './services/billing/play.js';
 import { verifyPlayPurchase } from './services/billing/verify.js';
-import { OFFICIAL_PACKS } from './services/billing/packs.js';
+import { OFFICIAL_PACKS, normalizePacks, validatePacksInput } from './services/billing/packs.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1718,10 +1719,17 @@ for (const code of LANDING_LANGS) {
 }
 
 // Public pricing page: subscription tiers plus the official minute packs.
-app.get(['/pricing', '/plans'], (req, res) => {
+app.get(['/pricing', '/plans'], async (req, res) => {
+  const packs = await getBillingPacks();
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
-  return res.send(renderPricingPage({ origin: publicOrigin(req), assetVersion: PUBLIC_ASSET_VERSION }));
+  return res.send(
+    renderPricingPage({
+      origin: publicOrigin(req),
+      assetVersion: PUBLIC_ASSET_VERSION,
+      packs,
+    })
+  );
 });
 
 // Hosted Public Privacy Policy Page for Google Play & App Store Compliance
@@ -5866,6 +5874,7 @@ app.post(
         userPhone: req.user.phone_number || '',
         productId,
         purchaseToken,
+        packs: await getBillingPacks(),
       });
       if (result.status !== 200) {
         console.warn(
@@ -6531,10 +6540,11 @@ app.post('/api/wallet/recharge', authenticateAdmin, async (req, res) => {
   let minutesToAdd = 0;
   let amountPaid = Number(amount) || 0;
   let packName = 'custom';
-  if (packId && OFFICIAL_PACKS[packId]) {
-    minutesToAdd = OFFICIAL_PACKS[packId].baseMinutes;
-    packName = OFFICIAL_PACKS[packId].name;
-    if (!amountPaid) amountPaid = OFFICIAL_PACKS[packId].priceBdt;
+  const packs = await getBillingPacks();
+  if (packId && packs[packId]) {
+    minutesToAdd = packs[packId].baseMinutes;
+    packName = packs[packId].name;
+    if (!amountPaid) amountPaid = packs[packId].priceBdt;
   } else {
     minutesToAdd = parseInt(minutes, 10);
   }
@@ -7328,6 +7338,35 @@ app.post('/api/admin/p2p-payment/action', authenticateAdmin, async (req, res) =>
   }
 });
 
+// ── Minute pack configuration (admin-editable, cached for 60s) ─────────────
+const MINUTE_PACKS_DOC = 'minute_packs';
+let minutePacksCache = { at: 0, packs: null };
+
+async function getBillingPacks({ fresh = false } = {}) {
+  if (!firestoreDb) return normalizePacks(null);
+  const now = Date.now();
+  if (!fresh && minutePacksCache.packs && now - minutePacksCache.at < 60_000) {
+    return minutePacksCache.packs;
+  }
+  try {
+    const doc = await firestoreDb
+      .collection('system_config')
+      .doc(MINUTE_PACKS_DOC)
+      .get();
+    const stored = doc.exists ? (doc.data() || {}).packs : null;
+    const packs = normalizePacks(stored);
+    minutePacksCache = { at: now, packs };
+    return packs;
+  } catch (err) {
+    console.warn('[MinutePacks] load failed:', err.message);
+    return minutePacksCache.packs || normalizePacks(null);
+  }
+}
+
+function invalidateMinutePacksCache() {
+  minutePacksCache = { at: 0, packs: null };
+}
+
 // Helper to read active deposit gateway configurations (with Firestore fallback for cloud permanence)
 async function getDepositGateways() {
   let docData = null;
@@ -7354,7 +7393,9 @@ async function getDepositGateways() {
 // Public / authenticated endpoint for clients to get active deposit accounts & addresses dynamically
 app.get('/api/wallet/deposit-info', authenticateUserOrAdmin, async (req, res) => {
   const { bkashNum, nagadNum, binancePayId, trc20Addr, bep20Addr } = await getDepositGateways();
+  const packs = await getBillingPacks();
 
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     success: true,
     depositInfo: {
@@ -7390,9 +7431,95 @@ app.get('/api/wallet/deposit-info', authenticateUserOrAdmin, async (req, res) =>
         },
       },
     },
-    packs: OFFICIAL_PACKS,
+    packs,
   });
 });
+
+// ── Admin: minute pack editor ──────────────────────────────────────────────
+app.get('/admin/minute-packs', async (req, res) => {
+  if (!process.env.ADMIN_SECRET) return res.status(404).end();
+  if (!currentAdminSession(req)) return res.redirect('/admin/login');
+  if (!firestoreDb) return res.status(503).send('unavailable');
+  const packs = await getBillingPacks({ fresh: true });
+  const csrf = loginCsrf(req, res);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.type('html').send(
+    renderAdminPacks({
+      packs,
+      csrf,
+      saved: req.query.saved === '1',
+      reset: req.query.reset === '1',
+      error: String(req.query.error || ''),
+    })
+  );
+});
+
+app.post(
+  '/admin/minute-packs',
+  express.urlencoded({ extended: false, limit: '16kb' }),
+  async (req, res) => {
+    if (!process.env.ADMIN_SECRET) return res.status(404).end();
+    if (!currentAdminSession(req)) return res.redirect('/admin/login');
+    if (!firestoreDb) return res.status(503).send('unavailable');
+    if (!verifyCsrf(req, req.body?.csrf)) {
+      return res.status(400).send('Session expired');
+    }
+
+    if (String(req.body?.action || '') === 'reset') {
+      try {
+        await firestoreDb
+          .collection('system_config')
+          .doc(MINUTE_PACKS_DOC)
+          .delete();
+        invalidateMinutePacksCache();
+        logAdminAuthEvent(req, 'minute_packs_reset', 'success');
+        console.log('[MinutePacks] reset to defaults by admin');
+        return res.redirect(303, '/admin/minute-packs?reset=1');
+      } catch (err) {
+        console.error('[MinutePacks] reset failed:', err.message);
+        return res.redirect(303, '/admin/minute-packs?error=save_failed');
+      }
+    }
+
+    const input = {};
+    for (const id of Object.keys(OFFICIAL_PACKS)) {
+      input[id] = {
+        baseMinutes: req.body?.[`minutes_${id}`],
+        priceBdt: req.body?.[`bdt_${id}`],
+        priceUsdt: req.body?.[`usdt_${id}`],
+      };
+    }
+    const validated = validatePacksInput(input);
+    if (!validated.ok) {
+      console.warn('[MinutePacks] rejected admin input:', validated.error);
+      return res.redirect(
+        303,
+        `/admin/minute-packs?error=${encodeURIComponent(validated.error)}`
+      );
+    }
+
+    try {
+      await firestoreDb
+        .collection('system_config')
+        .doc(MINUTE_PACKS_DOC)
+        .set(
+          {
+            packs: validated.packs,
+            updatedAt: new Date().toISOString(),
+            updatedBy: 'admin',
+          },
+          { merge: true }
+        );
+      invalidateMinutePacksCache();
+      logAdminAuthEvent(req, 'minute_packs_update', 'success');
+      console.log('[MinutePacks] updated by admin');
+      return res.redirect(303, '/admin/minute-packs?saved=1');
+    } catch (err) {
+      console.error('[MinutePacks] save failed:', err.message);
+      return res.redirect(303, '/admin/minute-packs?error=save_failed');
+    }
+  }
+);
 
 // Admin update deposit gateway configuration endpoint
 app.post('/api/admin/deposit-gateways', authenticateAdmin, async (req, res) => {
@@ -7669,7 +7796,8 @@ app.post('/api/wallet/payment-request', authenticateRequest, async (req, res) =>
   if (!firestoreDb) return res.status(503).json({ error: 'Firestore service unavailable' });
 
   // 1. Server-side pack validation (Never trust client minutes/amount)
-  const selectedPack = OFFICIAL_PACKS[packId];
+  const packs = await getBillingPacks();
+  const selectedPack = packs[packId];
   if (!selectedPack) {
     return res.status(400).json({ error: 'Invalid packId. Must be starter_60, pro_180, or agency_500' });
   }

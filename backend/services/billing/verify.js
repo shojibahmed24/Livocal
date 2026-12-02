@@ -19,11 +19,12 @@ export async function verifyPlayPurchase({
   userPhone = '',
   productId,
   purchaseToken,
+  packs = null,
   verifyPurchase = verifyPlayProductPurchase,
   consumePurchase = consumePlayProduct,
   creditPurchase = creditPlayPurchase,
 }) {
-  const product = playProductFor(productId);
+  const product = playProductFor(productId, packs);
   if (!product) {
     return { status: 400, body: { error: 'UNKNOWN_PRODUCT' } };
   }
@@ -80,6 +81,7 @@ export async function verifyPlayPurchase({
     productId,
     purchaseToken,
     expectedAccountId,
+    packs,
   });
   if (!verified.ok) {
     return {

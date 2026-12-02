@@ -8565,6 +8565,11 @@ class AppStrings {
     'authCodeHint': "Enter the code from your authenticator app.",
     'invalidCode': "Invalid or expired code.",
     'exportPreparing': "Preparing your data export…",
+    'packsUnavailable':
+        "Could not load minute packs. Check your connection and retry.",
+    'minutePackDesc':
+        "Prepaid minutes for translated calls. Same-language calls stay free.",
+    'minutesShort': "min",
     'paymentReceivingAccounts': "Payment Receiving Accounts",
     'paymentReceivingSubtitle':
         "Binance Pay, USDT TRC-20/BEP-20, bKash & Nagad",
@@ -8607,6 +8612,11 @@ class AppStrings {
       'authCodeHint': "Authenticator অ্যাপের কোড দিন।",
       'invalidCode': "কোডটি ভুল বা মেয়াদোত্তীর্ণ।",
       'exportPreparing': "আপনার ডেটা এক্সপোর্ট প্রস্তুত হচ্ছে…",
+      'packsUnavailable':
+          "মিনিট প্যাক লোড হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।",
+      'minutePackDesc':
+          "অনুবাদ কলের জন্য প্রিপেইড মিনিট। একই ভাষার কল ফ্রি।",
+      'minutesShort': "মিনিট",
       'paymentReceivingAccounts': "পেমেন্ট গ্রহণের অ্যাকাউন্ট",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash ও Nagad",
@@ -8639,6 +8649,11 @@ class AppStrings {
       'authCodeHint': "Authenticator ऐप का कोड दर्ज करें।",
       'invalidCode': "कोड गलत या समाप्त है।",
       'exportPreparing': "आपका डेटा एक्सपोर्ट तैयार हो रहा है…",
+      'packsUnavailable':
+          "मिनट पैक लोड नहीं हुए। कनेक्शन जाँचकर फिर कोशिश करें।",
+      'minutePackDesc':
+          "अनुवादित कॉल के लिए प्रीपेड मिनट. एक ही भाषा की कॉल मुफ़्त।",
+      'minutesShort': "मिनट",
       'paymentReceivingAccounts': "भुगतान प्राप्त करने के खाते",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash और Nagad",
@@ -8671,6 +8686,11 @@ class AppStrings {
       'authCodeHint': "أدخل الرمز من تطبيق المصادقة.",
       'invalidCode': "الرمز غير صحيح أو منتهي الصلاحية.",
       'exportPreparing': "جارٍ تجهيز تصدير بياناتك…",
+      'packsUnavailable':
+          "تعذّر تحميل باقات الدقائق. تحقق من اتصالك وحاول مجددًا.",
+      'minutePackDesc':
+          "دقائق مدفوعة مسبقًا للمكالمات المترجمة. المكالمات بنفس اللغة مجانية.",
+      'minutesShort': "دقيقة",
       'paymentReceivingAccounts': "حسابات استلام المدفوعات",
       'paymentReceivingSubtitle':
           "Binance Pay وUSDT TRC-20/BEP-20 وbKash وNagad",
@@ -8704,6 +8724,11 @@ class AppStrings {
       'authCodeHint': "Introduce el código de tu app de autenticación.",
       'invalidCode': "Código incorrecto o caducado.",
       'exportPreparing': "Preparando la exportación de tus datos…",
+      'packsUnavailable':
+          "No se pudieron cargar los paquetes. Revisa tu conexión y reintenta.",
+      'minutePackDesc':
+          "Minutos prepagados para llamadas traducidas. Las llamadas en el mismo idioma son gratis.",
+      'minutesShort': "min",
       'paymentReceivingAccounts': "Cuentas para recibir pagos",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash y Nagad",
@@ -8739,6 +8764,11 @@ class AppStrings {
           "Saisissez le code de votre application d'authentification.",
       'invalidCode': "Code incorrect ou expiré.",
       'exportPreparing': "Préparation de l'export de vos données…",
+      'packsUnavailable':
+          "Impossible de charger les packs de minutes. Vérifiez votre connexion et réessayez.",
+      'minutePackDesc':
+          "Minutes prépayées pour les appels traduits. Les appels dans la même langue restent gratuits.",
+      'minutesShort': "min",
       'paymentReceivingAccounts': "Comptes de réception des paiements",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash et Nagad",
@@ -8773,6 +8803,11 @@ class AppStrings {
       'authCodeHint': "Gib den Code aus deiner Authenticator-App ein.",
       'invalidCode': "Code ungültig oder abgelaufen.",
       'exportPreparing': "Dein Datenexport wird vorbereitet…",
+      'packsUnavailable':
+          "Minutenpakete konnten nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
+      'minutePackDesc':
+          "Guthaben-Minuten für übersetzte Anrufe. Anrufe in derselben Sprache bleiben gratis.",
+      'minutesShort': "Min.",
       'paymentReceivingAccounts': "Konten für Zahlungseingänge",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash und Nagad",

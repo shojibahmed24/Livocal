@@ -1,7 +1,8 @@
 /// The three official minute packs sold through Google Play.
 ///
-/// Product ids are Play Console consumable in-app products. Minutes are fixed
-/// here for display only; the backend owns the credit amount.
+/// Product ids are Play Console consumable in-app products and stay fixed.
+/// Minutes and prices are configured on the backend and fetched by the app;
+/// the values here are only a launch fallback for legacy callers.
 class PlayPack {
   final String packId;
   final String productId;

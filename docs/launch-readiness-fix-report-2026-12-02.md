@@ -246,6 +246,25 @@ plus the multi-language call correction.
   is already in the past when run today, so it fails for a pre-existing reason
   unrelated to these changes.
 
+## Backend-controlled minute packs (2026-12-02)
+
+- Prices and minutes now live in Firestore `system_config/minute_packs`; the
+  defaults in `services/billing/packs.js` are only the launch fallback.
+- New admin editor at `/admin/minute-packs` (linked from the dashboard side
+  nav) edits minutes, BDT and USDT per pack, validates every field, writes an
+  `admin_audit` entry, and can reset to defaults. It uses the existing admin
+  session + CSRF protection.
+- Public `/pricing` renders packs from the backend (prices, minutes, savings
+  and the Bangla summary are all computed). The landing page links to it.
+- The app fetches minutes/prices from `/api/wallet/deposit-info`; the recharge
+  sheet no longer contains hardcoded amounts or minute counts. Manual payment
+  requests already ignore client amounts and use the server pack; Play
+  verification now credits the backend-configured minutes too.
+- Server-rendered fields are escaped; CSV/admin pages keep their existing auth.
+- Tests: `test:packs` (defaults/merge/strict validation/Play mapping/pricing
+  render/admin render), `test:pricing`, `test:play` 15/15, `test:admin` 11/11.
+  Dart: `minute_pack_test` covers parsing plus aliases.
+
 ## Still owner-side (cannot be fixed from this repo)
 
 1. **Play Billing**: enable products + service account, build with

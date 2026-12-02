@@ -24,39 +24,48 @@ const PACK_META = {
     label: 'Starter',
     badge: '',
     blurb: 'Try translated calling or keep a small balance.',
-    features: ['60 translation minutes', 'Any language pair', 'Valid until used'],
-    cta: 'Get 60 minutes',
   },
   pro_180: {
     label: 'Freelancer Pro',
     badge: 'Most popular',
     blurb: 'For freelancers who take client calls every week.',
-    features: [
-      '180 translation minutes',
-      '17% cheaper per minute',
-      'Priority translation',
-    ],
-    cta: 'Get 180 minutes',
   },
   agency_500: {
     label: 'Agency',
     badge: 'Best value',
     blurb: 'For teams and heavy call volume.',
-    features: [
-      '500 translation minutes',
-      '28% cheaper per minute',
-      'Priority translation',
-    ],
-    cta: 'Get 500 minutes',
   },
 };
+
+const PACK_ORDER = ['starter_60', 'pro_180', 'agency_500'];
 
 function bdt(value) {
   return Number(value || 0).toLocaleString('en-US');
 }
 
-function packCard(packId) {
-  const pack = OFFICIAL_PACKS[packId];
+function perMinute(pack) {
+  const minutes = Math.max(1, Number(pack?.baseMinutes) || 0);
+  return Number(pack?.priceBdt || 0) / minutes;
+}
+
+function savingsPercent(packId, packs) {
+  if (packId === PACK_ORDER[0]) return 0;
+  const starter = perMinute(packs[PACK_ORDER[0]]);
+  const pack = perMinute(packs[packId]);
+  if (!starter || !pack) return 0;
+  return Math.max(0, Math.round((1 - pack / starter) * 100));
+}
+
+function packFeatures(packId, pack, packs) {
+  const features = [`${pack.baseMinutes} translation minutes`];
+  const saving = savingsPercent(packId, packs);
+  if (saving > 0) features.push(`${saving}% cheaper per minute`);
+  if (packId !== PACK_ORDER[0]) features.push('Priority translation');
+  return features;
+}
+
+function packCard(packId, packs) {
+  const pack = packs[packId];
   const meta = PACK_META[packId];
   if (!pack || !meta) return '';
   const featured = packId === 'pro_180';
@@ -66,16 +75,30 @@ function packCard(packId) {
     <p class="plan__price"><strong>৳${bdt(pack.priceBdt)}</strong><span>· $${esc(pack.priceUsdt)}</span></p>
     <p class="muted">${esc(meta.blurb)}</p>
     <ul class="plan__features">
-      ${meta.features.map((item) => `<li>${esc(item)}</li>`).join('')}
+      ${packFeatures(packId, pack, packs).map((item) => `<li>${esc(item)}</li>`).join('')}
     </ul>
-    <a class="btn ${featured ? 'btn--primary' : 'btn--ghost'}" href="/#access">${esc(meta.cta)}</a>
+    <a class="btn ${featured ? 'btn--primary' : 'btn--ghost'}" href="/#access">Get ${pack.baseMinutes} minutes</a>
   </article>`;
 }
 
-export function renderPricingPage({ origin = '', assetVersion = '' } = {}) {
+function bnPackSummary(packs) {
+  return PACK_ORDER.map((id) => {
+    const pack = packs[id];
+    if (!pack) return '';
+    return `${pack.baseMinutes} মিনিট ৳${bdt(pack.priceBdt)}`;
+  })
+    .filter(Boolean)
+    .join(', ');
+}
+
+export function renderPricingPage({
+  origin = '',
+  assetVersion = '',
+  packs = OFFICIAL_PACKS,
+} = {}) {
   const brandHref = `/site/brand.css${assetVersion ? `?v=${esc(assetVersion)}` : ''}`;
   const logoHref = `/site/logo.svg${assetVersion ? `?v=${esc(assetVersion)}` : ''}`;
-  const packIds = ['starter_60', 'pro_180', 'agency_500'];
+  const packIds = PACK_ORDER;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -149,7 +172,7 @@ export function renderPricingPage({ origin = '', assetVersion = '' } = {}) {
     <h2 class="section-title" id="packs-title">Translation minute packs</h2>
     <p class="section-sub">Prepaid minutes that never expire while balances stay active. One minute is one minute of translated speech, whichever languages are spoken.</p>
     <div class="plan-grid">
-      ${packIds.map(packCard).join('')}
+      ${packIds.map((id) => packCard(id, packs)).join('')}
     </div>
   </section>
 
@@ -170,7 +193,7 @@ export function renderPricingPage({ origin = '', assetVersion = '' } = {}) {
   <section aria-labelledby="bn-title">
     <h2 class="section-title" id="bn-title">বাংলায় সংক্ষেপে</h2>
     <div class="card">
-      <p>একই ভাষার কল ও মেসেজ সবসময় ফ্রি। ভিন্ন ভাষার অনুবাদ কলের জন্য মিনিট লাগে — ৬০ মিনিট ৳১,২০০, ১৮০ মিনিট ৳৩,০০০, ৫০০ মিনিট ৳৭,২০০। Google Play, bKash, Nagad, Binance Pay বা USDT দিয়ে পেমেন্ট করা যায়। নতুন অ্যাকাউন্টে ১৪ দিনের ট্রায়ালে ২০ মিনিট ফ্রি।</p>
+      <p>একই ভাষার কল ও মেসেজ সবসময় ফ্রি। ভিন্ন ভাষার অনুবাদ কলের জন্য মিনিট লাগে — ${bnPackSummary(packs)}। Google Play, bKash, Nagad, Binance Pay বা USDT দিয়ে পেমেন্ট করা যায়। নতুন অ্যাকাউন্টে ১৪ দিনের ট্রায়ালে ২০ মিনিট ফ্রি।</p>
     </div>
   </section>
 

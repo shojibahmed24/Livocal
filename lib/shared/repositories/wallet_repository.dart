@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:livocal/shared/models/user_wallet.dart';
+import 'package:livocal/shared/models/minute_pack.dart';
 import 'package:livocal/shared/services/app_check_service.dart';
 import 'package:livocal/shared/services/device_fingerprint_service.dart';
 import 'package:livocal/shared/constants/app_config.dart';
@@ -466,6 +467,12 @@ class WalletRepository {
 
   /// Fetches real-time payment deposit accounts & addresses from the server
   Future<Map<String, dynamic>?> getDepositInfo() async {
+    final bundle = await getDepositBundle();
+    return bundle?.depositInfo;
+  }
+
+  /// Fetches deposit accounts plus the backend-configured minute packs.
+  Future<DepositInfoBundle?> getDepositBundle() async {
     try {
       final currentUser = fb.FirebaseAuth.instance.currentUser;
       final idToken = await currentUser?.getIdToken();
@@ -485,12 +492,15 @@ class WalletRepository {
         final data = jsonDecode(response.body);
         if (data['success'] == true &&
             data['depositInfo'] is Map<String, dynamic>) {
-          return data['depositInfo'] as Map<String, dynamic>;
+          return DepositInfoBundle(
+            depositInfo: data['depositInfo'] as Map<String, dynamic>,
+            packs: MinutePack.parsePacks(data['packs']),
+          );
         }
       }
       return null;
     } catch (e) {
-      debugPrint('[WalletRepository] getDepositInfo error: $e');
+      debugPrint('[WalletRepository] getDepositBundle error: $e');
       return null;
     }
   }
