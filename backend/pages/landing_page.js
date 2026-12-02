@@ -575,6 +575,9 @@ ${videoSection}
         <p>${esc(c.pricing.sub)}</p>
       </header>
       <div class="grid grid--2 pricing">${plans}</div>
+      <p class="section__note reveal" style="margin-top:18px">
+        <a href="/pricing">See translation minute packs and full pricing →</a>
+      </p>
     </div>
   </section>
 
@@ -616,6 +619,7 @@ ${videoSection}
     <div class="footer__cols">
       <div>
         <h3>${esc(c.footer.product)}</h3>
+        <a href="/pricing">Pricing</a>
         <a href="/u/${sampleUser}">${esc(c.footer.links.profile)}</a>
         <a href="/room/${sampleUser}">${esc(c.footer.links.room)}</a>
         <a href="/app/${sampleUser}">${esc(c.footer.links.app)}</a>

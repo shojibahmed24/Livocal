@@ -23,9 +23,9 @@ export function renderRoomPage({
   const title = isHost ? `Guest room — ${name}` : `Join ${name}`;
   const shareBlock = isHost
     ? `<div class="share">
-        <div class="label">Guest link</div>
+        <label for="guestUrl">Guest link</label>
         <input id="guestUrl" readonly value="${esc(guestUrl)}">
-        <button class="btn ghost" id="copyBtn" type="button">Copy link</button>
+        <button class="btn btn--ghost" id="copyBtn" type="button">Copy link</button>
       </div>`
     : '';
 
@@ -35,38 +35,30 @@ export function renderRoomPage({
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${title}</title>
-<style>
-  *{box-sizing:border-box}
-  body{margin:0;background:#04070d;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:18px}
-  .card{max-width:460px;width:100%;background:#0c1424;border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:22px;text-align:center}
-  h1{font-size:20px;margin:0 0 4px} .sub{color:#8b98ad;font-size:12.5px;margin:0 0 14px}
-  .status{display:inline-block;padding:5px 12px;border-radius:999px;font-size:11px;font-weight:800;color:#34d399;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.3)}
-  .btn{width:100%;margin-top:10px;padding:13px;border:0;border-radius:12px;font-weight:800;font-size:13.5px;cursor:pointer;background:#34d399;color:#04120c}
-  .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,.16);color:#f1f5f9}
-  .btn:disabled{opacity:.5;cursor:not-allowed}
-  .share{margin-top:14px;text-align:left}
-  .share .label{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#8b98ad;margin-bottom:5px}
-  .share input{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:#0a1220;color:#f1f5f9;font-size:11.5px}
-  audio{width:100%;margin-top:14px}
-  .foot{margin-top:16px;font-size:10.5px;color:#94a3b8}
-  .err{color:#ff6b6b;font-size:12px;margin-top:10px}
-  .note{margin-top:14px;padding:10px 12px;border-radius:10px;background:rgba(52,211,153,.06);border:1px solid rgba(52,211,153,.18);font-size:11px;color:#9fb3c8;line-height:1.5}
-</style>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#04070d">
+<link rel="stylesheet" href="/site/brand.css">
 </head>
-<body>
-<div class="card">
-  <h1>${isHost ? 'Guest room' : 'Join call'}</h1>
-  <p class="sub">${isHost ? `Share the link — guests join from their browser.` : `Talking with ${name}`}</p>
-  <div class="status" id="status">Ready</div>
-  ${shareBlock}
-  <button class="btn" id="startBtn" type="button">Start microphone</button>
-  <button class="btn ghost" id="hangBtn" type="button" disabled>Leave</button>
-  <audio id="remote" autoplay playsinline></audio>
-  <div class="err" id="err"></div>
-  <p class="note">
-    Browser rooms are voice-only. Live translation runs in the Livocal app.
-  </p>
-  <div class="foot">Voice only · Powered by Livocal</div>
+<body class="pub room-page">
+<div class="room-shell">
+  <a class="pub-brand room-brand" href="/" aria-label="Livocal">
+    <img src="/site/logo.svg" alt="" width="30" height="30">
+    <span>Li<em>vocal</em></span>
+  </a>
+  <main class="room-card">
+    <h1>${isHost ? 'Guest room' : 'Join call'}</h1>
+    <p class="room-sub">${isHost ? 'Share the link — guests join from their browser.' : `Talking with ${name}`}</p>
+    <div class="status" id="status" role="status" aria-live="polite">Ready</div>
+    ${shareBlock}
+    <button class="btn btn--primary" id="startBtn" type="button">Start microphone</button>
+    <button class="btn btn--ghost" id="hangBtn" type="button" disabled>Leave</button>
+    <audio id="remote" autoplay playsinline aria-label="Remote voice"></audio>
+    <div class="room-err" id="err" role="alert"></div>
+    <p class="room-note">
+      Browser rooms are voice-only. Live translation runs in the Livocal app.
+    </p>
+    <p class="room-foot">Voice only · Powered by Livocal</p>
+  </main>
 </div>
 <script>
   var ROLE = ${JSON.stringify(role)};

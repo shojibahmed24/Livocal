@@ -11,6 +11,7 @@ import { renderRoomPage } from './pages/room_page.js';
 import { renderAppHub } from './pages/app_page.js';
 import { renderDeleteAccountPage } from './pages/legal_page.js';
 import { renderLanding } from './pages/landing_page.js';
+import { renderPricingPage } from './pages/pricing_page.js';
 import { buildExport } from './services/admin/export.js';
 import { reverseRecharge, ReverseError } from './services/billing/reverse.js';
 import {
@@ -828,6 +829,86 @@ app.post(
   }
 );
 
+async function loadAdminFeedback(limit = 300) {
+  if (!firestoreDb) return [];
+  const feedbackSnap = await firestoreDb.collection('feedback').limit(limit).get();
+  return feedbackSnap.docs
+    .map((doc) => {
+      const data = doc.data() || {};
+      const phone = String(data.phoneNumber || '');
+      const createdAt =
+        data.createdAt?.toDate?.().toISOString?.() ||
+        (typeof data.createdAt === 'string' ? data.createdAt : '');
+      return {
+        id: doc.id,
+        ...data,
+        createdAt,
+        phoneMasked: phone.length >= 4 ? `••••${phone.slice(-4)}` : '',
+      };
+    })
+    .sort(
+      (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+    );
+}
+
+function filterAdminFeedback(feedback, { query = '', status = 'all' } = {}) {
+  const q = String(query || '').trim().toLowerCase();
+  return (feedback || []).filter((item) => {
+    const itemStatus = String(item.status || 'open').toLowerCase();
+    if (status !== 'all' && itemStatus !== status) return false;
+    if (!q) return true;
+    return [item.message, item.userId, item.phoneMasked, item.platform, item.appVersion, item.id]
+      .some((value) => String(value || '').toLowerCase().includes(q));
+  });
+}
+
+function csvCell(value) {
+  let text = String(value == null ? '' : value);
+  // Neutralise spreadsheet formula injection before quoting.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+app.get('/admin/support/feedback.csv', async (req, res) => {
+  if (!process.env.ADMIN_SECRET) return res.status(404).end();
+  if (!currentAdminSession(req)) return res.redirect('/admin/login');
+  if (!firestoreDb) return res.status(503).send('unavailable');
+  try {
+    const query = String(req.query.q || '').trim().slice(0, 120);
+    const statusRaw = String(req.query.status || 'all').toLowerCase();
+    const status = ['open', 'resolved'].includes(statusRaw) ? statusRaw : 'all';
+    const feedback = filterAdminFeedback(await loadAdminFeedback(500), {
+      query,
+      status,
+    });
+    const rows = [
+      ['id', 'createdAt', 'status', 'userId', 'phoneMasked', 'platform', 'appVersion', 'message'],
+      ...feedback.map((f) => [
+        f.id,
+        f.createdAt,
+        f.status || 'open',
+        f.userId,
+        f.phoneMasked,
+        f.platform,
+        f.appVersion,
+        f.message,
+      ]),
+    ];
+    const body = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="livocal-feedback-${stamp}.csv"`
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(`\uFEFF${body}`);
+  } catch (err) {
+    console.error('[AdminSupport] feedback csv error:', err.message);
+    return res.status(500).send('error');
+  }
+});
+
 app.get('/admin/support', async (req, res) => {
   if (!process.env.ADMIN_SECRET) return res.status(404).end();
   if (!currentAdminSession(req)) return res.redirect('/admin/login');
@@ -843,31 +924,33 @@ app.get('/admin/support', async (req, res) => {
 
     let feedback = [];
     try {
-      const feedbackSnap = await firestoreDb
-        .collection('feedback')
-        .limit(100)
-        .get();
-      feedback = feedbackSnap.docs
-        .map((doc) => {
-          const data = doc.data() || {};
-          const phone = String(data.phoneNumber || '');
-          const createdAt =
-            data.createdAt?.toDate?.().toISOString?.() ||
-            (typeof data.createdAt === 'string' ? data.createdAt : '');
-          return {
-            id: doc.id,
-            ...data,
-            createdAt,
-            phoneMasked: phone.length >= 4 ? `••••${phone.slice(-4)}` : '',
-          };
-        })
-        .sort(
-          (a, b) =>
-            (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
-        );
+      feedback = await loadAdminFeedback(300);
     } catch (feedbackErr) {
       console.warn('[AdminSupport] feedback list failed:', feedbackErr.message);
     }
+    const feedbackQuery = String(req.query.q || '').trim().slice(0, 120);
+    const statusRaw = String(req.query.status || 'all').toLowerCase();
+    const feedbackStatus = ['open', 'resolved'].includes(statusRaw)
+      ? statusRaw
+      : 'all';
+    const filteredFeedback = filterAdminFeedback(feedback, {
+      query: feedbackQuery,
+      status: feedbackStatus,
+    });
+    const feedbackPageSize = 20;
+    const requestedPage = Math.max(
+      1,
+      parseInt(String(req.query.page || '1'), 10) || 1
+    );
+    const feedbackPageCount = Math.max(
+      1,
+      Math.ceil(filteredFeedback.length / feedbackPageSize)
+    );
+    const feedbackPage = Math.min(requestedPage, feedbackPageCount);
+    const feedbackPageItems = filteredFeedback.slice(
+      (feedbackPage - 1) * feedbackPageSize,
+      feedbackPage * feedbackPageSize
+    );
     const selectedId = String(req.query.thread || '');
     let selected = null;
     let messages = [];
@@ -887,7 +970,18 @@ app.get('/admin/support', async (req, res) => {
     const csrf = loginCsrf(req, res);
     res.setHeader('Cache-Control', 'no-store');
     return res.type('html').send(
-      renderAdminSupport({ threads, selected, messages, feedback, csrf })
+      renderAdminSupport({
+        threads,
+        selected,
+        messages,
+        feedback: feedbackPageItems,
+        csrf,
+        feedbackQuery,
+        feedbackStatus,
+        feedbackPage,
+        feedbackTotal: filteredFeedback.length,
+        feedbackPageSize,
+      })
     );
   } catch (err) {
     console.error('[AdminSupport] list error:', err.message);
@@ -1616,6 +1710,13 @@ for (const code of LANDING_LANGS) {
   });
 }
 
+// Public pricing page: subscription tiers plus the official minute packs.
+app.get(['/pricing', '/plans'], (req, res) => {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  return res.send(renderPricingPage({ origin: publicOrigin(req) }));
+});
+
 // Hosted Public Privacy Policy Page for Google Play & App Store Compliance
 app.get(['/privacy-policy', '/privacy'], (req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -1625,91 +1726,17 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Livocal - Privacy Policy | গোপনীয়তা নীতি</title>
-  <style>
-    :root {
-      --primary: #00B386;
-      --bg: #0b141a;
-      --surface: #111b21;
-      --card: #202c33;
-      --text: #e9edef;
-      --text-muted: #8696a0;
-      --border: #222e35;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background-color: var(--bg);
-      color: var(--text);
-      line-height: 1.6;
-      padding: 24px 16px;
-    }
-    .container {
-      max-width: 800px;
-      margin: 0 auto;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 32px 24px;
-    }
-    .top-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 20px;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-    .lang-switch {
-      display: flex;
-      gap: 8px;
-    }
-    .lang-btn {
-      background: var(--card);
-      border: 1px solid var(--border);
-      color: var(--text-muted);
-      padding: 6px 14px;
-      border-radius: 20px;
-      font-size: 13px;
-      cursor: pointer;
-      font-weight: 600;
-      transition: all 0.2s ease;
-    }
-    .lang-btn.active {
-      background: var(--primary);
-      color: #0b141a;
-      border-color: var(--primary);
-    }
-    h1 { color: var(--primary); font-size: 28px; margin-bottom: 8px; }
-    .updated { color: var(--text-muted); font-size: 14px; margin-bottom: 24px; }
-    h2 { font-size: 20px; color: #00d7a7; margin-top: 28px; margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
-    p, li { font-size: 15px; color: var(--text); margin-bottom: 12px; }
-    ul { padding-left: 20px; margin-bottom: 16px; }
-    li { margin-bottom: 6px; }
-    .badge {
-      display: inline-block;
-      background: rgba(0, 179, 134, 0.15);
-      color: var(--primary);
-      padding: 4px 10px;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 600;
-    }
-    .card {
-      background: var(--card);
-      border-radius: 8px;
-      padding: 16px;
-      margin: 16px 0;
-      border-left: 4px solid var(--primary);
-    }
-    a { color: var(--primary); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border); text-align: center; color: var(--text-muted); font-size: 13px; }
-  </style>
+  <link rel="stylesheet" href="/site/brand.css">
 </head>
-<body>
-  <div class="container">
+<body class="pub legal-page">
+<a class="skip" href="#main">Skip to content</a>
+  <div class="container" id="main">
     <div class="top-bar">
-      <div class="badge">Official Compliance Document</div>
+      <a class="pub-brand" href="/" aria-label="Livocal">
+        <img src="/site/logo.svg" alt="" width="30" height="30">
+        <span>Li<em>vocal</em></span>
+      </a>
+      <div class="badge" style="margin:0">Official Compliance Document</div>
       <div class="lang-switch">
         <button id="btn-en" class="lang-btn active" onclick="setLang('en')">English</button>
         <button id="btn-bn" class="lang-btn" onclick="setLang('bn')">বাংলা</button>
@@ -1739,7 +1766,7 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
         <li><strong>Profile Information:</strong> Optional display name, about text, avatar, cover and portfolio media. Profile text is stored in Cloud Firestore; public profile/portfolio images are stored in Cloudinary.</li>
         <li><strong>Contacts (No Harvesting):</strong> When you look up friends on Livocal, only the normalized phone numbers needed for matching are sent to an authenticated server endpoint. We do <em>not</em> store or sell your personal address book.</li>
         <li><strong>Messages & Media:</strong> Chat messages are scoped to the chat participants. Chat photos, voice notes and documents are stored in a private Supabase bucket and are streamed only to the two participants after authentication. Public profile/portfolio media is public by design.</li>
-        <li><strong>Ephemeral Status Updates:</strong> Status stories and their Cloudinary images are automatically purged by a server-side sweeper after 24 hours.</li>
+        <li><strong>Ephemeral Status Updates:</strong> Status stories and their media are stored in a private Supabase bucket, served only to the author and the selected audience, and automatically purged by a server-side sweeper after 24 hours.</li>
       </ul>
 
       <h2>3. Device Permissions & Purpose</h2>
@@ -1756,8 +1783,8 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       <ul>
         <li><strong>Microsoft Azure Speech</strong> — voice-to-voice translation.</li>
         <li><strong>Google Gemini / Google Cloud</strong> — fallback voice translation, text translation and AI summaries.</li>
-        <li><strong>Cloudinary</strong> — public profile, portfolio and status media.</li>
-        <li><strong>Supabase</strong> — private chat attachment storage.</li>
+        <li><strong>Cloudinary</strong> — public profile and portfolio media.</li>
+        <li><strong>Supabase</strong> — private chat, status and voice-note storage.</li>
         <li><strong>Firebase / Google Cloud</strong> — authentication, Firestore and push notifications.</li>
         <li><strong>Render</strong> — relay and website hosting; <strong>Resend</strong> — transactional email.</li>
       </ul>
@@ -1793,7 +1820,7 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
         <li><strong>প্রোফাইল তথ্য:</strong> আপনার ডিসপ্লে নাম, স্ট্যাটাস বায়ো, প্রোফাইল ছবি, কভার ও পোর্টফোলিও মিডিয়া। প্রোফাইল টেক্সট Cloud Firestore-এ এবং পাবলিক প্রোফাইল/পোর্টফোলিও ছবি Cloudinary-তে সংরক্ষিত থাকে।</li>
         <li><strong>কন্টাক্ট তালিকা (হার্ভেস্টিং নয়):</strong> বন্ধুদের খুঁজে পেতে শুধু প্রয়োজনীয় ফোন নম্বর স্বাভাবিক (normalize) করে নিরাপদ সার্ভার এন্ডপয়েন্টে পাঠানো হয়। আপনার সম্পূর্ণ অ্যাড্রেস বুক সংরক্ষণ বা কারো কাছে বিক্রি করা হয় না।</li>
         <li><strong>মেসেজ ও মিডিয়া:</strong> চ্যাট মেসেজ শুধুমাত্র চ্যাট অংশগ্রহণকারীদের মধ্যেই সীমাবদ্ধ। চ্যাটের ছবি, ভয়েস নোট ও ডকুমেন্ট প্রাইভেট Supabase বাকেটে থাকে এবং শুধু দুই অংশগ্রহণকারী authentication-এর পর দেখতে পারেন। পাবলিক প্রোফাইল/পোর্টফোলিও মিডিয়া স্বাভাবিকভাবেই পাবলিক।</li>
-        <li><strong>২৪-ঘণ্টার স্ট্যাটাস:</strong> স্ট্যাটাস পোস্ট এবং তার Cloudinary ছবি সার্ভার-সাইড sweeper দ্বারা ২৪ ঘণ্টা পর স্থায়ীভাবে মুছে ফেলা হয়।</li>
+        <li><strong>২৪-ঘণ্টার স্ট্যাটাস:</strong> স্ট্যাটাস পোস্ট এবং তার Supabase ছবি সার্ভার-সাইড sweeper দ্বারা ২৪ ঘণ্টা পর স্থায়ীভাবে মুছে ফেলা হয়।</li>
       </ul>
 
       <h2>৩. ডিভাইসের অনুমতিসমূহ ও ব্যবহারের উদ্দেশ্য</h2>
@@ -1817,6 +1844,9 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
 
     <footer>
       &copy; 2026 Livocal. All rights reserved. সুরক্ষিত বৈশ্বিক যোগাযোগের জন্য নিবেদিত।
+      · <a href="/pricing">Pricing</a>
+      · <a href="/terms-of-service">Terms</a>
+      · <a href="/delete-account">Delete account</a>
     </footer>
   </div>
 
@@ -2426,6 +2456,7 @@ app.get('/sitemap.xml', async (req, res) => {
     '/privacy-policy',
     '/terms-of-service',
     '/delete-account',
+    '/pricing',
   ];
   try {
     if (firestoreDb) {
@@ -4810,29 +4841,18 @@ app.get(['/terms-of-service', '/terms'], (req, res) => {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Livocal - Terms of Service | সেবার শর্তাবলী</title>
-  <style>
-    :root { --primary: #00B386; --bg: #0B1220; --card: #131C2B; --text: #E8EEF7; --muted: #9AA7BD; }
-    * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.65; }
-    header { padding: 32px 20px 16px; max-width: 820px; margin: 0 auto; }
-    h1 { font-size: 26px; margin: 0 0 6px; }
-    .sub { color: var(--muted); font-size: 14px; }
-    main { max-width: 820px; margin: 0 auto; padding: 0 20px 64px; }
-    section { background: var(--card); border-radius: 14px; padding: 20px 22px; margin-top: 16px; }
-    h2 { font-size: 17px; margin: 0 0 10px; color: var(--primary); }
-    p, li { font-size: 14.5px; color: var(--text); }
-    ul { padding-left: 20px; }
-    a { color: var(--primary); }
-    footer { max-width: 820px; margin: 0 auto; padding: 0 20px 48px; color: var(--muted); font-size: 12.5px; }
-  </style>
+  <link rel="stylesheet" href="/site/brand.css">
 </head>
-<body>
-  <header>
-    <h1>Terms of Service</h1>
+<body class="pub legal-page">
+  <header class="legal-head">
+    <a class="pub-brand" href="/" aria-label="Livocal">
+      <img src="/site/logo.svg" alt="" width="30" height="30">
+      <span>Li<em>vocal</em></span>
+    </a>
+    <h1 style="margin-top:20px">Terms of Service</h1>
     <div class="sub">Livocal · Last updated: 25 November 2026</div>
   </header>
-  <main>
+  <main id="main">
     <section>
       <h2>1. Acceptance</h2>
       <p>By creating an account or using Livocal you agree to these terms. If you do not agree, please do not use the app.</p>
@@ -4886,7 +4906,12 @@ app.get(['/terms-of-service', '/terms'], (req, res) => {
       <p>Questions about these terms: <a href="mailto:support@livocal.app">support@livocal.app</a></p>
     </section>
   </main>
-  <footer>© 2026 Livocal. All rights reserved.</footer>
+  <footer>
+    © 2026 Livocal. All rights reserved.
+    · <a href="/pricing">Pricing</a>
+    · <a href="/privacy-policy">Privacy</a>
+    · <a href="/delete-account">Delete account</a>
+  </footer>
 </body>
 </html>`);
 });

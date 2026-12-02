@@ -214,6 +214,32 @@ plus the multi-language call correction.
 - `738213d` feat(security): managed certificate pins and root detection signal
 
 
+## Web UI hardening (2026-12-02)
+
+- New shared `/site/brand.css` (landing tokens, Sora + Noto Bengali fonts,
+  focus rings, reduced-motion, print rules) drives the legal, pricing and
+  browser-room pages.
+- Privacy, Terms and Delete-account moved off their old inline palettes onto
+  the landing brand (`#34d399`). The privacy text now describes private
+  Supabase status media instead of Cloudinary.
+- Buyer portal accent changed from `#18c98b` to the shared `#34d399`, with Sora
+  headings, `:focus-visible` rings and reduced-motion support.
+- New public `/pricing` page (also `/plans`): Free vs Premium $5, the official
+  minute packs from `services/billing/packs.js` (60/180/500 minutes, BDT and
+  USD), payment/refund FAQ, a Bangla summary and the legal footer. Linked from
+  the landing page and the sitemap.
+- Browser guest-room page rebuilt on the brand layer with labelled controls,
+  `role=status` / `role=alert` live regions, `noindex`, focus and motion
+  support.
+- Admin support feedback now has search, status filter, 20-row pagination and
+  CSV export (formula-injection safe, masked phone numbers), plus a responsive
+  filter bar and better mobile table touch/wrapping.
+- Tests: `test:admin` 11/11, `test:buyer` 4/4, `test:csv` 7/7, `test:pricing`
+  passed, and every changed backend file passes `node --check`.
+  `test:reschedule` is date-sensitive: its fixture booking (2 Dec 2026, 10:00)
+  is already in the past when run today, so it fails for a pre-existing reason
+  unrelated to these changes.
+
 ## Still owner-side (cannot be fixed from this repo)
 
 1. **Play Billing**: enable products + service account, build with
