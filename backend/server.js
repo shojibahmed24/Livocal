@@ -5303,11 +5303,19 @@ app.post('/api/account/2fa/disable', apiLimiter, authenticateRequest, async (req
   }
 });
 
+const twoFactorLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many 2FA attempts. Try again later.' },
+});
+
 /**
  * Second step of login when the account has TOTP enabled. The OTP verify route
  * returns a short-lived challenge instead of a custom token.
  */
-app.post('/api/auth/2fa/verify', apiLimiter, async (req, res) => {
+app.post('/api/auth/2fa/verify', twoFactorLimiter, async (req, res) => {
   const challengeId = String(req.body?.challengeId || '').trim();
   const code = String(req.body?.code || '').trim();
   if (!challengeId || !code) {
