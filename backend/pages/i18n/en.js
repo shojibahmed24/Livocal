@@ -119,7 +119,7 @@ export default {
       { q: 'Is Livocal free?', a: 'Yes during launch. Premium will be $5/month later, and you will be told before anything changes.' },
       { q: 'Does the client need the app?', a: 'For a browser voice room, no. For live translation, yes — both people need the Livocal app.' },
       { q: 'Which languages are supported?', a: 'Voice translation works between 70+ languages in any direction — Bangla to Spanish, Mandarin to Arabic, anything. The app interface itself comes in 7 languages.' },
-      { q: 'Are my calls recorded?', a: 'No. Audio is translated in real time and never stored. Call summaries are text you choose to save.' },
+      { q: 'Are my calls recorded?', a: 'No audio is recorded. A temporary text transcript may be kept for up to 24 hours to power live captions; summaries are text you choose to save.' },
       { q: 'What happens to my data?', a: 'It stays yours. You can delete the account and its data from Settings, or from livocal.app/delete-account.' },
       { q: 'Will it work on a slow connection?', a: 'Voice uses about 24 kbps. If the network drops, the call continues as direct voice without translation.' },
     ],

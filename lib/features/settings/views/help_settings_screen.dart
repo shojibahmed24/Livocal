@@ -242,6 +242,27 @@ class HelpSettingsScreen extends ConsumerWidget {
                     },
                   ),
                   AppDialogAction(
+                    label: AppStrings.tr(ref, 'termsOfService'),
+                    onPressed: () async {
+                      final uri = Uri.parse(AppConfig.termsOfServiceUrl);
+                      try {
+                        await launchUrl(uri,
+                            mode: LaunchMode.externalApplication);
+                      } catch (e) {
+                        debugPrint(
+                            'HelpSettingsScreen launch terms URL error: $e');
+                        if (context.mounted) {
+                          showSnackBar(
+                            context: context,
+                            content:
+                                '${AppStrings.tr(ref, 'couldNotOpenUrl')}: $uri',
+                            type: SnacBarType.error,
+                          );
+                        }
+                      }
+                    },
+                  ),
+                  AppDialogAction(
                     label: AppStrings.tr(ref, 'iUnderstand'),
                     onPressed: () => Navigator.pop(context),
                   ),

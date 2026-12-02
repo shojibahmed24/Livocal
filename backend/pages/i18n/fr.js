@@ -119,7 +119,7 @@ export default {
       { q: 'Livocal est-il gratuit ?', a: 'Oui pendant le lancement. Premium coûtera 5 $/mois ensuite, et vous serez prévenu avant tout changement.' },
       { q: 'Le client a-t-il besoin de l’app ?', a: 'Pour un salon vocal navigateur, non. Pour un appel traduit, oui — les deux personnes ont besoin de l’app Livocal.' },
       { q: 'Quelles langues sont prises en charge ?', a: 'La traduction vocale fonctionne entre plus de 70 langues dans tous les sens — bengali vers espagnol, mandarin vers arabe, n’importe quoi. L’interface de l’app est en 7 langues.' },
-      { q: 'Mes appels sont-ils enregistrés ?', a: 'Non. L’audio est traduit en direct et jamais stocké. Le résumé est un texte que vous choisissez de garder.' },
+      { q: 'Mes appels sont-ils enregistrés ?', a: 'L’audio n’est pas enregistré. Une transcription texte temporaire peut être conservée jusqu’à 24 heures pour les sous-titres en direct ; le résumé est un texte que vous choisissez de garder.' },
       { q: 'Que deviennent mes données ?', a: 'Elles restent à vous. Supprimez le compte et ses données depuis Réglages ou livocal.app/delete-account.' },
       { q: 'Cela marche avec une connexion lente ?', a: 'La voix utilise environ 24 kbps. Si le réseau tombe, l’appel continue en voix directe sans traduction.' },
     ],

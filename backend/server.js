@@ -1790,6 +1790,7 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
           <li>Audio frames are processed entirely in volatile RAM and are <strong>never written to persistent disk storage</strong>.</li>
           <li>Livocal does <strong>not</strong> use voice data for AI model training or profiling; upstream processing is governed by Microsoft Azure and Google Gemini API terms.</li>
           <li>When both participants speak the same language, the AI interpreter is automatically bypassed for 100% direct peer-to-peer WebRTC audio.</li>
+          <li><strong>Temporary transcripts:</strong> Live captions/transcripts (the text of spoken content) may be stored for up to 24 hours so participants can follow the call; audio itself is never stored. Call summaries are saved only when a participant chooses.</li>
         </ul>
       </div>
 
@@ -1844,6 +1845,7 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
           <li>কথোপকথনের অডিও ফ্রেম কখনোই <strong>কোনো স্থায়ী ডিস্ক স্টোরেজে সংরক্ষণ বা রেকর্ড করা হয় না</strong>।</li>
           <li>Livocal আপনার ভয়েস ডেটা <strong>এআই মডেল প্রশিক্ষণ বা প্রোফাইলিং-এ ব্যবহার করে না</strong>; আপনার কথা Microsoft Azure ও Google Gemini API শর্তাবলী অনুযায়ী প্রক্রিয়া হয়।</li>
           <li>কলের উভয় পক্ষ একই ভাষায় কথা বললে, এআই অনুবাদক স্বয়ংক্রিয়ভাবে বাইপাস হয়ে ১০০% সরাসরি P2P WebRTC সংযোগে চলে।</li>
+          <li><strong>সাময়িক ট্রান্সক্রিপ্ট:</strong> লাইভ ক্যাপশন/ট্রান্সক্রিপ্ট (বলা কথার টেক্সট) সর্বোচ্চ ২৪ ঘণ্টা সংরক্ষিত থাকতে পারে, যাতে অংশগ্রহণকারীরা কল অনুসরণ করতে পারেন; অডিও কখনো সংরক্ষিত হয় না। কল সারাংশ শুধু অংশগ্রহণকারী চাইলে সংরক্ষিত হয়।</li>
         </ul>
       </div>
 
@@ -1934,12 +1936,7 @@ const ProposalShareSchema = z.object({
 const profileViewThrottle = new Map();
 
 function shareToken() {
-  const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  let token = '';
-  for (let i = 0; i < 24; i += 1) {
-    token += alphabet[Math.floor(Math.random() * alphabet.length)];
-  }
-  return token;
+  return crypto.randomBytes(16).toString('hex');
 }
 
 app.post(

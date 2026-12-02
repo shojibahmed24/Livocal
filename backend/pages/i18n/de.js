@@ -119,7 +119,7 @@ export default {
       { q: 'Ist Livocal kostenlos?', a: 'Zum Start ja. Premium kostet später 5 $/Monat, und du wirst vor jeder Änderung informiert.' },
       { q: 'Braucht der Kunde die App?', a: 'Für einen Sprachraum im Browser: nein. Für übersetzte Anrufe: ja — beide Seiten brauchen die Livocal-App.' },
       { q: 'Welche Sprachen gibt es?', a: 'Sprachübersetzung funktioniert zwischen über 70 Sprachen in jede Richtung — Bengalisch nach Spanisch, Mandarin nach Arabisch, egal. Die App-Oberfläche gibt es in 7 Sprachen.' },
-      { q: 'Werden Anrufe aufgezeichnet?', a: 'Nein. Audio wird live übersetzt und nie gespeichert. Die Zusammenfassung ist Text, den du speicherst.' },
+      { q: 'Werden Anrufe aufgezeichnet?', a: 'Audio wird nicht aufgezeichnet. Ein vorübergehendes Texttranskript kann bis zu 24 Stunden für Live-Untertitel gespeichert werden; die Zusammenfassung ist Text, den du speicherst.' },
       { q: 'Was passiert mit meinen Daten?', a: 'Sie bleiben deine. Lösche Konto und Daten in den Einstellungen oder unter livocal.app/delete-account.' },
       { q: 'Funktioniert es bei langsamer Verbindung?', a: 'Sprache braucht etwa 24 kbps. Bricht das Netz ein, läuft der Anruf ohne Übersetzung weiter.' },
     ],

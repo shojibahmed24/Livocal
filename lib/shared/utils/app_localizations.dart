@@ -8570,6 +8570,7 @@ class AppStrings {
     'minutePackDesc':
         "Prepaid minutes for translated calls. Same-language calls stay free.",
     'minutesShort': "min",
+    'termsOfService': "Terms of Service",
     'paymentReceivingAccounts': "Payment Receiving Accounts",
     'paymentReceivingSubtitle':
         "Binance Pay, USDT TRC-20/BEP-20, bKash & Nagad",
@@ -8617,6 +8618,7 @@ class AppStrings {
       'minutePackDesc':
           "অনুবাদ কলের জন্য প্রিপেইড মিনিট। একই ভাষার কল ফ্রি।",
       'minutesShort': "মিনিট",
+      'termsOfService': "সেবার শর্তাবলী",
       'paymentReceivingAccounts': "পেমেন্ট গ্রহণের অ্যাকাউন্ট",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash ও Nagad",
@@ -8654,6 +8656,7 @@ class AppStrings {
       'minutePackDesc':
           "अनुवादित कॉल के लिए प्रीपेड मिनट. एक ही भाषा की कॉल मुफ़्त।",
       'minutesShort': "मिनट",
+      'termsOfService': "सेवा की शर्तें",
       'paymentReceivingAccounts': "भुगतान प्राप्त करने के खाते",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash और Nagad",
@@ -8691,6 +8694,7 @@ class AppStrings {
       'minutePackDesc':
           "دقائق مدفوعة مسبقًا للمكالمات المترجمة. المكالمات بنفس اللغة مجانية.",
       'minutesShort': "دقيقة",
+      'termsOfService': "شروط الخدمة",
       'paymentReceivingAccounts': "حسابات استلام المدفوعات",
       'paymentReceivingSubtitle':
           "Binance Pay وUSDT TRC-20/BEP-20 وbKash وNagad",
@@ -8729,6 +8733,7 @@ class AppStrings {
       'minutePackDesc':
           "Minutos prepagados para llamadas traducidas. Las llamadas en el mismo idioma son gratis.",
       'minutesShort': "min",
+      'termsOfService': "Términos del servicio",
       'paymentReceivingAccounts': "Cuentas para recibir pagos",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash y Nagad",
@@ -8769,6 +8774,7 @@ class AppStrings {
       'minutePackDesc':
           "Minutes prépayées pour les appels traduits. Les appels dans la même langue restent gratuits.",
       'minutesShort': "min",
+      'termsOfService': "Conditions d’utilisation",
       'paymentReceivingAccounts': "Comptes de réception des paiements",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash et Nagad",
@@ -8808,6 +8814,7 @@ class AppStrings {
       'minutePackDesc':
           "Guthaben-Minuten für übersetzte Anrufe. Anrufe in derselben Sprache bleiben gratis.",
       'minutesShort': "Min.",
+      'termsOfService': "Nutzungsbedingungen",
       'paymentReceivingAccounts': "Konten für Zahlungseingänge",
       'paymentReceivingSubtitle':
           "Binance Pay, USDT TRC-20/BEP-20, bKash und Nagad",
