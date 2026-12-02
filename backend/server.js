@@ -1722,7 +1722,9 @@ for (const code of LANDING_LANGS) {
 app.get(['/pricing', '/plans'], async (req, res) => {
   const packs = await getBillingPacks();
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=300');
+  // Admin price changes should be visible on the next reload, not after a
+  // 5-minute browser cache window.
+  res.setHeader('Cache-Control', 'no-cache');
   return res.send(
     renderPricingPage({
       origin: publicOrigin(req),
