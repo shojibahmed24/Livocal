@@ -56,6 +56,10 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     _navigated = true;
     await RingtoneManager().stopRingtone();
     final controller = ref.read(callControllerProvider.notifier);
+    if (ref.read(callControllerProvider).isBrowserRoom) {
+      await controller.acceptBrowserRoomCall(replaceCurrent: true);
+      return;
+    }
     if (!_answerWithTranslation) {
       await controller.setAudioMode(CallAudioMode.originalOnly);
     } else {
@@ -72,7 +76,15 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     if (_navigated) return;
     _navigated = true;
     await RingtoneManager().stopRingtone();
-    final callId = ref.read(callControllerProvider).activeSession?.callId;
+    final state = ref.read(callControllerProvider);
+    if (state.isBrowserRoom) {
+      await ref.read(callControllerProvider.notifier).declineBrowserRoomCall();
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+      return;
+    }
+    final callId = state.activeSession?.callId;
     if (callId != null) {
       await CallKitService().endCall(callId);
     }
@@ -95,6 +107,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
   Future<void> _showMoreMenu() async {
     final session = ref.read(callControllerProvider).activeSession;
     if (session == null) return;
+    final isBrowser = ref.read(callControllerProvider).isBrowserRoom;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     await showModalBottomSheet(
       context: context,
@@ -116,47 +129,52 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
                 _muteRingtone();
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.block_rounded, color: AppColors.error),
-              title: Text(AppStrings.tr(ref, 'blockCaller')),
-              onTap: () async {
-                Navigator.pop(ctx);
-                await BlockService.blockContact(
-                  contactId: session.peerId,
-                  contactName: session.peerName,
-                  phone: session.peerPhone,
-                );
-                await _declineCall();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.report_gmailerrorred_rounded,
-                  color: AppColors.error),
-              title: Text(AppStrings.tr(ref, 'reportCaller')),
-              onTap: () async {
-                Navigator.pop(ctx);
-                final self = getCurrentUser();
-                if (self != null) {
-                  try {
-                    await FirebaseFirestore.instance.collection('reports').add({
-                      'reporterId': self.id,
-                      'reportedUserId': session.peerId,
-                      'reason': 'Incoming call report',
-                      'timestamp': FieldValue.serverTimestamp(),
-                    });
-                  } catch (e) {
-                    debugPrint('[IncomingCall] report failed: $e');
-                  }
-                }
-                if (mounted) {
-                  showSnackBar(
-                    context: context,
-                    content: AppStrings.tr(ref, 'callerReported'),
-                    type: SnacBarType.info,
+            if (!isBrowser)
+              ListTile(
+                leading:
+                    const Icon(Icons.block_rounded, color: AppColors.error),
+                title: Text(AppStrings.tr(ref, 'blockCaller')),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  await BlockService.blockContact(
+                    contactId: session.peerId,
+                    contactName: session.peerName,
+                    phone: session.peerPhone,
                   );
-                }
-              },
-            ),
+                  await _declineCall();
+                },
+              ),
+            if (!isBrowser)
+              ListTile(
+                leading: const Icon(Icons.report_gmailerrorred_rounded,
+                    color: AppColors.error),
+                title: Text(AppStrings.tr(ref, 'reportCaller')),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final self = getCurrentUser();
+                  if (self != null) {
+                    try {
+                      await FirebaseFirestore.instance
+                          .collection('reports')
+                          .add({
+                        'reporterId': self.id,
+                        'reportedUserId': session.peerId,
+                        'reason': 'Incoming call report',
+                        'timestamp': FieldValue.serverTimestamp(),
+                      });
+                    } catch (e) {
+                      debugPrint('[IncomingCall] report failed: $e');
+                    }
+                  }
+                  if (mounted) {
+                    showSnackBar(
+                      context: context,
+                      content: AppStrings.tr(ref, 'callerReported'),
+                      type: SnacBarType.info,
+                    );
+                  }
+                },
+              ),
           ],
         ),
       ),
@@ -221,6 +239,22 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     ref.listen<CallControllerState>(callControllerProvider, (previous, next) {
       if (_navigated || !mounted) return;
       final session = next.activeSession;
+      if (next.isBrowserRoom) {
+        if (session != null && session.status == CallStateStatus.connected) {
+          _navigated = true;
+          RingtoneManager().stopRingtone();
+        } else if (session == null ||
+            session.status == CallStateStatus.ended ||
+            session.status == CallStateStatus.rejected ||
+            session.status == CallStateStatus.missed) {
+          _navigated = true;
+          RingtoneManager().stopRingtone();
+          if (Navigator.of(context).canPop()) {
+            Navigator.of(context).pop();
+          }
+        }
+        return;
+      }
       if (session != null && session.status == CallStateStatus.connected) {
         _navigated = true;
         RingtoneManager().stopRingtone();
@@ -243,6 +277,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
 
     final callState = ref.watch(callControllerProvider);
     final session = callState.activeSession;
+    final isBrowserRoom = callState.isBrowserRoom;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final callerName =
@@ -266,8 +301,11 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
         peerAvatar: callerAvatar,
         peerPhone: callerPhone,
         statusText: AppStrings.tr(ref, 'incomingVoiceCall'),
-        badgeText: AppStrings.tr(ref, 'aiTranslatedVoiceCall'),
-        badgeIcon: Icons.auto_awesome_rounded,
+        badgeText: isBrowserRoom
+            ? AppStrings.tr(ref, 'browserGuest')
+            : AppStrings.tr(ref, 'aiTranslatedVoiceCall'),
+        badgeIcon:
+            isBrowserRoom ? Icons.public_rounded : Icons.auto_awesome_rounded,
         pulseAnimation: _pulseController,
         topActions: [
           IconButton(
@@ -298,170 +336,210 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
           spacing: 8,
           runSpacing: 6,
           children: [
-            _Pill(
-              icon: Icons.verified_user_outlined,
-              label: AppStrings.tr(ref, 'verifiedLivocalUser'),
-              color: AppColors.accent,
-              isDark: isDark,
-            ),
-            if (self != null && self.id.isNotEmpty)
-              ref.watch(walletStreamProvider(self.id)).when(
-                    data: (wallet) => _Pill(
-                      icon: Icons.timer_outlined,
-                      label: AppStrings.tr(
-                        ref,
-                        'minutesLeft',
-                        args: {
-                          'minutes': '${wallet.effectiveRemainingMinutes}',
-                        },
+            if (isBrowserRoom)
+              _Pill(
+                icon: Icons.public_rounded,
+                label: AppStrings.tr(ref, 'browserGuest'),
+                color: AppColors.primary,
+                isDark: isDark,
+              )
+            else ...[
+              _Pill(
+                icon: Icons.verified_user_outlined,
+                label: AppStrings.tr(ref, 'verifiedLivocalUser'),
+                color: AppColors.accent,
+                isDark: isDark,
+              ),
+              if (self != null && self.id.isNotEmpty)
+                ref.watch(walletStreamProvider(self.id)).when(
+                      data: (wallet) => _Pill(
+                        icon: Icons.timer_outlined,
+                        label: AppStrings.tr(
+                          ref,
+                          'minutesLeft',
+                          args: {
+                            'minutes': '${wallet.effectiveRemainingMinutes}',
+                          },
+                        ),
+                        color: AppColors.primary,
+                        isDark: isDark,
                       ),
-                      color: AppColors.primary,
-                      isDark: isDark,
+                      loading: () => const SizedBox.shrink(),
+                      error: (_, __) => const SizedBox.shrink(),
                     ),
-                    loading: () => const SizedBox.shrink(),
-                    error: (_, __) => const SizedBox.shrink(),
-                  ),
+            ],
           ],
         ),
         middleWidget: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 22),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurfaceContainer : Colors.white,
-              borderRadius: BorderRadius.circular(AppRadius.radiusLg),
-              border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.4),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.translate_rounded,
-                      color: AppColors.accent,
-                      size: 18,
+          child: isBrowserRoom
+              ? Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color:
+                        isDark ? AppColors.darkSurfaceContainer : Colors.white,
+                    borderRadius: BorderRadius.circular(AppRadius.radiusLg),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.4),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        AppStrings.tr(ref, 'answerWithAiTranslation'),
-                        style: TextStyle(
-                          color: isDark
-                              ? AppColors.darkTextPrimary
-                              : AppColors.lightTextPrimary,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ),
-                    Switch(
-                      value: _answerWithTranslation,
-                      activeTrackColor: AppColors.primary,
-                      onChanged: (val) {
-                        HapticFeedback.lightImpact();
-                        setState(() => _answerWithTranslation = val);
-                      },
-                    ),
-                  ],
-                ),
-                if (_answerWithTranslation) ...[
-                  const Divider(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _LanguageTile(
-                          label: AppStrings.tr(ref, 'callerSpeaks'),
-                          value: '${peerLang.flagEmoji} ${peerLang.nativeName}',
-                          color: isDark
-                              ? AppColors.darkTextSecondary
-                              : AppColors.lightTextSecondary,
-                          onTap: () async {
-                            final picked = await showUniversalLanguagePicker(
-                              context,
-                              title: AppStrings.tr(ref, 'callerLanguage'),
-                              selectedCode: peerLang.code,
-                            );
-                            if (picked != null && mounted) {
-                              await ref
-                                  .read(callControllerProvider.notifier)
-                                  .setPeerLanguage(picked.code);
-                            }
-                          },
-                        ),
-                      ),
-                      const Icon(
-                        Icons.arrow_forward_rounded,
-                        color: AppColors.primary,
-                        size: 18,
-                      ),
-                      Expanded(
-                        child: _LanguageTile(
-                          label: AppStrings.tr(ref, 'youHearSpeak'),
-                          value: '${myLang.flagEmoji} ${myLang.nativeName}',
-                          color: AppColors.primary,
-                          onTap: () async {
-                            final picked = await showUniversalLanguagePicker(
-                              context,
-                              title: AppStrings.tr(ref, 'yourLanguage'),
-                              selectedCode: myLang.code,
-                            );
-                            if (picked != null && mounted) {
-                              final synced = await ref
-                                  .read(callControllerProvider.notifier)
-                                  .setMyLanguage(picked.code);
-                              if (!synced && context.mounted) {
-                                showSnackBar(
-                                  context: context,
-                                  content: AppStrings.tr(
-                                    ref,
-                                    'languageAppliedLocally',
-                                  ),
-                                  type: SnacBarType.info,
-                                );
-                              }
-                            }
-                          },
-                        ),
-                      ),
-                    ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    AppStrings.tr(ref, 'aiUsesMinutes'),
+                  child: Text(
+                    AppStrings.tr(ref, 'browserVoiceOnly'),
+                    textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12.5,
+                      height: 1.4,
                       color: isDark
                           ? AppColors.darkTextSecondary
                           : AppColors.lightTextSecondary,
                     ),
                   ),
-                ],
-              ],
-            ),
-          ),
+                )
+              : Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color:
+                        isDark ? AppColors.darkSurfaceContainer : Colors.white,
+                    borderRadius: BorderRadius.circular(AppRadius.radiusLg),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.translate_rounded,
+                            color: AppColors.accent,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              AppStrings.tr(ref, 'answerWithAiTranslation'),
+                              style: TextStyle(
+                                color: isDark
+                                    ? AppColors.darkTextPrimary
+                                    : AppColors.lightTextPrimary,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ),
+                          Switch(
+                            value: _answerWithTranslation,
+                            activeTrackColor: AppColors.primary,
+                            onChanged: (val) {
+                              HapticFeedback.lightImpact();
+                              setState(() => _answerWithTranslation = val);
+                            },
+                          ),
+                        ],
+                      ),
+                      if (_answerWithTranslation) ...[
+                        const Divider(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _LanguageTile(
+                                label: AppStrings.tr(ref, 'callerSpeaks'),
+                                value:
+                                    '${peerLang.flagEmoji} ${peerLang.nativeName}',
+                                color: isDark
+                                    ? AppColors.darkTextSecondary
+                                    : AppColors.lightTextSecondary,
+                                onTap: () async {
+                                  final picked =
+                                      await showUniversalLanguagePicker(
+                                    context,
+                                    title: AppStrings.tr(ref, 'callerLanguage'),
+                                    selectedCode: peerLang.code,
+                                  );
+                                  if (picked != null && mounted) {
+                                    await ref
+                                        .read(callControllerProvider.notifier)
+                                        .setPeerLanguage(picked.code);
+                                  }
+                                },
+                              ),
+                            ),
+                            const Icon(
+                              Icons.arrow_forward_rounded,
+                              color: AppColors.primary,
+                              size: 18,
+                            ),
+                            Expanded(
+                              child: _LanguageTile(
+                                label: AppStrings.tr(ref, 'youHearSpeak'),
+                                value:
+                                    '${myLang.flagEmoji} ${myLang.nativeName}',
+                                color: AppColors.primary,
+                                onTap: () async {
+                                  final picked =
+                                      await showUniversalLanguagePicker(
+                                    context,
+                                    title: AppStrings.tr(ref, 'yourLanguage'),
+                                    selectedCode: myLang.code,
+                                  );
+                                  if (picked != null && mounted) {
+                                    final synced = await ref
+                                        .read(callControllerProvider.notifier)
+                                        .setMyLanguage(picked.code);
+                                    if (!synced && context.mounted) {
+                                      showSnackBar(
+                                        context: context,
+                                        content: AppStrings.tr(
+                                          ref,
+                                          'languageAppliedLocally',
+                                        ),
+                                        type: SnacBarType.info,
+                                      );
+                                    }
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          AppStrings.tr(ref, 'aiUsesMinutes'),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: isDark
+                                ? AppColors.darkTextSecondary
+                                : AppColors.lightTextSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
         ),
         bottomWidget: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextButton.icon(
-              onPressed: _showDeclineWithMessage,
-              icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-              label: Text(AppStrings.tr(ref, 'declineWithMessage')),
-              style: TextButton.styleFrom(
-                foregroundColor: isDark
-                    ? AppColors.darkTextSecondary
-                    : AppColors.lightTextSecondary,
+            if (!isBrowserRoom)
+              TextButton.icon(
+                onPressed: _showDeclineWithMessage,
+                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
+                label: Text(AppStrings.tr(ref, 'declineWithMessage')),
+                style: TextButton.styleFrom(
+                  foregroundColor: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.lightTextSecondary,
+                ),
               ),
-            ),
             SwipeToAnswer(
               onAnswer: _acceptCall,
               onDecline: _declineCall,
-              label: _answerWithTranslation
-                  ? AppStrings.tr(ref, 'swipeToAnswerAi')
-                  : AppStrings.tr(ref, 'swipeToAnswer'),
+              label: isBrowserRoom
+                  ? AppStrings.tr(ref, 'swipeToAnswer')
+                  : (_answerWithTranslation
+                      ? AppStrings.tr(ref, 'swipeToAnswerAi')
+                      : AppStrings.tr(ref, 'swipeToAnswer')),
             ),
           ],
         ),

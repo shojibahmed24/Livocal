@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/widgets.dart';
 
@@ -30,6 +31,8 @@ class PushNotificationsRepo {
 
   PushNotificationsRepo(this.instance, this.ref);
 
+  Future<void> Function(Map<String, dynamic> data)? _onRoomIncomingCall;
+
   /// Shows the OS notification prompt (Android 13+ / iOS).
   Future<void> requestPermissionNow() async {
     try {
@@ -50,7 +53,9 @@ class PushNotificationsRepo {
   Future<void> init({
     required Future<void> Function(RemoteMessage) onMessageOpenedApp,
     bool requestPermission = true,
+    Future<void> Function(Map<String, dynamic> data)? onRoomIncomingCall,
   }) async {
+    _onRoomIncomingCall = onRoomIncomingCall;
     if (requestPermission) {
       await requestPermissionNow();
     }
@@ -61,9 +66,14 @@ class PushNotificationsRepo {
       debugPrint(
           '[PushNotificationsRepo] Foreground notification received: ${message.data}');
       if (message.data['type'] == 'ROOM_INCOMING_CALL') {
-        // Foreground: CallKit still rings so a host on another screen does
-        // not miss a browser buyer.
-        _showRoomIncomingCall(message.data);
+        // Foreground: use the same in-app incoming screen as an app-to-app
+        // call. Background/killed still falls back to CallKit below.
+        final handler = _onRoomIncomingCall;
+        if (handler != null) {
+          unawaited(handler(message.data));
+        } else {
+          _showRoomIncomingCall(message.data);
+        }
         return;
       }
       final contactId = message.data['authorId'] as String? ??

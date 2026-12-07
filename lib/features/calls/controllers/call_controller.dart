@@ -203,15 +203,18 @@ class CallController extends StateNotifier<CallControllerState> {
     }
   }
 
-  /// Starts a native browser-room call (no Gemini, no Firestore call doc).
-  Future<void> startBrowserRoomCall({
+  String? _pendingRoomHostUrl;
+
+  /// Prepares the in-app incoming screen for a browser guest call. The room is
+  /// not joined until the host swipes to answer.
+  Future<void> prepareBrowserRoomCall({
     required String callId,
-    required String hostToken,
+    required String hostUrl,
     required String guestName,
   }) async {
     final self = getCurrentUser();
     final lang = state.myLangCode;
-    final now = DateTime.now();
+    _pendingRoomHostUrl = hostUrl;
     final session = CallSession(
       callId: callId,
       callerId: '',
@@ -225,10 +228,9 @@ class CallController extends StateNotifier<CallControllerState> {
       callerLangCode: lang,
       calleeLangCode: lang,
       translationEnabled: false,
-      status: CallStateStatus.connected,
+      status: CallStateStatus.ringing,
       isIncoming: true,
-      createdAt: now,
-      connectedAt: now,
+      createdAt: DateTime.now(),
     );
 
     _callDurationTimer?.cancel();
@@ -248,9 +250,36 @@ class CallController extends StateNotifier<CallControllerState> {
       isSpeakerphoneOn: true,
       elapsedSeconds: 0,
       transcripts: const [],
-      webrtcState: WebRtcCallState.connecting,
+      webrtcState: WebRtcCallState.idle,
       clearError: true,
       clearLastEndedCall: true,
+    );
+  }
+
+  /// Swipe-to-answer from the in-app incoming screen.
+  Future<void> acceptBrowserRoomCall({bool replaceCurrent = false}) async {
+    if (!state.isBrowserRoom) return;
+    final session = state.activeSession;
+    final hostUrl = _pendingRoomHostUrl ??
+        (session == null
+            ? ''
+            : SharedPref.instance
+                    .getString('room_call_url_${session.callId}') ??
+                '');
+    final token = Uri.tryParse(hostUrl)?.queryParameters['t'] ?? '';
+    if (session == null || token.isEmpty) {
+      await endCall();
+      return;
+    }
+
+    final now = DateTime.now();
+    state = state.copyWith(
+      activeSession: session.copyWith(
+        status: CallStateStatus.connected,
+        connectedAt: now,
+      ),
+      webrtcState: WebRtcCallState.connecting,
+      clearError: true,
     );
 
     final client = RoomCallClient();
@@ -268,11 +297,39 @@ class CallController extends StateNotifier<CallControllerState> {
 
     final nav = appNavigatorKey.currentState;
     if (nav != null) {
-      nav.push(
-        MaterialPageRoute(builder: (_) => const ActiveCallScreen()),
-      );
+      final route = MaterialPageRoute(builder: (_) => const ActiveCallScreen());
+      if (replaceCurrent) {
+        nav.pushReplacement(route);
+      } else {
+        nav.push(route);
+      }
     }
-    await client.start(hostToken: hostToken);
+    await client.start(hostToken: token);
+  }
+
+  /// CallKit accept (app backgrounded/killed) starts immediately.
+  Future<void> startBrowserRoomCall({
+    required String callId,
+    required String hostUrl,
+    required String guestName,
+  }) async {
+    await prepareBrowserRoomCall(
+      callId: callId,
+      hostUrl: hostUrl,
+      guestName: guestName,
+    );
+    await acceptBrowserRoomCall();
+  }
+
+  Future<void> declineBrowserRoomCall() async {
+    final callId = state.activeSession?.callId;
+    if (callId != null) {
+      await declineBrowserGuestRoom(callId);
+    }
+    await endCall(
+      endStatus: CallStateStatus.rejected,
+      isDeclined: true,
+    );
   }
 
   void _startBrowserRoomTimer(DateTime connectedAt) {
@@ -340,7 +397,7 @@ class CallController extends StateNotifier<CallControllerState> {
     if (hostToken.isNotEmpty) {
       await startBrowserRoomCall(
         callId: callId,
-        hostToken: hostToken,
+        hostUrl: hostUrl,
         guestName: guestName.isEmpty
             ? AppStrings.get('browserGuest', _currentAppLang)
             : guestName,
@@ -1846,6 +1903,7 @@ class CallController extends StateNotifier<CallControllerState> {
       _roomStatusSub = null;
       final client = _roomCallClient;
       _roomCallClient = null;
+      _pendingRoomHostUrl = null;
       await client?.end();
       await client?.dispose();
       state = state.copyWith(

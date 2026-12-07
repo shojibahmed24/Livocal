@@ -209,6 +209,7 @@ class _HomePageState extends ConsumerState<HomePage>
           onMessageOpenedApp: (message) async {
             await handleNotificationClick(message);
           },
+          onRoomIncomingCall: _handleForegroundRoomCall,
         );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -453,6 +454,26 @@ class _HomePageState extends ConsumerState<HomePage>
     } finally {
       _openingContacts = false;
     }
+  }
+
+  Future<void> _handleForegroundRoomCall(Map<String, dynamic> data) async {
+    final callId = (data['callId'] ?? '').toString();
+    final hostUrl = (data['roomUrl'] ?? '').toString();
+    if (callId.isEmpty || hostUrl.isEmpty) return;
+    if (ref.read(callControllerProvider).activeSession != null) return;
+    final rawGuest = (data['guestName'] ?? '').toString();
+    final lang = Localizations.localeOf(context).languageCode;
+    await ref.read(callControllerProvider.notifier).prepareBrowserRoomCall(
+          callId: callId,
+          hostUrl: hostUrl,
+          guestName: rawGuest.isEmpty
+              ? AppStrings.get('browserGuest', lang)
+              : rawGuest,
+        );
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const IncomingCallScreen()),
+    );
   }
 
   Future<void> handleNotificationClick(RemoteMessage message) async {
