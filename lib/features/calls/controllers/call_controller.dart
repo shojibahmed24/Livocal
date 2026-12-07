@@ -24,6 +24,7 @@ import 'package:livocal/features/calls/repositories/call_repository.dart';
 import 'package:livocal/features/calls/services/call_audio_pipeline.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:livocal/features/calls/services/call_kit_service.dart';
+import 'package:livocal/features/calls/services/room_call_client.dart';
 import 'package:livocal/features/calls/services/gemini_live_translator.dart';
 import 'package:livocal/features/calls/services/webrtc_call_client.dart';
 import 'package:livocal/shared/models/user.dart';
@@ -58,6 +59,7 @@ class CallControllerState {
   final CallNetworkQuality networkQuality;
   final bool isLowDataModeAutoEnabled;
   final bool isTranslationExhausted;
+  final bool isBrowserRoom;
   final String? error;
   final CallHistoryRecord? lastEndedCall;
 
@@ -83,6 +85,7 @@ class CallControllerState {
     this.networkQuality = CallNetworkQuality.good,
     this.isLowDataModeAutoEnabled = false,
     this.isTranslationExhausted = false,
+    this.isBrowserRoom = false,
     this.error,
     this.lastEndedCall,
   });
@@ -114,6 +117,7 @@ class CallControllerState {
     CallNetworkQuality? networkQuality,
     bool? isLowDataModeAutoEnabled,
     bool? isTranslationExhausted,
+    bool? isBrowserRoom,
     String? error,
     bool clearError = false,
     CallHistoryRecord? lastEndedCall,
@@ -142,6 +146,7 @@ class CallControllerState {
           isLowDataModeAutoEnabled ?? this.isLowDataModeAutoEnabled,
       isTranslationExhausted:
           isTranslationExhausted ?? this.isTranslationExhausted,
+      isBrowserRoom: isBrowserRoom ?? this.isBrowserRoom,
       error: clearError ? null : (error ?? this.error),
       lastEndedCall:
           clearLastEndedCall ? null : (lastEndedCall ?? this.lastEndedCall),
@@ -172,6 +177,8 @@ class CallController extends StateNotifier<CallControllerState> {
   StreamSubscription<Uint8List>? _webrtcRemoteTranslatedAudioSub;
   StreamSubscription<WebRtcCallState>? _webrtcStateSub;
   StreamSubscription<CallNetworkQuality>? _webrtcQualitySub;
+  StreamSubscription<RoomCallStatus>? _roomStatusSub;
+  RoomCallClient? _roomCallClient;
   bool _isAudioEngineRunning = false;
   String? _currentRunningCallId;
   bool _hasNavigatedToActiveCall = false;
@@ -196,6 +203,88 @@ class CallController extends StateNotifier<CallControllerState> {
     }
   }
 
+  /// Starts a native browser-room call (no Gemini, no Firestore call doc).
+  Future<void> startBrowserRoomCall({
+    required String callId,
+    required String hostToken,
+    required String guestName,
+  }) async {
+    final self = getCurrentUser();
+    final lang = state.myLangCode;
+    final now = DateTime.now();
+    final session = CallSession(
+      callId: callId,
+      callerId: '',
+      callerName: guestName,
+      callerAvatar: '',
+      callerPhone: 'Browser',
+      calleeId: self?.id ?? '',
+      calleeName: self?.name ?? '',
+      calleeAvatar: self?.avatarUrl ?? '',
+      calleePhone: self?.phone.getFormattedNumber() ?? '',
+      callerLangCode: lang,
+      calleeLangCode: lang,
+      translationEnabled: false,
+      status: CallStateStatus.connected,
+      isIncoming: true,
+      createdAt: now,
+      connectedAt: now,
+    );
+
+    _callDurationTimer?.cancel();
+    await _roomStatusSub?.cancel();
+    _roomStatusSub = null;
+    await _roomCallClient?.end();
+    await _roomCallClient?.dispose();
+    _roomCallClient = null;
+
+    state = state.copyWith(
+      activeSession: session,
+      isBrowserRoom: true,
+      translationEnabled: false,
+      audioMode: CallAudioMode.originalOnly,
+      geminiState: GeminiLiveState.disconnected,
+      isMuted: false,
+      isSpeakerphoneOn: true,
+      elapsedSeconds: 0,
+      transcripts: const [],
+      webrtcState: WebRtcCallState.connecting,
+      clearError: true,
+      clearLastEndedCall: true,
+    );
+
+    final client = RoomCallClient();
+    _roomCallClient = client;
+    _roomStatusSub = client.statusStream.listen((status) {
+      if (!state.isBrowserRoom) return;
+      if (status == RoomCallStatus.connected) {
+        _startBrowserRoomTimer(now);
+        state = state.copyWith(webrtcState: WebRtcCallState.connected);
+      } else if (status == RoomCallStatus.ended ||
+          status == RoomCallStatus.failed) {
+        endCall();
+      }
+    });
+
+    final nav = appNavigatorKey.currentState;
+    if (nav != null) {
+      nav.push(
+        MaterialPageRoute(builder: (_) => const ActiveCallScreen()),
+      );
+    }
+    await client.start(hostToken: hostToken);
+  }
+
+  void _startBrowserRoomTimer(DateTime connectedAt) {
+    _callDurationTimer?.cancel();
+    _callDurationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!state.isBrowserRoom) return;
+      state = state.copyWith(
+        elapsedSeconds: DateTime.now().difference(connectedAt).inSeconds,
+      );
+    });
+  }
+
   /// A CallKit accept for a browser guest room is not a Firestore call
   /// session: open the owner-only host page stored by the push handler.
   Future<void> openBrowserGuestRoom(String callId) async {
@@ -204,6 +293,8 @@ class CallController extends StateNotifier<CallControllerState> {
         SharedPref.instance.getString('room_call_guest_$callId') ?? '';
     var hostName =
         SharedPref.instance.getString('room_call_name_$callId') ?? 'Livocal';
+    var guestName =
+        SharedPref.instance.getString('room_call_guestname_$callId') ?? '';
 
     // Some OEMs deliver the CallKit event with a different id. Fall back to the
     // last pending room saved by the push handler so accept still works.
@@ -218,12 +309,15 @@ class CallController extends StateNotifier<CallControllerState> {
             SharedPref.instance.getString('room_call_pending_guest') ?? '';
         hostName = SharedPref.instance.getString('room_call_pending_name') ??
             'Livocal';
+        guestName =
+            SharedPref.instance.getString('room_call_pending_guestname') ?? '';
       }
     }
 
     await CallKitService().endCall(callId);
-    if (GuestCallScreen.activeRoomId == callId) {
-      // The host room is already open; accepting just returns to it.
+    if (state.activeSession?.callId == callId ||
+        GuestCallScreen.activeRoomId == callId) {
+      // The room is already open; accepting just returns to it.
       return;
     }
     if (hostUrl.isEmpty) {
@@ -239,30 +333,44 @@ class CallController extends StateNotifier<CallControllerState> {
       }
       return;
     }
-    final hostUri = Uri.tryParse(hostUrl);
-    final autoStartUrl = hostUri == null
-        ? hostUrl
-        : hostUri.replace(
-            queryParameters: {
-              ...hostUri.queryParameters,
-              'autostart': '1',
-            },
-          ).toString();
+
     final nav = appNavigatorKey.currentState;
     if (nav == null) return;
-    nav.push(
-      MaterialPageRoute(
-        builder: (_) => GuestCallScreen(
-          handle: callId,
-          displayName: hostName,
-          hostUrlOverride: autoStartUrl,
-          guestUrlOverride: guestUrl,
-          t: _t,
+    final hostToken = Uri.tryParse(hostUrl)?.queryParameters['t'] ?? '';
+    if (hostToken.isNotEmpty) {
+      await startBrowserRoomCall(
+        callId: callId,
+        hostToken: hostToken,
+        guestName: guestName.isEmpty
+            ? AppStrings.get('browserGuest', _currentAppLang)
+            : guestName,
+      );
+    } else {
+      // Defensive fallback: older push payloads still get the WebView room.
+      final hostUri = Uri.tryParse(hostUrl);
+      final autoStartUrl = hostUri == null
+          ? hostUrl
+          : hostUri.replace(
+              queryParameters: {
+                ...hostUri.queryParameters,
+                'autostart': '1',
+              },
+            ).toString();
+      nav.push(
+        MaterialPageRoute(
+          builder: (_) => GuestCallScreen(
+            handle: callId,
+            displayName: hostName,
+            hostUrlOverride: autoStartUrl,
+            guestUrlOverride: guestUrl,
+            t: _t,
+          ),
         ),
-      ),
-    );
+      );
+    }
     await SharedPref.instance.setString('room_call_pending_url', '');
     await SharedPref.instance.setString('room_call_pending_id', '');
+    await SharedPref.instance.setString('room_call_pending_guestname', '');
   }
 
   /// Tells the waiting browser guest that the host declined, so the page does
@@ -275,6 +383,7 @@ class CallController extends StateNotifier<CallControllerState> {
     await CallKitService().endCall(callId);
     await SharedPref.instance.setString('room_call_pending_url', '');
     await SharedPref.instance.setString('room_call_pending_id', '');
+    await SharedPref.instance.setString('room_call_pending_guestname', '');
     if (token.isEmpty) return;
     try {
       await http
@@ -1533,6 +1642,12 @@ class CallController extends StateNotifier<CallControllerState> {
   }
 
   void toggleMute() {
+    if (state.isBrowserRoom) {
+      final nextMute = !state.isMuted;
+      _roomCallClient?.setMuted(nextMute);
+      state = state.copyWith(isMuted: nextMute);
+      return;
+    }
     final nextMute = !state.isMuted;
     _audioPipeline.setMuted(nextMute);
     if (!state.translationEnabled ||
@@ -1550,6 +1665,11 @@ class CallController extends StateNotifier<CallControllerState> {
 
   Future<void> toggleSpeakerphone() async {
     final nextSpeaker = !state.isSpeakerphoneOn;
+    if (state.isBrowserRoom) {
+      _roomCallClient?.setSpeakerphone(nextSpeaker);
+      state = state.copyWith(isSpeakerphoneOn: nextSpeaker);
+      return;
+    }
     await _audioPipeline.setSpeakerphone(nextSpeaker);
     _webrtcClient.setSpeakerphone(nextSpeaker);
     state = state.copyWith(isSpeakerphoneOn: nextSpeaker);
@@ -1717,6 +1837,28 @@ class CallController extends StateNotifier<CallControllerState> {
     bool recordAsMissed = false,
     bool isDeclined = false,
   }) async {
+    if (state.isBrowserRoom) {
+      if (_isEndingCall) return;
+      _isEndingCall = true;
+      _callDurationTimer?.cancel();
+      _callDurationTimer = null;
+      await _roomStatusSub?.cancel();
+      _roomStatusSub = null;
+      final client = _roomCallClient;
+      _roomCallClient = null;
+      await client?.end();
+      await client?.dispose();
+      state = state.copyWith(
+        clearSession: true,
+        isBrowserRoom: false,
+        elapsedSeconds: 0,
+        clearError: true,
+        clearLastEndedCall: true,
+      );
+      _isEndingCall = false;
+      _hasNavigatedToActiveCall = false;
+      return;
+    }
     if (_isEndingCall) return;
     _isEndingCall = true;
     CallHistoryRecord? lastEndedRecord;

@@ -244,7 +244,7 @@ class _ActiveCallScreenState extends ConsumerState<ActiveCallScreen> {
                               SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  '$formattedTime • $dynamicLanguageIndicator',
+                                  '$formattedTime • ${callState.isBrowserRoom ? AppStrings.tr(ref, 'browserGuest') : dynamicLanguageIndicator}',
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: colorTheme.greyColor,
@@ -334,19 +334,20 @@ class _ActiveCallScreenState extends ConsumerState<ActiveCallScreen> {
                         ],
                       ),
                     ),
-                    IconButton(
-                      tooltip: AppStrings.tr(ref, 'geminiSettings'),
-                      onPressed: () {
-                        showGeminiLiveSettingsSheet(
-                          context,
-                          onSaved: controller.refreshSettings,
-                        );
-                      },
-                      icon: Icon(
-                        Icons.tune_rounded,
-                        color: colorTheme.greenColor,
+                    if (!callState.isBrowserRoom)
+                      IconButton(
+                        tooltip: AppStrings.tr(ref, 'geminiSettings'),
+                        onPressed: () {
+                          showGeminiLiveSettingsSheet(
+                            context,
+                            onSaved: controller.refreshSettings,
+                          );
+                        },
+                        icon: Icon(
+                          Icons.tune_rounded,
+                          color: colorTheme.greenColor,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -456,7 +457,7 @@ class _ActiveCallScreenState extends ConsumerState<ActiveCallScreen> {
                 ),
 
               // Translation Minutes Exhausted Banner with Recharge CTA
-              if (callState.isTranslationExhausted)
+              if (callState.isTranslationExhausted && !callState.isBrowserRoom)
                 Container(
                   margin: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                   padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -548,393 +549,402 @@ class _ActiveCallScreenState extends ConsumerState<ActiveCallScreen> {
                   ),
                 ),
 
+              if (callState.isBrowserRoom) const Spacer(),
+
               // 2. Gemini Live AI Status + Dynamic N x N Any-Language Switcher HUD
-              Container(
-                margin: EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                padding: EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: _borderColorForGeminiState(
-                      callState.geminiState,
-                      colorTheme.greenColor,
-                    ),
-                    width: 1.3,
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        _AnimatedVoicePulseDot(
-                          state: callState.geminiState,
-                          rmsLevel: callState.micRmsLevel,
-                          activeColor: colorTheme.greenColor,
-                        ),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  callState.geminiState.label,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color:
-                                        Theme.of(context).colorScheme.onSurface,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                              if (callState.geminiState ==
-                                  GeminiLiveState.error) ...[
-                                SizedBox(width: 8),
-                                InkWell(
-                                  onTap: () {
-                                    HapticFeedback.lightImpact();
-                                    controller.retryTranslation();
-                                  },
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Container(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.amber.shade800,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.refresh_rounded,
-                                          size: 13,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurface,
-                                        ),
-                                        SizedBox(width: 3),
-                                        Text(
-                                          AppStrings.tr(ref, 'retry'),
-                                          style: TextStyle(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        Switch(
-                          value: callState.translationEnabled,
-                          activeTrackColor: AppColors.primary,
-                          activeThumbColor:
-                              Theme.of(context).colorScheme.onSurface,
-                          onChanged: (val) {
-                            HapticFeedback.lightImpact();
-                            controller.toggleTranslationEnabled(val);
-                          },
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: 8),
-                    // Universal N x N Language Pair Selector Row (Change ANY language mid-call!)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: () async {
-                              final picked = await showUniversalLanguagePicker(
-                                context,
-                                title:
-                                    AppStrings.tr(ref, 'selectMyLanguageTitle'),
-                                selectedCode: myLang.code,
-                              );
-                              if (picked != null) {
-                                final synced =
-                                    await controller.setMyLanguage(picked.code);
-                                if (!synced && context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                          'Language applied locally (cloud sync offline).'),
-                                      duration: Duration(seconds: 2),
-                                    ),
-                                  );
-                                }
-                              }
-                            },
-                            child: Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.surface,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    AppStrings.tr(ref, 'youSpeakHear'),
-                                    style: TextStyle(
-                                      color: colorTheme.greenColor,
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    '${myLang.flagEmoji} ${myLang.nativeName}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 6),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(20),
-                            onTap: controller.swapLanguages,
-                            child: Container(
-                              padding: EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: colorTheme.greenColor
-                                    .withValues(alpha: 0.18),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.swap_horiz_rounded,
-                                color: colorTheme.greenColor,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: () async {
-                              final picked = await showUniversalLanguagePicker(
-                                context,
-                                title: AppStrings.tr(ref, 'selectPeerLanguage'),
-                                selectedCode: peerLang.code,
-                              );
-                              if (picked != null) {
-                                await controller.setPeerLanguage(picked.code);
-                              }
-                            },
-                            child: Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.surface,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    AppStrings.tr(ref, 'peerSpeaksHears'),
-                                    style: TextStyle(
-                                      color: AppColors.info,
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    '${peerLang.flagEmoji} ${peerLang.nativeName}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-
-              // 3. Live Bilingual Subtitle / Transcript Stream Area
-              Expanded(
-                child: Container(
-                  margin: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.06),
-                    ),
-                  ),
-                  child: callState.transcripts.isEmpty
-                      ? Center(
-                          child: Text(
-                            callState.translationEnabled
-                                ? AppStrings.tr(
-                                    ref,
-                                    'callSubtitleTranslated',
-                                    args: {
-                                      'my': myLang.nativeName,
-                                      'peer': peerLang.nativeName,
-                                    },
-                                  )
-                                : AppStrings.tr(ref, 'callSubtitleDirect'),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: colorTheme.greyColor,
-                              fontSize: 13,
-                            ),
-                          ),
-                        )
-                      : Stack(
-                          children: [
-                            ListView.builder(
-                              controller: _transcriptScrollController,
-                              itemCount: callState.transcripts.length,
-                              itemBuilder: (context, index) {
-                                final item = callState.transcripts[index];
-                                return _TranscriptBubbleCard(entry: item);
-                              },
-                            ),
-                            if (_userScrolledUp)
-                              PositionedDirectional(
-                                bottom: 6,
-                                end: 6,
-                                child: InkWell(
-                                  onTap: () {
-                                    setState(() => _userScrolledUp = false);
-                                    _scrollToBottom(force: true);
-                                  },
-                                  borderRadius: BorderRadius.circular(16),
-                                  child: Container(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primary,
-                                      borderRadius: BorderRadius.circular(16),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black
-                                              .withValues(alpha: 0.35),
-                                          blurRadius: 6,
-                                        ),
-                                      ],
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.arrow_downward,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface,
-                                            size: 13),
-                                        SizedBox(width: 4),
-                                        Text(
-                                          AppStrings.tr(ref, 'latest'),
-                                          style: TextStyle(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                ),
-              ),
-
-              // 5. 3-Way Audio Ducking Mode Bar
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                child: Container(
-                  padding: EdgeInsets.all(4),
+              if (!callState.isBrowserRoom)
+                Container(
+                  margin: EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  padding: EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.surfaceContainer,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: _borderColorForGeminiState(
+                        callState.geminiState,
+                        colorTheme.greenColor,
+                      ),
+                      width: 1.3,
+                    ),
                   ),
-                  child: Row(
-                    children: CallAudioMode.values.map((mode) {
-                      final selected = callState.audioMode == mode;
-                      return Expanded(
-                        child: GestureDetector(
-                          onTap: () => controller.setAudioMode(mode),
-                          child: Container(
-                            padding: EdgeInsets.symmetric(vertical: 7),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? colorTheme.greenColor
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(9),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          _AnimatedVoicePulseDot(
+                            state: callState.geminiState,
+                            rmsLevel: callState.micRmsLevel,
+                            activeColor: colorTheme.greenColor,
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    callState.geminiState.label,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                if (callState.geminiState ==
+                                    GeminiLiveState.error) ...[
+                                  SizedBox(width: 8),
+                                  InkWell(
+                                    onTap: () {
+                                      HapticFeedback.lightImpact();
+                                      controller.retryTranslation();
+                                    },
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Container(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.amber.shade800,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.refresh_rounded,
+                                            size: 13,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurface,
+                                          ),
+                                          SizedBox(width: 3),
+                                          Text(
+                                            AppStrings.tr(ref, 'retry'),
+                                            style: TextStyle(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                            child: Text(
-                              mode.label,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: selected
-                                    ? Colors.black
-                                    : Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                fontWeight: selected
-                                    ? FontWeight.bold
-                                    : FontWeight.w500,
-                                fontSize: 11.5,
+                          ),
+                          Switch(
+                            value: callState.translationEnabled,
+                            activeTrackColor: AppColors.primary,
+                            activeThumbColor:
+                                Theme.of(context).colorScheme.onSurface,
+                            onChanged: (val) {
+                              HapticFeedback.lightImpact();
+                              controller.toggleTranslationEnabled(val);
+                            },
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 8),
+                      // Universal N x N Language Pair Selector Row (Change ANY language mid-call!)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () async {
+                                final picked =
+                                    await showUniversalLanguagePicker(
+                                  context,
+                                  title: AppStrings.tr(
+                                      ref, 'selectMyLanguageTitle'),
+                                  selectedCode: myLang.code,
+                                );
+                                if (picked != null) {
+                                  final synced = await controller
+                                      .setMyLanguage(picked.code);
+                                  if (!synced && context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                            'Language applied locally (cloud sync offline).'),
+                                        duration: Duration(seconds: 2),
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                              child: Container(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.surface,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      AppStrings.tr(ref, 'youSpeakHear'),
+                                      style: TextStyle(
+                                        color: colorTheme.greenColor,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    SizedBox(height: 2),
+                                    Text(
+                                      '${myLang.flagEmoji} ${myLang.nativeName}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      );
-                    }).toList(),
+                          Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 6),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: controller.swapLanguages,
+                              child: Container(
+                                padding: EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: colorTheme.greenColor
+                                      .withValues(alpha: 0.18),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.swap_horiz_rounded,
+                                  color: colorTheme.greenColor,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () async {
+                                final picked =
+                                    await showUniversalLanguagePicker(
+                                  context,
+                                  title:
+                                      AppStrings.tr(ref, 'selectPeerLanguage'),
+                                  selectedCode: peerLang.code,
+                                );
+                                if (picked != null) {
+                                  await controller.setPeerLanguage(picked.code);
+                                }
+                              },
+                              child: Container(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.surface,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      AppStrings.tr(ref, 'peerSpeaksHears'),
+                                      style: TextStyle(
+                                        color: AppColors.info,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    SizedBox(height: 2),
+                                    Text(
+                                      '${peerLang.flagEmoji} ${peerLang.nativeName}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-              ),
+
+              // 3. Live Bilingual Subtitle / Transcript Stream Area
+              if (!callState.isBrowserRoom)
+                Expanded(
+                  child: Container(
+                    margin: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.06),
+                      ),
+                    ),
+                    child: callState.transcripts.isEmpty
+                        ? Center(
+                            child: Text(
+                              callState.translationEnabled
+                                  ? AppStrings.tr(
+                                      ref,
+                                      'callSubtitleTranslated',
+                                      args: {
+                                        'my': myLang.nativeName,
+                                        'peer': peerLang.nativeName,
+                                      },
+                                    )
+                                  : AppStrings.tr(ref, 'callSubtitleDirect'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: colorTheme.greyColor,
+                                fontSize: 13,
+                              ),
+                            ),
+                          )
+                        : Stack(
+                            children: [
+                              ListView.builder(
+                                controller: _transcriptScrollController,
+                                itemCount: callState.transcripts.length,
+                                itemBuilder: (context, index) {
+                                  final item = callState.transcripts[index];
+                                  return _TranscriptBubbleCard(entry: item);
+                                },
+                              ),
+                              if (_userScrolledUp)
+                                PositionedDirectional(
+                                  bottom: 6,
+                                  end: 6,
+                                  child: InkWell(
+                                    onTap: () {
+                                      setState(() => _userScrolledUp = false);
+                                      _scrollToBottom(force: true);
+                                    },
+                                    borderRadius: BorderRadius.circular(16),
+                                    child: Container(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary,
+                                        borderRadius: BorderRadius.circular(16),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.35),
+                                            blurRadius: 6,
+                                          ),
+                                        ],
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.arrow_downward,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface,
+                                              size: 13),
+                                          SizedBox(width: 4),
+                                          Text(
+                                            AppStrings.tr(ref, 'latest'),
+                                            style: TextStyle(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                  ),
+                ),
+
+              // 5. 3-Way Audio Ducking Mode Bar
+              if (!callState.isBrowserRoom)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                  child: Container(
+                    padding: EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surfaceContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: CallAudioMode.values.map((mode) {
+                        final selected = callState.audioMode == mode;
+                        return Expanded(
+                          child: GestureDetector(
+                            onTap: () => controller.setAudioMode(mode),
+                            child: Container(
+                              padding: EdgeInsets.symmetric(vertical: 7),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? colorTheme.greenColor
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: Text(
+                                mode.label,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: selected
+                                      ? Colors.black
+                                      : Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                  fontWeight: selected
+                                      ? FontWeight.bold
+                                      : FontWeight.w500,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
 
               // 6. Bottom Call Controls Dock
               Container(
@@ -979,19 +989,20 @@ class _ActiveCallScreenState extends ConsumerState<ActiveCallScreen> {
                       activeColor: colorTheme.greenColor,
                       onTap: controller.toggleSpeakerphone,
                     ),
-                    _CallControlButton(
-                      icon: Icons.translate_rounded,
-                      label: AppStrings.tr(
-                        ref,
-                        callState.translationEnabled
-                            ? 'translateOnBtn'
-                            : 'translateOffBtn',
+                    if (!callState.isBrowserRoom)
+                      _CallControlButton(
+                        icon: Icons.translate_rounded,
+                        label: AppStrings.tr(
+                          ref,
+                          callState.translationEnabled
+                              ? 'translateOnBtn'
+                              : 'translateOffBtn',
+                        ),
+                        isActive: callState.translationEnabled,
+                        activeColor: AppColors.info,
+                        onTap: () => controller.toggleTranslationEnabled(
+                            !callState.translationEnabled),
                       ),
-                      isActive: callState.translationEnabled,
-                      activeColor: AppColors.info,
-                      onTap: () => controller.toggleTranslationEnabled(
-                          !callState.translationEnabled),
-                    ),
                     Semantics(
                       button: true,
                       label: AppStrings.tr(ref, 'endCallBtn'),

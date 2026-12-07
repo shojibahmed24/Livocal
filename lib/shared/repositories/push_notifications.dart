@@ -183,6 +183,9 @@ Future<void> _showRoomIncomingCall(Map<String, dynamic> data) async {
           'room_call_guest_$callId', (data['guestUrl'] ?? '').toString());
       await SharedPref.instance.setString(
           'room_call_name_$callId', (data['hostName'] ?? 'Livocal').toString());
+      final guestName = (data['guestName'] ?? '').toString();
+      await SharedPref.instance
+          .setString('room_call_guestname_$callId', guestName);
       // The CallKit accept event can arrive with a different id on some OEMs.
       // Keep the latest room as a fallback so accepting still opens it.
       await SharedPref.instance.setString('room_call_pending_url', roomUrl);
@@ -190,6 +193,8 @@ Future<void> _showRoomIncomingCall(Map<String, dynamic> data) async {
           'room_call_pending_guest', (data['guestUrl'] ?? '').toString());
       await SharedPref.instance.setString(
           'room_call_pending_name', (data['hostName'] ?? 'Livocal').toString());
+      await SharedPref.instance
+          .setString('room_call_pending_guestname', guestName);
       await SharedPref.instance.setString('room_call_pending_id', callId);
     }
   } catch (e) {

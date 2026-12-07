@@ -1,0 +1,287 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:http/http.dart' as http;
+
+import 'package:livocal/features/calls/services/call_audio_pipeline.dart';
+import 'package:livocal/shared/constants/app_config.dart';
+
+enum RoomCallStatus { connecting, waiting, connected, ended, failed }
+
+/// Native host client for the browser guest room (`/ws/room`).
+///
+/// The browser guest is the WebRTC offerer. This client answers, exchanges ICE
+/// candidates over the room socket and plays the remote audio natively.
+class RoomCallClient {
+  RTCPeerConnection? _pc;
+  MediaStream? _local;
+  WebSocket? _ws;
+  RoomCallStatus _status = RoomCallStatus.connecting;
+  final StreamController<RoomCallStatus> _statusController =
+      StreamController<RoomCallStatus>.broadcast();
+  bool _closed = false;
+  bool _muted = false;
+  bool _speakerOn = true;
+  final List<RTCIceCandidate> _pendingCandidates = [];
+
+  Stream<RoomCallStatus> get statusStream => _statusController.stream;
+  RoomCallStatus get status => _status;
+  bool get isMuted => _muted;
+  bool get isSpeakerOn => _speakerOn;
+
+  Future<void> start({required String hostToken}) async {
+    _closed = false;
+    _setStatus(RoomCallStatus.connecting);
+    try {
+      final audioPipeline = CallAudioPipeline();
+      await audioPipeline.configureVoiceSession(defaultToSpeaker: true);
+      Helper.setSpeakerphoneOn(true);
+
+      _local = await navigator.mediaDevices.getUserMedia({
+        'audio': {
+          'echoCancellation': true,
+          'noiseSuppression': true,
+          'autoGainControl': true,
+          'sampleRate': 48000,
+          'channelCount': 1,
+        },
+        'video': false,
+      });
+
+      _pc = await createPeerConnection(await _iceConfiguration());
+      for (final track in _local!.getTracks()) {
+        await _pc!.addTrack(track, _local!);
+      }
+
+      _pc!.onIceCandidate = (candidate) {
+        _send({
+          'type': 'ice',
+          'candidate': {
+            'candidate': candidate.candidate,
+            'sdpMid': candidate.sdpMid,
+            'sdpMLineIndex': candidate.sdpMLineIndex,
+          },
+        });
+      };
+      _pc!.onTrack = (event) {
+        if (event.streams.isNotEmpty) {
+          _setStatus(RoomCallStatus.connected);
+        }
+      };
+      _pc!.onConnectionState = (state) {
+        if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+          _setStatus(RoomCallStatus.connected);
+        } else if (state ==
+            RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+          _setStatus(RoomCallStatus.failed);
+        }
+      };
+
+      await _connectSocket(hostToken);
+    } catch (e, st) {
+      debugPrint('[RoomCallClient] start failed: $e\n$st');
+      await _cleanup();
+      _setStatus(RoomCallStatus.failed);
+    }
+  }
+
+  Future<Map<String, dynamic>> _iceConfiguration() async {
+    try {
+      final response = await http
+          .get(Uri.parse('${AppConfig.relayHttpBaseUrl}/api/public/ice'))
+          .timeout(const Duration(seconds: 6));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data is Map && data['iceServers'] is List) {
+          return {
+            'iceServers': data['iceServers'],
+            'sdpSemantics': 'unified-plan',
+          };
+        }
+      }
+    } catch (e) {
+      debugPrint('[RoomCallClient] ICE fetch failed: $e');
+    }
+    return {
+      'iceServers': [
+        {'urls': 'stun:stun.l.google.com:19302'},
+        {'urls': 'stun:stun1.l.google.com:19302'},
+      ],
+      'sdpSemantics': 'unified-plan',
+    };
+  }
+
+  Future<void> _connectSocket(String hostToken) async {
+    final uri = Uri.parse(AppConfig.relayWsBaseUrl).replace(
+      path: '/ws/room',
+      queryParameters: {'token': hostToken},
+    );
+    final socket = await WebSocket.connect(uri.toString());
+    _ws = socket;
+    _setStatus(RoomCallStatus.waiting);
+
+    socket.listen(
+      (data) => _handleMessage(data),
+      onDone: () {
+        if (!_closed) _setStatus(RoomCallStatus.ended);
+      },
+      onError: (Object error) {
+        debugPrint('[RoomCallClient] socket error: $error');
+        if (!_closed) _setStatus(RoomCallStatus.failed);
+      },
+    );
+  }
+
+  Future<void> _handleMessage(dynamic data) async {
+    final pc = _pc;
+    if (pc == null) return;
+    late final Map<String, dynamic> message;
+    try {
+      final decoded = jsonDecode(data.toString());
+      if (decoded is! Map) return;
+      message = Map<String, dynamic>.from(decoded);
+    } catch (_) {
+      return;
+    }
+
+    switch (message['type']) {
+      case 'offer':
+        final sdp = message['sdp'];
+        if (sdp is! Map) return;
+        await pc.setRemoteDescription(
+          RTCSessionDescription(
+            sdp['sdp']?.toString() ?? '',
+            sdp['type']?.toString() ?? 'offer',
+          ),
+        );
+        await _drainPendingCandidates();
+        final answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        _send({
+          'type': 'answer',
+          'sdp': {'type': answer.type, 'sdp': answer.sdp},
+        });
+        break;
+      case 'answer':
+        final sdp = message['sdp'];
+        if (sdp is! Map) return;
+        await pc.setRemoteDescription(
+          RTCSessionDescription(
+            sdp['sdp']?.toString() ?? '',
+            sdp['type']?.toString() ?? 'answer',
+          ),
+        );
+        break;
+      case 'ice':
+        final candidate = message['candidate'];
+        if (candidate is Map) {
+          final rtcCandidate = RTCIceCandidate(
+            candidate['candidate']?.toString(),
+            candidate['sdpMid']?.toString(),
+            (candidate['sdpMLineIndex'] as num?)?.toInt(),
+          );
+          final remote = await pc.getRemoteDescription();
+          if (remote == null) {
+            _pendingCandidates.add(rtcCandidate);
+          } else {
+            await pc.addCandidate(rtcCandidate);
+          }
+        }
+        break;
+      case 'peer-joined':
+        _setStatus(RoomCallStatus.waiting);
+        break;
+      case 'peer-left':
+        _setStatus(RoomCallStatus.ended);
+        break;
+      case 'full':
+      case 'expired':
+        _setStatus(RoomCallStatus.failed);
+        break;
+      default:
+        break;
+    }
+  }
+
+  void _send(Map<String, dynamic> payload) {
+    final socket = _ws;
+    if (socket == null || socket.readyState != WebSocket.open) return;
+    socket.add(jsonEncode(payload));
+  }
+
+  Future<void> _drainPendingCandidates() async {
+    final pc = _pc;
+    if (pc == null || _pendingCandidates.isEmpty) return;
+    final pending = List<RTCIceCandidate>.from(_pendingCandidates);
+    _pendingCandidates.clear();
+    for (final candidate in pending) {
+      try {
+        await pc.addCandidate(candidate);
+      } catch (e) {
+        debugPrint('[RoomCallClient] candidate add failed: $e');
+      }
+    }
+  }
+
+  void setMuted(bool muted) {
+    _muted = muted;
+    final stream = _local;
+    if (stream == null) return;
+    for (final track in stream.getAudioTracks()) {
+      track.enabled = !muted;
+    }
+  }
+
+  void setSpeakerphone(bool enabled) {
+    _speakerOn = enabled;
+    try {
+      Helper.setSpeakerphoneOn(enabled);
+    } catch (e) {
+      debugPrint('[RoomCallClient] speaker switch failed: $e');
+    }
+  }
+
+  Future<void> end() async {
+    if (_closed) return;
+    _closed = true;
+    await _cleanup();
+    _setStatus(RoomCallStatus.ended);
+  }
+
+  Future<void> _cleanup() async {
+    try {
+      await _ws?.close();
+    } catch (_) {}
+    _ws = null;
+
+    final local = _local;
+    _local = null;
+    if (local != null) {
+      for (final track in local.getTracks()) {
+        await track.stop();
+      }
+      await local.dispose();
+    }
+
+    final pc = _pc;
+    _pc = null;
+    if (pc != null) {
+      await pc.close();
+      await pc.dispose();
+    }
+  }
+
+  void _setStatus(RoomCallStatus next) {
+    if (_status == next || _statusController.isClosed) return;
+    _status = next;
+    _statusController.add(next);
+  }
+
+  Future<void> dispose() async {
+    await _cleanup();
+    await _statusController.close();
+  }
+}
