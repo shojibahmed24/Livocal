@@ -147,21 +147,19 @@ class FreelancerProfileService {
     FreelancerProfile profile,
     bool value,
   ) async {
-    profile.published = value;
-    profile.updatedAt = DateTime.now();
-    await IsarDb.isar.writeTxn(
-      () => IsarDb.isar.freelancerProfiles.put(profile),
-    );
+    final updatedAt = DateTime.now();
     final payload = <String, dynamic>{
       if (!profile.synced) ...profile.toEditableMap(),
       'published': value,
-      'updatedAt': profile.updatedAt.toIso8601String(),
+      'updatedAt': updatedAt.toIso8601String(),
     };
     if (value) {
       payload['slug'] = profile.slug;
       payload['username'] = profile.handle;
     }
     await _profiles.doc(profile.ownerUid).set(payload, SetOptions(merge: true));
+    profile.published = value;
+    profile.updatedAt = updatedAt;
     profile.synced = true;
     await IsarDb.isar.writeTxn(
       () => IsarDb.isar.freelancerProfiles.put(profile),
