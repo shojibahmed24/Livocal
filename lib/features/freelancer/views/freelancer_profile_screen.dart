@@ -130,14 +130,7 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
   }
 
   void _openMedia() {
-    final context = _mediaKey.currentContext;
-    if (context == null) return;
-    Scrollable.ensureVisible(
-      context,
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOut,
-      alignment: 0.05,
-    );
+    _tabController.animateTo(3);
   }
 
   void _showCompletionSheet(ProfileCompletion completion) {

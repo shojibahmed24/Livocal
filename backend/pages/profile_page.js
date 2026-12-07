@@ -506,6 +506,13 @@ export function renderProfilePage({
     line-height: 1.6; -webkit-font-smoothing: antialiased;
   }
   a { color: var(--primary); }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 4px; }
+  .skip {
+    position: absolute; left: -9999px; top: 8px; z-index: 99;
+    padding: 8px 14px; border-radius: 10px;
+    background: var(--primary); color: var(--primary-ink); font-weight: 700;
+  }
+  .skip:focus { left: 12px; }
   .wrap { max-width: 880px; margin: 0 auto; padding: 22px 18px 56px; }
   .topbar { display: flex; justify-content: flex-end; gap: 10px; }
   .theme-btn {
@@ -742,13 +749,14 @@ export function renderProfilePage({
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <div class="wrap">
   <div class="topbar">
     <a class="brand" href="/">Li<em>vocal</em></a>
     <div class="top-actions">
       ${availablePill}
-      <button class="theme-btn" id="themeToggle" type="button">◐ Theme</button>
-      <button class="theme-btn" id="shareBtn" type="button">Share</button>
+      <button class="theme-btn" id="themeToggle" type="button" aria-label="Toggle theme">◐ Theme</button>
+      <button class="theme-btn" id="shareBtn" type="button" aria-label="Share profile">Share</button>
     </div>
   </div>
 
@@ -796,7 +804,7 @@ export function renderProfilePage({
   </div>
 
   <div class="profile-grid">
-    <main class="profile-main">
+    <main class="profile-main" id="main">
       ${sectionsHtml}
     </main>
 
