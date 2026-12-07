@@ -111,8 +111,61 @@ class FreelancerProfileService {
     FreelancerProfile profile,
   ) async {
     profile.slug = _generateSlug(profile.displayName);
-    await save(profile);
+    profile.updatedAt = DateTime.now();
+    await saveSlug(profile);
+    await IsarDb.isar.writeTxn(
+      () => IsarDb.isar.freelancerProfiles.put(profile),
+    );
     return profile;
+  }
+
+  /// Writes only the public identity fields. Autosave never touches these, so
+  /// a username change or regenerate action is not reverted by a stale copy.
+  static Future<void> saveSlug(FreelancerProfile profile) async {
+    final fs = FirebaseFirestore.instance;
+    await fs.runTransaction((transaction) async {
+      final claim = await transaction.get(_slugClaims.doc(profile.slug));
+      final owner = claim.exists ? (claim.data()?['uid'] ?? '') : '';
+      if (owner.isNotEmpty && owner != profile.ownerUid) {
+        throw const SlugTakenException();
+      }
+      transaction.set(_slugClaims.doc(profile.slug), {
+        'uid': profile.ownerUid,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+    await _profiles.doc(profile.ownerUid).set({
+      'slug': profile.slug,
+      'username': profile.handle,
+      'updatedAt': profile.updatedAt.toIso8601String(),
+    }, SetOptions(merge: true));
+  }
+
+  /// Explicit publish/unpublish. Writes the local profile plus the visibility
+  /// flag so a published page can never be silently taken offline by autosave.
+  static Future<void> setPublished(
+    FreelancerProfile profile,
+    bool value,
+  ) async {
+    profile.published = value;
+    profile.updatedAt = DateTime.now();
+    await IsarDb.isar.writeTxn(
+      () => IsarDb.isar.freelancerProfiles.put(profile),
+    );
+    final payload = <String, dynamic>{
+      if (!profile.synced) ...profile.toEditableMap(),
+      'published': value,
+      'updatedAt': profile.updatedAt.toIso8601String(),
+    };
+    if (value) {
+      payload['slug'] = profile.slug;
+      payload['username'] = profile.handle;
+    }
+    await _profiles.doc(profile.ownerUid).set(payload, SetOptions(merge: true));
+    profile.synced = true;
+    await IsarDb.isar.writeTxn(
+      () => IsarDb.isar.freelancerProfiles.put(profile),
+    );
   }
 
   /// Changes the public link name. Returns null on success, otherwise an
@@ -211,7 +264,9 @@ class FreelancerProfileService {
         'updatedAt': FieldValue.serverTimestamp(),
       });
     });
-    await _profiles.doc(profile.ownerUid).set(profile.toMap());
+    await _profiles
+        .doc(profile.ownerUid)
+        .set(profile.toEditableMap(), SetOptions(merge: true));
   }
 
   /// 24-char max slug: readable name part + random suffix.

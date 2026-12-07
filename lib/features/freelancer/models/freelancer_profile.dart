@@ -387,6 +387,16 @@ class FreelancerProfile {
         'updatedAt': updatedAt.toIso8601String(),
       };
 
+  /// Autosave payload: identity (`slug`/`username`) and `published` are owned
+  /// by explicit actions, so a stale local copy can never revert them.
+  Map<String, dynamic> toEditableMap() {
+    final map = toMap();
+    map.remove('slug');
+    map.remove('username');
+    map.remove('published');
+    return map;
+  }
+
   static FreelancerProfile fromMap(String ownerUid, Map<String, dynamic> map) {
     final rate = map['rate'];
     final rawSkills = map['skills'];

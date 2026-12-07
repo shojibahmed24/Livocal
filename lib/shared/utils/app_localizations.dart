@@ -8883,6 +8883,10 @@ class AppStrings {
       'reportFailed':
           "Failed to submit report. Please check your network and try again.",
       'wallpaperUpdated': "Wallpaper updated",
+      'profileLinkInactive':
+          "This link is inactive until you publish your page.",
+      'usernameSavedPublishHint':
+          "Username saved. Publish your page to make /u/{name} live.",
       'mediaTab': "Media",
       'docsTab': "Docs",
       'linksTab': "Links",
@@ -8963,6 +8967,10 @@ class AppStrings {
       'reportFailed':
           "রিপোর্ট জমা দেওয়া যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।",
       'wallpaperUpdated': "ওয়ালপেপার আপডেট হয়েছে",
+      'profileLinkInactive':
+          "আপনার পেজ পাবলিশ না করা পর্যন্ত এই লিংক কাজ করবে না।",
+      'usernameSavedPublishHint':
+          "ইউজারনেম সেভ হয়েছে। /u/{name} চালু করতে আপনার পেজ পাবলিশ করুন।",
       'mediaTab': "মিডিয়া",
       'docsTab': "ডকুমেন্ট",
       'linksTab': "লিংক",
@@ -9040,6 +9048,10 @@ class AppStrings {
       'reportSubmitted': "रिपोर्ट जमा हुई। आपकी प्रतिक्रिया के लिए धन्यवाद।",
       'reportFailed': "रिपोर्ट जमा नहीं हो सकी। नेटवर्क जाँचकर फिर कोशिश करें।",
       'wallpaperUpdated': "वॉलपेपर अपडेट हुआ",
+      'profileLinkInactive':
+          "जब तक आप अपना पेज प्रकाशित नहीं करते, यह लिंक सक्रिय नहीं रहेगा।",
+      'usernameSavedPublishHint':
+          "उपयोगकर्ता नाम सहेजा गया। /u/{name} को सक्रिय करने के लिए अपना पेज प्रकाशित करें।",
       'mediaTab': "मीडिया",
       'docsTab': "दस्तावेज़",
       'linksTab': "लिंक",
@@ -9118,6 +9130,9 @@ class AppStrings {
       'reportSubmitted': "تم إرسال البلاغ. شكرًا لملاحظاتك.",
       'reportFailed': "تعذر إرسال البلاغ. تحقق من الشبكة وحاول مرة أخرى.",
       'wallpaperUpdated': "تم تحديث الخلفية",
+      'profileLinkInactive': "هذا الرابط غير مفعّل حتى تنشر صفحتك.",
+      'usernameSavedPublishHint':
+          "تم حفظ اسم المستخدم. انشر صفحتك لتفعيل /u/{name}.",
       'mediaTab': "وسائط",
       'docsTab': "مستندات",
       'linksTab': "روابط",
@@ -9200,6 +9215,10 @@ class AppStrings {
       'reportFailed':
           "No se pudo enviar el reporte. Comprueba la red e inténtalo de nuevo.",
       'wallpaperUpdated': "Fondo actualizado",
+      'profileLinkInactive':
+          "Este enlace estará inactivo hasta que publiques tu página.",
+      'usernameSavedPublishHint':
+          "Nombre de usuario guardado. Publica tu página para activar /u/{name}.",
       'mediaTab': "Multimedia",
       'docsTab': "Documentos",
       'linksTab': "Enlaces",
@@ -9283,6 +9302,10 @@ class AppStrings {
       'reportFailed':
           "Impossible d'envoyer le signalement. Vérifiez le réseau et réessayez.",
       'wallpaperUpdated': "Fond d'écran mis à jour",
+      'profileLinkInactive':
+          "Ce lien reste inactif tant que vous n'avez pas publié votre page.",
+      'usernameSavedPublishHint':
+          "Nom d'utilisateur enregistré. Publiez votre page pour activer /u/{name}.",
       'mediaTab': "Médias",
       'docsTab': "Documents",
       'linksTab': "Liens",
@@ -9368,6 +9391,10 @@ class AppStrings {
       'reportFailed':
           "Meldung konnte nicht gesendet werden. Prüfe das Netzwerk und versuche es erneut.",
       'wallpaperUpdated': "Hintergrund aktualisiert",
+      'profileLinkInactive':
+          "Dieser Link ist inaktiv, bis du deine Seite veröffentlichst.",
+      'usernameSavedPublishHint':
+          "Benutzername gespeichert. Veröffentliche deine Seite, um /u/{name} zu aktivieren.",
       'mediaTab': "Medien",
       'docsTab': "Dokumente",
       'linksTab': "Links",

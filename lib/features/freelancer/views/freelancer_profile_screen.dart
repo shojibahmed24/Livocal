@@ -109,6 +109,24 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen> {
     if (mounted) _saved.value = false;
   }
 
+  void _onUsernameUpdated() {
+    setState(() {});
+    final profile = _profile;
+    if (profile == null || profile.published) return;
+    final lang = Localizations.localeOf(context).languageCode;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          AppStrings.get(
+            'usernameSavedPublishHint',
+            lang,
+            args: {'name': profile.handle},
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _copyLink() =>
       ProfileLinkActions.copy(context, _profile!.publicUrl, _t);
 
@@ -152,7 +170,19 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen> {
       );
       if (confirmed != true) return;
     }
-    _mutate((profile) => profile.published = value);
+    final profile = _profile;
+    if (profile == null) return;
+    setState(() => profile.published = value);
+    try {
+      await FreelancerProfileService.setPublished(profile, value);
+    } catch (e) {
+      debugPrint('[FreelancerProfile] publish failed: $e');
+      if (!mounted) return;
+      setState(() => profile.published = !value);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_t('summaryFailed'))),
+      );
+    }
   }
 
   Future<void> _regenerateSlug() async {
@@ -221,11 +251,12 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen> {
                   t: _t,
                   textColor: textColor,
                   muted: muted,
-                  onUpdated: () => setState(() {}),
+                  onUpdated: _onUsernameUpdated,
                   onCopy: _copyLink,
                   onShare: _shareLink,
                   onPreview: _preview,
                   onRegenerate: _regenerateSlug,
+                  onPublish: () => _togglePublish(true),
                   onQr: () => showProfileQrDialog(
                     context,
                     url: profile.publicUrl,

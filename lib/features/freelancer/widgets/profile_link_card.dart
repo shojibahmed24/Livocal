@@ -13,6 +13,7 @@ class ProfileLinkCard extends StatelessWidget {
   final VoidCallback onRegenerate;
   final VoidCallback onQr;
   final VoidCallback onGuestCall;
+  final VoidCallback onPublish;
 
   const ProfileLinkCard({
     super.key,
@@ -25,6 +26,7 @@ class ProfileLinkCard extends StatelessWidget {
     required this.onRegenerate,
     required this.onQr,
     required this.onGuestCall,
+    required this.onPublish,
   });
 
   @override
@@ -65,14 +67,16 @@ class ProfileLinkCard extends StatelessWidget {
                   ),
                 ),
               ),
-              InkWell(
-                onTap: onQr,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(Icons.qr_code_2_rounded, size: 17, color: muted),
+              if (published)
+                InkWell(
+                  onTap: onQr,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child:
+                        Icon(Icons.qr_code_2_rounded, size: 17, color: muted),
+                  ),
                 ),
-              ),
               if (published)
                 InkWell(
                   onTap: onRegenerate,
@@ -89,12 +93,30 @@ class ProfileLinkCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text(
-            url,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11.5, color: muted),
-          ),
+          if (published)
+            Text(
+              url,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: muted),
+            )
+          else ...[
+            Text(
+              t('profileLinkInactive'),
+              style: TextStyle(fontSize: 11.5, color: muted, height: 1.35),
+            ),
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              onPressed: onPublish,
+              icon: const Icon(Icons.public_rounded, size: 16),
+              label: Text(t('publishPage')),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ],
           if (published) ...[
             const SizedBox(height: 10),
             Wrap(

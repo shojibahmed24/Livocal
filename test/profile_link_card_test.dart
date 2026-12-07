@@ -9,6 +9,7 @@ void main() {
     late int previews;
     late int guestCalls;
     late int qrTaps;
+    late int publishes;
 
     String t(String key) => key;
 
@@ -18,6 +19,7 @@ void main() {
       previews = 0;
       guestCalls = 0;
       qrTaps = 0;
+      publishes = 0;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -31,6 +33,7 @@ void main() {
               onRegenerate: () {},
               onQr: () => qrTaps++,
               onGuestCall: () => guestCalls++,
+              onPublish: () => publishes++,
             ),
           ),
         ),
@@ -54,6 +57,15 @@ void main() {
       await pumpCard(tester, published: false);
       expect(find.text('guestCall'), findsNothing);
       expect(find.text('copyProfileLink'), findsNothing);
+      expect(find.text('profileLinkInactive'), findsOneWidget);
+    });
+
+    testWidgets('unpublished card offers a publish action', (tester) async {
+      await pumpCard(tester, published: false);
+      expect(find.widgetWithText(FilledButton, 'publishPage'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'publishPage'));
+      await tester.pump();
+      expect(publishes, 1);
     });
   });
 }

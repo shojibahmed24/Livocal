@@ -16,6 +16,7 @@ class ProfileHeader extends StatelessWidget {
   final VoidCallback onRegenerate;
   final VoidCallback onQr;
   final VoidCallback onGuestCall;
+  final VoidCallback onPublish;
   final VoidCallback onUpdated;
 
   const ProfileHeader({
@@ -25,6 +26,7 @@ class ProfileHeader extends StatelessWidget {
     required this.textColor,
     required this.muted,
     required this.onUpdated,
+    required this.onPublish,
     required this.onCopy,
     required this.onShare,
     required this.onPreview,
@@ -56,6 +58,7 @@ class ProfileHeader extends StatelessWidget {
           onRegenerate: onRegenerate,
           onQr: onQr,
           onGuestCall: onGuestCall,
+          onPublish: onPublish,
         ),
         if (profile.ratingCount > 0) ...[
           const SizedBox(height: 10),
