@@ -119,20 +119,22 @@ class InsufficientMinutesSheet extends ConsumerWidget {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: isDark
-                ? AppColors.darkSurfaceContainerHigh
-                : AppColors.lightSurfaceContainer,
+                    ? AppColors.darkSurfaceContainerHigh
+                    : AppColors.lightSurfaceContainer,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.info_outline, size: 20, color: AppColors.primary),
+                  const Icon(Icons.info_outline,
+                      size: 20, color: AppColors.primary),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       AppStrings.tr(ref, 'sameLanguageFreeNotice'),
                       style: TextStyle(
                         fontSize: 12,
-                        color: isDark ? Colors.grey[300] : const Color(0xFF3B4A54),
+                        color:
+                            isDark ? Colors.grey[300] : const Color(0xFF3B4A54),
                         height: 1.4,
                       ),
                     ),
@@ -175,7 +177,8 @@ class InsufficientMinutesSheet extends ConsumerWidget {
               icon: const Icon(Icons.flash_on_rounded, size: 20),
               label: Text(
                 AppStrings.tr(ref, 'buyMinutes'),
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                style:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
@@ -199,7 +202,8 @@ class InsufficientMinutesSheet extends ConsumerWidget {
               icon: const Icon(Icons.phone_outlined, size: 18),
               label: Text(
                 AppStrings.tr(ref, 'callFreeNoAi'),
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                style:
+                    const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               style: OutlinedButton.styleFrom(
                 foregroundColor: isDark ? Colors.white : Colors.black87,
@@ -245,7 +249,10 @@ class InsufficientMinutesSheet extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       title,
@@ -255,10 +262,12 @@ class InsufficientMinutesSheet extends ConsumerWidget {
                         color: isDark ? Colors.white : Colors.black87,
                       ),
                     ),
-                    if (isPopular) ...[
-                      const SizedBox(width: 8),
+                    if (isPopular)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.primary,
                           borderRadius: BorderRadius.circular(6),
@@ -272,7 +281,6 @@ class InsufficientMinutesSheet extends ConsumerWidget {
                           ),
                         ),
                       ),
-                    ],
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -287,12 +295,16 @@ class InsufficientMinutesSheet extends ConsumerWidget {
               ],
             ),
           ),
-          Text(
-            price,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: isDark ? Colors.white : Colors.black87,
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              price,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: isDark ? Colors.white : Colors.black87,
+              ),
             ),
           ),
         ],
