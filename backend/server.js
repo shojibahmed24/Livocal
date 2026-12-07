@@ -2807,7 +2807,7 @@ app.get('/api/room/:slug', apiLimiter, authenticateRequest, async (req, res) => 
       host.profile.displayName || 'Livocal',
       host.uid
     );
-    const hostToken = signJoinToken(room.roomId, 'host', 15 * 60);
+    const hostToken = signJoinToken(room.roomId, 'host');
     const guestToken = signJoinToken(room.roomId, 'guest');
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
@@ -11434,7 +11434,7 @@ const wss = new WebSocketServer({ noServer: true });
 async function sendRoomIncomingCallPush(room) {
   if (!firestoreDb || !messagingService || !room?.hostUid) return;
   try {
-    const hostToken = signJoinToken(room.roomId, 'host', 15 * 60);
+    const hostToken = signJoinToken(room.roomId, 'host');
     const guestToken = signJoinToken(room.roomId, 'guest');
     const slug = encodeURIComponent(room.slug || '');
     const roomUrl = slug
