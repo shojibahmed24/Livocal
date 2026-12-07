@@ -149,6 +149,7 @@ import {
 import { verifyPlayPurchase } from './services/billing/verify.js';
 import { deployFirestoreRules } from './services/deploy_rules.js';
 import { deployStorageRules } from './services/deploy_storage_rules.js';
+import { attachWsUpgradeRouter } from './services/ws_upgrade_router.js';
 import { isCloudflareIp } from './services/cloudflare_ips.js';
 import { enableFirestoreTtl } from './services/enable_ttl.js';
 import {
@@ -11423,7 +11424,7 @@ app.use((err, req, res, next) => {
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws/live-call' });
+const wss = new WebSocketServer({ noServer: true });
 
 /**
  * Wakes the freelancer's phone when a browser buyer joins their guest room.
@@ -11463,7 +11464,11 @@ async function sendRoomIncomingCallPush(room) {
 }
 
 // Browser guest-room signaling (F7.1)
-const roomWss = new WebSocketServer({ server, path: '/ws/room' });
+const roomWss = new WebSocketServer({ noServer: true });
+attachWsUpgradeRouter(server, {
+  '/ws/live-call': wss,
+  '/ws/room': roomWss,
+});
 roomWss.on('connection', async (socket, request) => {
   try {
     const url = new URL(request.url || '', 'http://localhost');

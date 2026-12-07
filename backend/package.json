@@ -17,6 +17,7 @@
     "test:rules": "node scripts/test_firestore_rules_static.js",
     "test:cloudflare": "node scripts/test_cloudflare_ips.js",
     "test:errors": "node scripts/test_error_pages.js",
+    "test:ws": "node scripts/test_ws_router.js",
     "test:refund": "node scripts/test_recharge_refund.js",
     "test:email": "node scripts/test_email.js",
     "test:languages": "node scripts/test_translation_pairs.js",
