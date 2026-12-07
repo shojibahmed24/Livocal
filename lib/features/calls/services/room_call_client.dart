@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:http/http.dart' as http;
+import 'package:permission_handler/permission_handler.dart';
 
 import 'package:livocal/features/calls/services/call_audio_pipeline.dart';
 import 'package:livocal/shared/constants/app_config.dart';
@@ -39,6 +40,11 @@ class RoomCallClient {
       final audioPipeline = CallAudioPipeline();
       await audioPipeline.configureVoiceSession(defaultToSpeaker: true);
       Helper.setSpeakerphoneOn(true);
+
+      final mic = await Permission.microphone.request();
+      if (!mic.isGranted) {
+        throw Exception('microphone_permission_denied');
+      }
 
       _local = await navigator.mediaDevices.getUserMedia({
         'audio': {
