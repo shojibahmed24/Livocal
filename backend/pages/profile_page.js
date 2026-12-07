@@ -265,6 +265,19 @@ export function renderProfilePage({
   const reviewList = reviewCards(reviews);
   const availability = nextAvailability(days);
   const bookingUrl = `/book/${encodeURIComponent(username)}`;
+  const callUrl = `/call/${encodeURIComponent(username)}`;
+  const messageUrl = `/m/${encodeURIComponent(username)}`;
+  const cvUrl = `/cv/${encodeURIComponent(username)}`;
+  const languageCount = (Array.isArray(p.languages) ? p.languages : []).length;
+  const ratingSummaryHtml = ratingCount > 0
+    ? `<div class="rating-summary">
+         <div class="rating-big">${ratingAvg.toFixed(1)}</div>
+         <div>
+           <div class="rating-stars">${'★'.repeat(Math.max(1, Math.min(5, Math.round(ratingAvg))))}</div>
+           <div class="rating-count">${ratingCount} review${ratingCount === 1 ? '' : 's'}</div>
+         </div>
+       </div>`
+    : '';
   const avatar = p.avatarUrl
     ? `<img class="avatar" src="${esc(p.avatarUrl)}" alt="${esc(name)}">`
     : `<div class="avatar avatar-fallback">${esc(initial(name))}</div>`;
@@ -308,43 +321,85 @@ export function renderProfilePage({
     .filter(Boolean)
     .join('');
 
+  const availablePill = availability
+    ? '<span class="pill available">● Available</span>'
+    : '';
+  const saveBlock = buyer
+    ? `<form method="POST" action="/buyer/saved" class="inline-save">
+         <input type="hidden" name="csrf" value="${esc(csrf)}">
+         <input type="hidden" name="hostUid" value="${esc(hostUid || profile.id || '')}">
+         <input type="hidden" name="slug" value="${esc(username)}">
+         <input type="hidden" name="action" value="save">
+         <input type="hidden" name="redirect" value="/u/${esc(username)}">
+         <button class="btn btn-ghost" type="submit">Save to my list</button>
+       </form>`
+    : `<a class="btn btn-ghost" href="/buyer/login?next=${encodeURIComponent(
+        `/u/${username}`
+      )}">Save to my list</a>`;
   const heroStyle = cover
-    ? ` style="background-image:linear-gradient(rgba(4,7,13,.72),var(--card)),url('${esc(
+    ? ` style="background-image:linear-gradient(rgba(4,7,13,.82),rgba(4,7,13,.48)),url('${esc(
         encodeURI(cover).replace(/'/g, '%27')
       )}');background-size:cover;background-position:center;"`
     : '';
 
+  const section = (kicker, title, body) =>
+    body
+      ? `<section class="card section-card">
+           <span class="section-kicker">${kicker}</span>
+           <h2>${title}</h2>
+           ${body}
+         </section>`
+      : '';
+
   const sections = {
-    about: p.bio
-      ? `<section class="card" style="margin-top:16px"><h2>About</h2><p>${esc(p.bio)}</p></section>`
-      : '',
-    experience: experience
-      ? `<section class="card" style="margin-top:16px"><h2>Experience</h2><div class="timeline">${experience}</div></section>`
-      : '',
-    services: services
-      ? `<section class="card" style="margin-top:16px"><h2>Services</h2><div class="services">${services}</div></section>`
-      : '',
-    work: work
-      ? `<section class="card" style="margin-top:16px"><h2>Work</h2><div class="work-grid">${work}</div></section>`
-      : '',
-    cases: cases
-      ? `<section class="card" style="margin-top:16px"><h2>Case studies</h2><div class="cases">${cases}</div></section>`
-      : '',
-    skills: skills
-      ? `<section class="card" style="margin-top:16px"><h2>Skills</h2><div class="chips">${skills}</div></section>`
-      : '',
-    education: education
-      ? `<section class="card" style="margin-top:16px"><h2>Education</h2><div class="timeline">${education}</div></section>`
-      : '',
-    certifications: certifications
-      ? `<section class="card" style="margin-top:16px"><h2>Certifications</h2><div class="certs">${certifications}</div></section>`
-      : '',
-    reviews: reviewList
-      ? `<section class="card" style="margin-top:16px"><h2>Recent reviews</h2><div class="reviews">${reviewList}</div></section>`
-      : '',
-    faq: faqs
-      ? `<section class="card" style="margin-top:16px"><h2>FAQ</h2><div class="faqs">${faqs}</div></section>`
-      : '',
+    about: section('Introduction', 'About', p.bio ? `<p>${esc(p.bio)}</p>` : ''),
+    experience: section(
+      'Career',
+      'Experience',
+      experience ? `<div class="timeline">${experience}</div>` : ''
+    ),
+    services: section(
+      'What I offer',
+      'Services',
+      services ? `<div class="services">${services}</div>` : ''
+    ),
+    work: section(
+      'Selected work',
+      'Work',
+      work ? `<div class="work-grid">${work}</div>` : ''
+    ),
+    cases: section(
+      'Results',
+      'Case studies',
+      cases ? `<div class="cases">${cases}</div>` : ''
+    ),
+    skills: section(
+      'Toolbox',
+      'Skills',
+      skills ? `<div class="chips">${skills}</div>` : ''
+    ),
+    education: section(
+      'Background',
+      'Education',
+      education ? `<div class="timeline">${education}</div>` : ''
+    ),
+    certifications: section(
+      'Credentials',
+      'Certifications',
+      certifications ? `<div class="certs">${certifications}</div>` : ''
+    ),
+    reviews: section(
+      'Client feedback',
+      'Reviews',
+      reviewList
+        ? `<div class="reviews-wrap">${ratingSummaryHtml}<div class="reviews">${reviewList}</div></div>`
+        : ''
+    ),
+    faq: section(
+      'Good to know',
+      'FAQ',
+      faqs ? `<div class="faqs">${faqs}</div>` : ''
+    ),
   };
   const defaultOrder = [
     'about', 'experience', 'services', 'work', 'cases', 'skills',
@@ -356,24 +411,53 @@ export function renderProfilePage({
       : defaultOrder;
   const sectionsHtml = order.map((key) => sections[key] || '').join('');
 
+  const baseOrigin = origin || 'https://livocal.app';
+  const profileUrl = `${baseOrigin}/u/${encodeURIComponent(username)}`;
+  const reviewLd = (Array.isArray(reviews) ? reviews : [])
+    .slice(0, 5)
+    .map((review) => ({
+      '@type': 'Review',
+      author: { '@type': 'Person', name: review.name || 'Client' },
+      reviewRating: {
+        '@type': 'Rating',
+        ratingValue: Number(review.rating) || 5,
+        bestRating: 5,
+      },
+      reviewBody: review.comment || undefined,
+    }));
+
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'Person',
-    name,
-    jobTitle: p.headline || undefined,
-    description: p.bio || undefined,
-    image: safeHttpUrl(p.avatarUrl) || undefined,
-    sameAs: [github, linkedin, website].filter(Boolean),
-    knowsLanguage: (Array.isArray(p.languages) ? p.languages : []).map(
-      (item) => item.code || item
-    ),
-    makesOffer: rate
-      ? {
-          '@type': 'Offer',
-          priceCurrency: p.rate?.currency || 'USD',
-          price: p.rate?.amount || undefined,
-        }
-      : undefined,
+    '@type': 'ProfilePage',
+    mainEntity: {
+      '@type': 'Person',
+      name,
+      jobTitle: p.headline || undefined,
+      description: p.bio || undefined,
+      image: safeHttpUrl(p.avatarUrl || p.coverUrl) || undefined,
+      url: profileUrl,
+      sameAs: [github, linkedin, website].filter(Boolean),
+      knowsLanguage: (Array.isArray(p.languages) ? p.languages : []).map(
+        (item) => item.code || item
+      ),
+      makesOffer: rate
+        ? {
+            '@type': 'Offer',
+            priceCurrency: p.rate?.currency || 'USD',
+            price: p.rate?.amount || undefined,
+          }
+        : undefined,
+      aggregateRating:
+        ratingCount > 0
+          ? {
+              '@type': 'AggregateRating',
+              ratingValue: ratingAvg,
+              reviewCount: ratingCount,
+              bestRating: 5,
+            }
+          : undefined,
+      review: reviewLd.length > 0 ? reviewLd : undefined,
+    },
   };
 
   return `<!DOCTYPE html>
@@ -389,11 +473,11 @@ export function renderProfilePage({
 <meta property="og:description" content="${esc(p.bio || headline)}">
 <meta property="og:url" content="${esc(origin || '')}/u/${esc(username)}">
 <meta property="og:image" content="${esc(
-    p.avatarUrl || `${origin || ''}/static/og-image.png`
+    p.coverUrl || p.avatarUrl || `${origin || ''}/static/og-image.png`
   )}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${esc(
-    p.avatarUrl || `${origin || ''}/static/og-image.png`
+    p.coverUrl || p.avatarUrl || `${origin || ''}/static/og-image.png`
   )}">
 <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
 <script>
@@ -561,66 +645,207 @@ export function renderProfilePage({
     .case.reverse .case-media { order: 2; }
     h1 { font-size: 25px; }
   }
+  /* Premium storefront */
+  .topbar { align-items: center; justify-content: space-between; }
+  .brand {
+    font-size: 18px; font-weight: 800; letter-spacing: -0.4px;
+    color: var(--text); text-decoration: none;
+  }
+  .brand em { color: var(--primary); font-style: normal; }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .pill.available { background: rgba(52,211,153,.12); color: var(--primary); border-color: rgba(52,211,153,.35); }
+  .hero {
+    position: relative; overflow: hidden; min-height: 220px;
+    background-color: var(--card); background-size: cover; background-position: center;
+    border-radius: 26px; padding: 30px;
+    border: 1px solid var(--border); box-shadow: var(--shadow);
+  }
+  .hero .avatar {
+    width: 112px; height: 112px; border-radius: 28px;
+    border: 2px solid var(--card); box-shadow: 0 12px 30px rgba(0,0,0,.28);
+  }
+  .hero-copy { flex: 1; min-width: 0; }
+  .hero--cover h1, .hero--cover .headline { color: #fff; }
+  .hero--cover .pill.neutral {
+    color: #e8eef7; border-color: rgba(255,255,255,.22);
+    background: rgba(255,255,255,.10);
+  }
+  .hero--cover .stats .stat strong { color: #fff; }
+  .hero--cover .stats .stat span { color: rgba(255,255,255,.68); }
+  .hero h1 { font-size: 36px; line-height: 1.08; letter-spacing: -0.8px; }
+  .hero .headline { font-size: 15px; line-height: 1.45; }
+  .cta-main, .cta-secondary { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+  .cta-main { margin-top: 18px; }
+  .cta-secondary { margin-top: 10px; }
+  .cta-secondary .social { padding: 8px 11px; font-size: 11.5px; }
+  .socials { display: flex; flex-wrap: wrap; gap: 7px; }
+  .trust-bar {
+    display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center;
+    margin-top: 14px; padding: 12px 18px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px;
+  }
+  .trust-item { display: flex; align-items: baseline; gap: 6px; }
+  .trust-item strong { font-size: 14px; color: var(--text); }
+  .trust-item span { font-size: 10.5px; color: var(--muted); }
+  .profile-grid {
+    display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+    gap: 18px; margin-top: 18px; align-items: start;
+  }
+  .profile-main { min-width: 0; }
+  .profile-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 16px; }
+  .side-card { padding: 16px; }
+  .side-card h2 { margin-bottom: 8px; }
+  .side-card .rate { font-size: 30px; }
+  .rate-note { margin-top: 4px; font-size: 11px; color: var(--muted); }
+  .side-cta { display: flex; flex-direction: column; gap: 8px; background: linear-gradient(150deg, var(--card-2), var(--card)); }
+  .side-cta strong { font-size: 14px; }
+  .side-cta .btn { width: 100%; padding: 11px 12px; font-size: 12.5px; }
+  .section-card { margin-top: 16px; padding: 20px; }
+  .section-kicker {
+    display: block; font-size: 10px; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--primary); font-weight: 800;
+    margin-bottom: 4px;
+  }
+  .section-card h2 { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; margin: 0 0 14px; color: var(--text); text-transform: none; }
+  .section-card p { font-size: 13.5px; line-height: 1.7; }
+  .reviews-wrap { display: grid; gap: 14px; }
+  .rating-summary { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--border); }
+  .rating-big { font-size: 40px; font-weight: 800; color: var(--text); line-height: 1; }
+  .rating-stars { color: #fbbf24; letter-spacing: 2px; font-size: 15px; }
+  .rating-count { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .footer-cta { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
+  .footer-cta strong { color: var(--text); font-size: 15px; }
+  .footer-cta span, .footer-note { font-size: 11.5px; color: var(--muted); }
+  .mobile-cta { display: none; }
+  @media (max-width: 900px) {
+    .profile-grid { grid-template-columns: 1fr; }
+    .profile-side { position: static; order: -1; }
+  }
+  @media (max-width: 640px) {
+    .wrap { padding-bottom: 96px; }
+    .brand { font-size: 16px; }
+    .top-actions .pill.available { display: none; }
+    .hero { padding: 22px 18px; min-height: 0; }
+    .hero .avatar { width: 92px; height: 92px; border-radius: 24px; }
+    .hero h1 { font-size: 27px; }
+    .cta-main .btn, .cta-secondary .btn { flex: 1 1 auto; }
+    .trust-bar { justify-content: center; }
+    .mobile-cta {
+      display: flex; gap: 9px; position: fixed; left: 12px; right: 12px; bottom: 12px;
+      padding: 8px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; box-shadow: var(--shadow); z-index: 20;
+    }
+    .mobile-cta .btn { flex: 1; padding: 11px 10px; font-size: 12.5px; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="topbar">
-    <button class="theme-btn" id="themeToggle" type="button">◐ Theme</button>
+    <a class="brand" href="/">Li<em>vocal</em></a>
+    <div class="top-actions">
+      ${availablePill}
+      <button class="theme-btn" id="themeToggle" type="button">◐ Theme</button>
+      <button class="theme-btn" id="shareBtn" type="button">Share</button>
+    </div>
   </div>
 
-  <header class="hero"${heroStyle}>
+  <header class="hero${cover ? ' hero--cover' : ''}"${heroStyle}>
     ${avatar}
-    <div>
+    <div class="hero-copy">
       <h1>${esc(name)}</h1>
       <p class="headline">${esc(headline)}</p>
       <div class="meta">
         ${verified ? '<span class="pill">✓ Verified</span>' : ''}
         ${ratingCount > 0 ? `<span class="pill neutral">★ ${ratingAvg.toFixed(1)} · ${ratingCount}</span>` : ''}
-        ${languages ? `<span class="pill neutral">${languages.split('</span>').length - 1} languages</span>` : ''}
+        ${languageCount > 0 ? `<span class="pill neutral">${languageCount} languages</span>` : ''}
         ${responsePill}
       </div>
       ${stats ? `<div class="stats">${stats}</div>` : ''}
-      <div class="cta-row">
+      <div class="cta-main">
         <a class="btn btn-primary" href="${bookingUrl}">Book a call</a>
-        <a class="btn btn-ghost" href="/call/${esc(username)}">Call in browser</a>
-        ${
-          buyer
-            ? `<form method="POST" action="/buyer/saved" class="inline-save">
-                 <input type="hidden" name="csrf" value="${esc(csrf)}">
-                 <input type="hidden" name="hostUid" value="${esc(hostUid || profile.id || '')}">
-                 <input type="hidden" name="slug" value="${esc(username)}">
-                 <input type="hidden" name="action" value="save">
-                 <input type="hidden" name="redirect" value="/u/${esc(username)}">
-                 <button class="btn btn-ghost" type="submit">Save to my list</button>
-               </form>`
-            : `<a class="btn btn-ghost" href="/buyer/login?next=${encodeURIComponent(`/u/${username}`)}">Save to my list</a>`
-        }
-        <button class="btn btn-ghost" id="shareBtn" type="button">Share profile</button>
-        <a class="btn btn-ghost" href="/m/${esc(username)}">Message</a>
-        <a class="btn btn-ghost" href="/cv/${esc(username)}">View CV</a>
+        <a class="btn btn-ghost" href="${callUrl}">Call in browser</a>
+        <a class="btn btn-ghost" href="${messageUrl}">Message</a>
+      </div>
+      <div class="cta-secondary">
+        ${saveBlock}
         ${socials}
       </div>
     </div>
   </header>
 
-  <main>
-    <div class="grid">
-      <section class="card">
-        <h2>Rate</h2>
+  <div class="trust-bar">
+    ${
+      ratingCount > 0
+        ? `<div class="trust-item"><strong>★ ${ratingAvg.toFixed(1)}</strong><span>${ratingCount} reviews</span></div>`
+        : ''
+    }
+    ${
+      languageCount > 0
+        ? `<div class="trust-item"><strong>${languageCount}</strong><span>languages</span></div>`
+        : ''
+    }
+    ${
+      Number(p.projectsDone) > 0
+        ? `<div class="trust-item"><strong>${esc(p.projectsDone)}+</strong><span>projects</span></div>`
+        : ''
+    }
+    ${responsePill ? `<div class="trust-item">${responsePill}</div>` : ''}
+  </div>
+
+  <div class="profile-grid">
+    <main class="profile-main">
+      ${sectionsHtml}
+    </main>
+
+    <aside class="profile-side">
+      <section class="card side-card">
+        <span class="section-kicker">Pricing</span>
         <div class="rate">${rate || 'Ask for a quote'}</div>
-        ${availability}
+        <div class="rate-note">${rate ? 'Starting rate' : 'Custom quote'}</div>
       </section>
-      <section class="card">
-        <h2>Languages</h2>
+
+      <section class="card side-card">
+        <span class="section-kicker">Availability</span>
+        <h2>Next open</h2>
+        ${availability || '<p class="muted">Message to schedule.</p>'}
+      </section>
+
+      <section class="card side-card">
+        <span class="section-kicker">Languages</span>
         <div class="chips">${languages || '<span class="chip">English</span>'}</div>
       </section>
+
+      <section class="card side-card">
+        <span class="section-kicker">Links</span>
+        <div class="socials">
+          <a class="social" href="${cvUrl}">View CV</a>
+          ${socials}
+        </div>
+      </section>
+
+      <section class="card side-card side-cta">
+        <strong>Work with ${esc(name)}</strong>
+        <a class="btn btn-primary" href="${bookingUrl}">Book a call</a>
+        <a class="btn btn-ghost" href="${callUrl}">Call in browser</a>
+      </section>
+    </aside>
+  </div>
+
+  <footer>
+    <div class="footer-cta">
+      <strong>Work with ${esc(name)}</strong>
+      <span>Book a call or talk in the browser.</span>
     </div>
+    <div class="footer-note">Powered by Livocal · live voice translation for freelancers</div>
+  </footer>
+</div>
 
-    ${sectionsHtml}
-  </main>
-
-  <footer>Powered by Livocal · live voice translation for freelancers</footer>
+<div class="mobile-cta">
+  <a class="btn btn-primary" href="${bookingUrl}">Book a call</a>
+  <a class="btn btn-ghost" href="${callUrl}">Call</a>
 </div>
 <script>
   document.getElementById('themeToggle').addEventListener('click', function () {
@@ -630,7 +855,7 @@ export function renderProfilePage({
     try { localStorage.setItem('livocal-theme', next); } catch (e) {}
   });
   document.getElementById('shareBtn').addEventListener('click', async function () {
-    var data = { title: ${JSON.stringify(name)}, text: ${JSON.stringify(headline)}, url: location.href };
+    var data = { title: ${JSON.stringify(name).replace(/</g, '\\u003c')}, text: ${JSON.stringify(headline).replace(/</g, '\\u003c')}, url: location.href };
     try {
       if (navigator.share) { await navigator.share(data); return; }
       await navigator.clipboard.writeText(location.href);

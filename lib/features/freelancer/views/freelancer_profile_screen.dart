@@ -5,13 +5,18 @@ import 'package:flutter/services.dart';
 
 import 'package:livocal/features/freelancer/models/freelancer_profile.dart';
 import 'package:livocal/features/freelancer/services/freelancer_profile_service.dart';
+import 'package:livocal/features/freelancer/services/profile_completion.dart';
 import 'package:livocal/features/freelancer/views/guest_call_screen.dart';
+import 'package:livocal/features/freelancer/widgets/profile_completion_card.dart';
 import 'package:livocal/features/freelancer/widgets/profile_sections.dart';
 import 'package:livocal/features/freelancer/widgets/profile_form_fields.dart';
 import 'package:livocal/features/freelancer/widgets/profile_header.dart';
+import 'package:livocal/features/freelancer/widgets/profile_hero.dart';
 import 'package:livocal/features/freelancer/widgets/profile_link_actions.dart';
+import 'package:livocal/features/freelancer/widgets/profile_preview_sheet.dart';
 import 'package:livocal/features/freelancer/widgets/profile_qr_dialog.dart';
 import 'package:livocal/features/freelancer/widgets/profile_pro_fields.dart';
+import 'package:livocal/features/freelancer/widgets/profile_section_card.dart';
 import 'package:livocal/features/freelancer/widgets/regenerate_confirm.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
@@ -28,7 +33,8 @@ class FreelancerProfileScreen extends StatefulWidget {
       _FreelancerProfileScreenState();
 }
 
-class _FreelancerProfileScreenState extends State<FreelancerProfileScreen> {
+class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _displayNameCtrl = TextEditingController();
   final TextEditingController _headlineCtrl = TextEditingController();
   final TextEditingController _bioCtrl = TextEditingController();
@@ -36,6 +42,8 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen> {
 
   FreelancerProfile? _profile;
   Timer? _saveTimer;
+  final GlobalKey _mediaKey = GlobalKey();
+  late final TabController _tabController;
 
   /// Kept outside setState: the form must not rebuild on autosave, otherwise
   /// the focused field would be recreated and the keyboard would close.
@@ -44,6 +52,7 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen> {
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 4, vsync: this);
     _load();
   }
 
@@ -52,6 +61,7 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen> {
     final pendingSave = _saveTimer?.isActive ?? false;
     _saveTimer?.cancel();
     if (pendingSave) unawaited(_persist());
+    _tabController.dispose();
     _saved.dispose();
     _displayNameCtrl.dispose();
     _headlineCtrl.dispose();
@@ -109,6 +119,92 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen> {
     if (mounted) _saved.value = false;
   }
 
+  Future<void> _onPrimaryAction() async {
+    final profile = _profile;
+    if (profile == null) return;
+    if (!profile.published) {
+      await _togglePublish(true);
+      return;
+    }
+    await _persist();
+  }
+
+  void _openMedia() {
+    final context = _mediaKey.currentContext;
+    if (context == null) return;
+    Scrollable.ensureVisible(
+      context,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOut,
+      alignment: 0.05,
+    );
+  }
+
+  void _showCompletionSheet(ProfileCompletion completion) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _t('profileStrength'),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ...completion.items.map(
+                  (item) => ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      item.done
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      size: 20,
+                      color: item.done
+                          ? AppColors.primary
+                          : (isDark ? Colors.white38 : Colors.black38),
+                    ),
+                    title: Text(
+                      _t(item.labelKey),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight:
+                            item.done ? FontWeight.w500 : FontWeight.w700,
+                      ),
+                    ),
+                    trailing: item.done
+                        ? null
+                        : Text(
+                            _t('fixNow'),
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _onUsernameUpdated() {
     setState(() {});
     final profile = _profile;
@@ -133,7 +229,11 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen> {
   Future<void> _shareLink() =>
       ProfileLinkActions.share(_profile!.publicUrl, _profile!.displayName);
 
-  Future<void> _preview() => ProfileLinkActions.open(_profile!.publicUrl);
+  Future<void> _preview() {
+    final profile = _profile;
+    if (profile == null) return Future<void>.value();
+    return showProfilePreviewSheet(context, profile: profile, t: _t);
+  }
 
   Future<void> _openGuestCall() async {
     final profile = _profile;
@@ -194,6 +294,14 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen> {
     if (mounted) setState(() {});
   }
 
+  Widget _tabList(List<Widget> children) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 120),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: children,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -237,80 +345,257 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen> {
       ),
       body: profile == null
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              children: [
-                Text(
-                  _t('freelancerProfileSub'),
-                  style: TextStyle(fontSize: 12.5, color: muted),
-                ),
-                const SizedBox(height: 12),
-                ProfileHeader(
-                  profile: profile,
-                  t: _t,
-                  textColor: textColor,
-                  muted: muted,
-                  onUpdated: _onUsernameUpdated,
-                  onCopy: _copyLink,
-                  onShare: _shareLink,
-                  onPreview: _preview,
-                  onRegenerate: _regenerateSlug,
-                  onPublish: () => _togglePublish(true),
-                  onQr: () => showProfileQrDialog(
-                    context,
-                    url: profile.publicUrl,
-                    name: profile.displayName,
-                    t: _t,
-                  ),
-                  onGuestCall: _openGuestCall,
-                ),
-                const SizedBox(height: 18),
-                ProfileFormFields(
-                  profile: profile,
-                  displayNameCtrl: _displayNameCtrl,
-                  headlineCtrl: _headlineCtrl,
-                  bioCtrl: _bioCtrl,
-                  rateCtrl: _rateCtrl,
-                  t: _t,
-                  mutate: _mutate,
-                ),
-                const SizedBox(height: 16),
-                // No ValueKey here: autosave changes updatedAt on every save,
-                // and a changing key would recreate the fields (keyboard closes).
-                ProfileProFields(
-                  profile: profile,
-                  t: _t,
-                  mutate: _mutate,
-                ),
-                const SizedBox(height: 10),
-                ProfileSections(
-                  profile: profile,
-                  t: _t,
-                  textColor: textColor,
-                  muted: muted,
-                  mutate: _mutate,
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: profile.published,
-                  onChanged: _togglePublish,
-                  activeThumbColor: AppColors.primary,
-                  title: Text(
-                    _t('publishPage'),
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: textColor,
+          : NestedScrollView(
+              headerSliverBuilder: (context, innerBoxIsScrolled) => [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Column(
+                      children: [
+                        ProfileHero(
+                          profile: profile,
+                          t: _t,
+                          onPreview: _preview,
+                          onShare: _shareLink,
+                          onQr: () => showProfileQrDialog(
+                            context,
+                            url: profile.publicUrl,
+                            name: profile.displayName,
+                            t: _t,
+                          ),
+                          onGuestCall: _openGuestCall,
+                          onEditMedia: _openMedia,
+                        ),
+                        const SizedBox(height: 12),
+                        ProfileCompletionCard(
+                          completion: ProfileCompletion.compute(profile),
+                          t: _t,
+                          onFix: () => _showCompletionSheet(
+                            ProfileCompletion.compute(profile),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        ProfileHeader(
+                          profile: profile,
+                          t: _t,
+                          textColor: textColor,
+                          muted: muted,
+                          onUpdated: _onUsernameUpdated,
+                          onCopy: _copyLink,
+                          onShare: _shareLink,
+                          onPreview: _preview,
+                          onRegenerate: _regenerateSlug,
+                          onPublish: () => _togglePublish(true),
+                          onQr: () => showProfileQrDialog(
+                            context,
+                            url: profile.publicUrl,
+                            name: profile.displayName,
+                            t: _t,
+                          ),
+                          onGuestCall: _openGuestCall,
+                        ),
+                      ],
                     ),
                   ),
-                  subtitle: Text(
-                    _t('publishSub'),
-                    style: TextStyle(fontSize: 11.5, color: muted),
+                ),
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _ProfileTabBarDelegate(
+                    background: Theme.of(context).scaffoldBackgroundColor,
+                    tabBar: TabBar(
+                      controller: _tabController,
+                      labelColor: AppColors.primary,
+                      unselectedLabelColor: muted,
+                      indicatorColor: AppColors.primary,
+                      indicatorSize: TabBarIndicatorSize.label,
+                      dividerColor: Colors.transparent,
+                      labelStyle: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      unselectedLabelStyle: const TextStyle(fontSize: 12.5),
+                      tabs: [
+                        Tab(text: _t('tabAbout')),
+                        Tab(text: _t('tabWork')),
+                        Tab(text: _t('tabServices')),
+                        Tab(text: _t('tabStyle')),
+                      ],
+                    ),
                   ),
                 ),
               ],
+              body: TabBarView(
+                controller: _tabController,
+                children: [
+                  _tabList([
+                    ProfileSectionCard(
+                      icon: Icons.person_outline_rounded,
+                      title: _t('tabAbout'),
+                      child: ProfileFormFields(
+                        profile: profile,
+                        displayNameCtrl: _displayNameCtrl,
+                        headlineCtrl: _headlineCtrl,
+                        bioCtrl: _bioCtrl,
+                        rateCtrl: _rateCtrl,
+                        t: _t,
+                        mutate: _mutate,
+                      ),
+                    ),
+                  ]),
+                  _tabList([
+                    ProfileSections(
+                      profile: profile,
+                      t: _t,
+                      textColor: textColor,
+                      muted: muted,
+                      mutate: _mutate,
+                      visible: const {
+                        'experience',
+                        'education',
+                        'certifications',
+                        'cases',
+                        'portfolio',
+                      },
+                    ),
+                  ]),
+                  _tabList([
+                    ProfileSections(
+                      profile: profile,
+                      t: _t,
+                      textColor: textColor,
+                      muted: muted,
+                      mutate: _mutate,
+                      visible: const {'services', 'faq'},
+                    ),
+                  ]),
+                  _tabList([
+                    ProfileSectionCard(
+                      icon: Icons.photo_library_outlined,
+                      title: _t('mediaLabel'),
+                      child: KeyedSubtree(
+                        key: _mediaKey,
+                        child: ProfileProFields(
+                          profile: profile,
+                          t: _t,
+                          mutate: _mutate,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ProfileSections(
+                      profile: profile,
+                      t: _t,
+                      textColor: textColor,
+                      muted: muted,
+                      mutate: _mutate,
+                      visible: const {'accent', 'order'},
+                    ),
+                  ]),
+                ],
+              ),
+            ),
+      bottomNavigationBar: profile == null
+          ? null
+          : SafeArea(
+              top: false,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.darkSurface : Colors.white,
+                  border: Border(
+                    top: BorderSide(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _preview,
+                        icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                        label: Text(
+                          _t('previewPublicPage'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 46),
+                          foregroundColor: textColor,
+                          side: BorderSide(
+                            color: isDark
+                                ? Colors.white24
+                                : const Color(0xFFCBD5E1),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _onPrimaryAction,
+                        icon: Icon(
+                          profile.published
+                              ? Icons.check_rounded
+                              : Icons.public_rounded,
+                          size: 17,
+                        ),
+                        label: Text(
+                          profile.published
+                              ? _t('updateProfile')
+                              : _t('publishNow'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 46),
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
     );
+  }
+}
+
+class _ProfileTabBarDelegate extends SliverPersistentHeaderDelegate {
+  final TabBar tabBar;
+  final Color background;
+
+  const _ProfileTabBarDelegate({
+    required this.tabBar,
+    required this.background,
+  });
+
+  @override
+  double get minExtent => 52;
+
+  @override
+  double get maxExtent => 52;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return Container(
+      color: background,
+      alignment: Alignment.center,
+      child: tabBar,
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _ProfileTabBarDelegate oldDelegate) {
+    return oldDelegate.tabBar != tabBar || oldDelegate.background != background;
   }
 }

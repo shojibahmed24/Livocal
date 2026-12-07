@@ -60,53 +60,6 @@ class ProfileHeader extends StatelessWidget {
           onGuestCall: onGuestCall,
           onPublish: onPublish,
         ),
-        if (profile.ratingCount > 0) ...[
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              const Icon(Icons.star_rounded, size: 17, color: Colors.amber),
-              const SizedBox(width: 4),
-              Text(
-                '${profile.ratingAvg.toStringAsFixed(1)} · '
-                '${profile.ratingCount}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: textColor,
-                ),
-              ),
-              if (profile.viewCount > 0) ...[
-                const SizedBox(width: 12),
-                Icon(Icons.visibility_outlined, size: 14, color: muted),
-                const SizedBox(width: 3),
-                Text(
-                  '${profile.viewCount}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: muted,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ] else if (profile.viewCount > 0) ...[
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Icon(Icons.visibility_outlined, size: 14, color: muted),
-              const SizedBox(width: 4),
-              Text(
-                '${profile.viewCount}',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: muted,
-                ),
-              ),
-            ],
-          ),
-        ],
       ],
     );
   }

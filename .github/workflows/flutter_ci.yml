@@ -65,6 +65,7 @@ jobs:
           npm run test:cloudflare
           npm run test:errors
           npm run test:ws
+          npm run test:profile
           npm run test:packs
           npm run test:pricing
           npm run test:play
