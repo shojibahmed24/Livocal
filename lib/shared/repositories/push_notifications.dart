@@ -183,6 +183,14 @@ Future<void> _showRoomIncomingCall(Map<String, dynamic> data) async {
           'room_call_guest_$callId', (data['guestUrl'] ?? '').toString());
       await SharedPref.instance.setString(
           'room_call_name_$callId', (data['hostName'] ?? 'Livocal').toString());
+      // The CallKit accept event can arrive with a different id on some OEMs.
+      // Keep the latest room as a fallback so accepting still opens it.
+      await SharedPref.instance.setString('room_call_pending_url', roomUrl);
+      await SharedPref.instance.setString(
+          'room_call_pending_guest', (data['guestUrl'] ?? '').toString());
+      await SharedPref.instance.setString(
+          'room_call_pending_name', (data['hostName'] ?? 'Livocal').toString());
+      await SharedPref.instance.setString('room_call_pending_id', callId);
     }
   } catch (e) {
     debugPrint('[PushNotificationsRepo] room call cache error: $e');
@@ -196,8 +204,7 @@ Future<void> _showRoomIncomingCall(Map<String, dynamic> data) async {
       subtitle: 'Guest call from your profile',
     );
   } catch (e, st) {
-    debugPrint(
-        '[PushNotificationsRepo] room CallKit show error: $e\n$st');
+    debugPrint('[PushNotificationsRepo] room CallKit show error: $e\n$st');
   }
 }
 

@@ -64,8 +64,7 @@ class _GuestCallScreenState extends State<GuestCallScreen> {
     super.dispose();
   }
 
-  String get _apiUrl =>
-      '${AppConfig.relayHttpBaseUrl}/api/room/'
+  String get _apiUrl => '${AppConfig.relayHttpBaseUrl}/api/room/'
       '${Uri.encodeComponent(widget.handle)}';
 
   Future<void> _prepare() async {
@@ -137,6 +136,8 @@ class _GuestCallScreenState extends State<GuestCallScreen> {
     );
   }
 
+  bool get _isIncoming => widget.hostUrlOverride != null;
+
   @override
   Widget build(BuildContext context) {
     final guestUrl = _guestUrl;
@@ -147,62 +148,72 @@ class _GuestCallScreenState extends State<GuestCallScreen> {
           '${widget.t('guestCall')} · ${widget.displayName}',
           style: const TextStyle(fontSize: 15),
         ),
+        actions: [
+          if (_isIncoming)
+            IconButton(
+              tooltip: widget.t('endCall'),
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.call_end_rounded, color: Colors.redAccent),
+            ),
+        ],
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.t('guestCallIntro'),
-                  style: const TextStyle(fontSize: 11.5, color: Colors.white70),
-                ),
-                if (guestUrl != null) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0A1220),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.white12),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            guestUrl,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: Colors.white70,
+          if (!_isIncoming)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.t('guestCallIntro'),
+                    style:
+                        const TextStyle(fontSize: 11.5, color: Colors.white70),
+                  ),
+                  if (guestUrl != null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0A1220),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              guestUrl,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.white70,
+                              ),
                             ),
                           ),
-                        ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          tooltip: widget.t('copyGuestLink'),
-                          onPressed: _copy,
-                          icon: const Icon(Icons.copy_rounded, size: 17),
-                        ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => Share.share(
-                            guestUrl,
-                            subject: widget.displayName,
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: widget.t('copyGuestLink'),
+                            onPressed: _copy,
+                            icon: const Icon(Icons.copy_rounded, size: 17),
                           ),
-                          icon: const Icon(Icons.share_outlined, size: 17),
-                        ),
-                      ],
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => Share.share(
+                              guestUrl,
+                              subject: widget.displayName,
+                            ),
+                            icon: const Icon(Icons.share_outlined, size: 17),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
           Expanded(child: _body()),
         ],
       ),

@@ -97,6 +97,11 @@ class _HomePageState extends ConsumerState<HomePage>
 
   @override
   void initState() {
+    // Create the call controller before any call UI exists. CallKit accept
+    // events are delivered to this controller, and TabBarView builds the Calls
+    // tab lazily — without this an accepted browser-guest ring would be lost.
+    ref.read(callControllerProvider);
+
     final firestore = ref.read(firebaseFirestoreRepositoryProvider);
     firestore.setActivityStatus(
       userId: widget.user.id,

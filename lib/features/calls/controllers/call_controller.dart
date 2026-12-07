@@ -199,12 +199,28 @@ class CallController extends StateNotifier<CallControllerState> {
   /// A CallKit accept for a browser guest room is not a Firestore call
   /// session: open the owner-only host page stored by the push handler.
   Future<void> openBrowserGuestRoom(String callId) async {
-    final hostUrl =
-        SharedPref.instance.getString('room_call_url_$callId') ?? '';
-    final guestUrl =
+    var hostUrl = SharedPref.instance.getString('room_call_url_$callId') ?? '';
+    var guestUrl =
         SharedPref.instance.getString('room_call_guest_$callId') ?? '';
-    final hostName =
+    var hostName =
         SharedPref.instance.getString('room_call_name_$callId') ?? 'Livocal';
+
+    // Some OEMs deliver the CallKit event with a different id. Fall back to the
+    // last pending room saved by the push handler so accept still works.
+    if (hostUrl.isEmpty) {
+      final pendingUrl =
+          SharedPref.instance.getString('room_call_pending_url') ?? '';
+      final pendingId =
+          SharedPref.instance.getString('room_call_pending_id') ?? '';
+      if (pendingUrl.isNotEmpty && (pendingId.isEmpty || pendingId == callId)) {
+        hostUrl = pendingUrl;
+        guestUrl =
+            SharedPref.instance.getString('room_call_pending_guest') ?? '';
+        hostName = SharedPref.instance.getString('room_call_pending_name') ??
+            'Livocal';
+      }
+    }
+
     await CallKitService().endCall(callId);
     if (GuestCallScreen.activeRoomId == callId) {
       // The host room is already open; accepting just returns to it.
@@ -212,8 +228,26 @@ class CallController extends StateNotifier<CallControllerState> {
     }
     if (hostUrl.isEmpty) {
       debugPrint('[CallController] room call $callId has no cached host URL');
+      final ctx = appNavigatorKey.currentContext;
+      if (ctx != null && ctx.mounted) {
+        ScaffoldMessenger.of(ctx).showSnackBar(
+          SnackBar(
+            content:
+                Text(AppStrings.get('guestCallUnavailable', _currentAppLang)),
+          ),
+        );
+      }
       return;
     }
+    final hostUri = Uri.tryParse(hostUrl);
+    final autoStartUrl = hostUri == null
+        ? hostUrl
+        : hostUri.replace(
+            queryParameters: {
+              ...hostUri.queryParameters,
+              'autostart': '1',
+            },
+          ).toString();
     final nav = appNavigatorKey.currentState;
     if (nav == null) return;
     nav.push(
@@ -221,28 +255,35 @@ class CallController extends StateNotifier<CallControllerState> {
         builder: (_) => GuestCallScreen(
           handle: callId,
           displayName: hostName,
-          hostUrlOverride: hostUrl,
+          hostUrlOverride: autoStartUrl,
           guestUrlOverride: guestUrl,
           t: _t,
         ),
       ),
     );
+    await SharedPref.instance.setString('room_call_pending_url', '');
+    await SharedPref.instance.setString('room_call_pending_id', '');
   }
 
   /// Tells the waiting browser guest that the host declined, so the page does
   /// not sit on "Ringing…" forever.
   Future<void> declineBrowserGuestRoom(String callId) async {
-    final hostUrl =
-        SharedPref.instance.getString('room_call_url_$callId') ?? '';
+    final hostUrl = SharedPref.instance.getString('room_call_url_$callId') ??
+        SharedPref.instance.getString('room_call_pending_url') ??
+        '';
     final token = Uri.tryParse(hostUrl)?.queryParameters['t'] ?? '';
     await CallKitService().endCall(callId);
+    await SharedPref.instance.setString('room_call_pending_url', '');
+    await SharedPref.instance.setString('room_call_pending_id', '');
     if (token.isEmpty) return;
     try {
-      await http.post(
-        Uri.parse('${AppConfig.relayHttpBaseUrl}/api/room/decline'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'token': token}),
-      ).timeout(const Duration(seconds: 8));
+      await http
+          .post(
+            Uri.parse('${AppConfig.relayHttpBaseUrl}/api/room/decline'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'token': token}),
+          )
+          .timeout(const Duration(seconds: 8));
     } catch (e) {
       debugPrint('[CallController] room decline error: $e');
     }

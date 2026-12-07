@@ -77,6 +77,10 @@ export function renderRoomPage({
 
   function setStatus(text) { statusEl.textContent = text; }
   function fail(text) { errEl.textContent = text; }
+  function showStartButton() {
+    startBtn.style.display = '';
+    startBtn.disabled = false;
+  }
 
   async function iceServers() {
     try {
@@ -112,6 +116,7 @@ export function renderRoomPage({
       ws = new WebSocket(proto + location.host + '/ws/room?token=' + encodeURIComponent(TOKEN));
       ws.onopen = function () {
         hangBtn.disabled = false;
+        startBtn.style.display = 'none';
         setStatus('Waiting for the other side…');
         if (ROLE === 'guest') sendOffer();
       };
@@ -140,12 +145,16 @@ export function renderRoomPage({
           fail('This room already has two people.');
         }
       };
-      ws.onclose = function () { setStatus('Disconnected'); };
+      ws.onclose = function () {
+        started = false;
+        showStartButton();
+        setStatus('Disconnected');
+      };
     } catch (e) {
       fail('Microphone access failed: ' + e.message);
       setStatus('Failed');
       started = false;
-      startBtn.disabled = false;
+      showStartButton();
     }
   }
 
@@ -163,13 +172,22 @@ export function renderRoomPage({
     if (localStream) { localStream.getTracks().forEach(function (t) { t.stop(); }); localStream = null; }
     remoteAudio.srcObject = null;
     started = false;
-    startBtn.disabled = false;
+    showStartButton();
     hangBtn.disabled = true;
     setStatus('Left');
   }
 
   startBtn.addEventListener('click', start);
   hangBtn.addEventListener('click', hangup);
+  var autostart = new URLSearchParams(location.search).get('autostart') === '1';
+  if (autostart) {
+    document.body.classList.add('room-autostart');
+    var autoStyle = document.createElement('style');
+    autoStyle.textContent =
+      '.room-autostart .share,.room-autostart .room-note,.room-autostart .room-foot{display:none}';
+    document.head.appendChild(autoStyle);
+    start();
+  }
   var copyBtn = document.getElementById('copyBtn');
   if (copyBtn) {
     copyBtn.addEventListener('click', async function () {
