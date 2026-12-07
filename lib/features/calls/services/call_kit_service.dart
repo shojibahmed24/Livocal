@@ -45,6 +45,12 @@ class CallKitService {
           debugPrint('User accepted call from CallKit: $callId');
           onCallAccepted?.call(callId);
           break;
+        case Event.actionCallStart:
+          // Android sends this when the user taps the incoming-call
+          // notification body (not only the green Accept button).
+          debugPrint('Call started from CallKit notification: $callId');
+          onCallAccepted?.call(callId);
+          break;
         case Event.actionCallDecline:
           debugPrint('User declined call from CallKit: $callId');
           onCallDeclined?.call(callId);
@@ -83,19 +89,22 @@ class CallKitService {
 
     // Complete Mute Suppression: do not pop CallKit UI or notification banner for muted callers
     if (isMuted) {
-      debugPrint('[CallKitService] showIncomingCall suppressed for muted caller: $callerId');
+      debugPrint(
+          '[CallKitService] showIncomingCall suppressed for muted caller: $callerId');
       return;
     }
 
     final customEnabled = callerId != null &&
         callerId.isNotEmpty &&
         SharedPref.isInitialized &&
-        (SharedPref.instance.getBool('custom_notif_enabled_$callerId') ?? false);
+        (SharedPref.instance.getBool('custom_notif_enabled_$callerId') ??
+            false);
 
     String ringtone = 'livocal_harmony';
     final vibrateMode = customEnabled
         ? (SharedPref.isInitialized
-            ? (SharedPref.instance.getString('contact_call_vibrate_$callerId') ??
+            ? (SharedPref.instance
+                    .getString('contact_call_vibrate_$callerId') ??
                 SharedPref.instance.getString('notif_call_vibrate') ??
                 'Default')
             : 'Default')
@@ -127,9 +136,8 @@ class CallKitService {
       id: callId,
       nameCaller: callerName,
       appName: 'Livocal',
-      avatar: (callerAvatar != null && callerAvatar.isNotEmpty)
-          ? callerAvatar
-          : '',
+      avatar:
+          (callerAvatar != null && callerAvatar.isNotEmpty) ? callerAvatar : '',
       handle: callerPhone,
       type: 0, // 0: Audio Call, 1: Video Call
       duration: 30000,
@@ -212,9 +220,8 @@ class CallKitService {
       id: callId,
       nameCaller: callerName,
       appName: 'Livocal',
-      avatar: (callerAvatar != null && callerAvatar.isNotEmpty)
-          ? callerAvatar
-          : '',
+      avatar:
+          (callerAvatar != null && callerAvatar.isNotEmpty) ? callerAvatar : '',
       handle: callerPhone,
       type: 0,
       extra: <String, dynamic>{
@@ -264,7 +271,8 @@ class CallKitService {
     try {
       await FlutterCallkitIncoming.endAllCalls();
     } catch (e) {
-      debugPrint('[CallKitService] endAllCalls suppressed in test/headless: $e');
+      debugPrint(
+          '[CallKitService] endAllCalls suppressed in test/headless: $e');
     }
   }
 
