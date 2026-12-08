@@ -129,6 +129,15 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     }
   }
 
+  bool _isCurrentRoute() => ModalRoute.of(context)?.isCurrent ?? false;
+
+  void _popIfCurrent() {
+    if (!_isCurrentRoute()) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
   void _muteRingtone() {
     if (_ringtoneMuted) return;
     HapticFeedback.lightImpact();
@@ -269,40 +278,38 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
   @override
   Widget build(BuildContext context) {
     ref.listen<CallControllerState>(callControllerProvider, (previous, next) {
-      if (_navigated || !mounted) return;
+      if (!mounted) return;
       final session = next.activeSession;
-      if (next.isBrowserRoom) {
-        if (session != null && session.status == CallStateStatus.connected) {
-          _navigated = true;
-          RingtoneManager().stopRingtone();
-        } else if (session == null ||
-            session.status == CallStateStatus.ended ||
-            session.status == CallStateStatus.rejected ||
-            session.status == CallStateStatus.missed) {
-          _navigated = true;
-          RingtoneManager().stopRingtone();
-          if (Navigator.of(context).canPop()) {
-            Navigator.of(context).pop();
-          }
-        }
-        return;
-      }
-      if (session != null && session.status == CallStateStatus.connected) {
-        _navigated = true;
-        RingtoneManager().stopRingtone();
-        ref.read(callControllerProvider.notifier).navigateToActiveCall();
-      } else if (session == null ||
+      final isTerminal = session == null ||
           session.status == CallStateStatus.ended ||
           session.status == CallStateStatus.rejected ||
-          session.status == CallStateStatus.missed) {
+          session.status == CallStateStatus.missed;
+      if (isTerminal) {
+        // Always dismiss a stale incoming screen, even when a previous answer
+        // already flipped _navigated. Only pop when this route is on top so we
+        // never pop the active call screen sitting above it.
         _navigated = true;
         RingtoneManager().stopRingtone();
         final callId = previous?.activeSession?.callId;
         if (callId != null) {
           CallKitService().endCall(callId);
         }
-        if (Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
+        _popIfCurrent();
+        return;
+      }
+      if (_navigated) return;
+      if (next.isBrowserRoom) {
+        if (session.status == CallStateStatus.connected) {
+          _navigated = true;
+          RingtoneManager().stopRingtone();
+        }
+        return;
+      }
+      if (session.status == CallStateStatus.connected) {
+        _navigated = true;
+        RingtoneManager().stopRingtone();
+        if (_isCurrentRoute()) {
+          ref.read(callControllerProvider.notifier).navigateToActiveCall();
         }
       }
     });

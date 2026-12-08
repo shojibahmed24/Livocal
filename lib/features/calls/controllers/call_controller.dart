@@ -1022,6 +1022,10 @@ class CallController extends StateNotifier<CallControllerState> {
     required String callerLangCode,
     String? callId,
   }) {
+    // A fresh incoming call must always be able to replace the incoming screen
+    // with the active call screen. A stale flag from a previous call used to
+    // block that navigation and left the incoming buttons on screen.
+    _hasNavigatedToActiveCall = false;
     final session = CallSession(
       callId: callId ?? const Uuid().v4(),
       callerId: callerId,
@@ -1142,6 +1146,8 @@ class CallController extends StateNotifier<CallControllerState> {
     }
     if (current == null) return;
 
+    // Answering a new call always re-arms navigation to the active call screen.
+    _hasNavigatedToActiveCall = false;
     _isAnsweringCall = true;
     await _firestoreCallSub?.cancel();
     _firestoreCallSub = null;

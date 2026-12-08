@@ -12428,12 +12428,10 @@ wss.on('connection', (clientWs, req) => {
           const base64Audio = Buffer.from(data).toString('base64');
           const realtimeFrame = {
             realtimeInput: {
-              mediaChunks: [
-                {
-                  mimeType: 'audio/pcm;rate=16000',
-                  data: base64Audio,
-                },
-              ],
+              audio: {
+                mimeType: 'audio/pcm;rate=16000',
+                data: base64Audio,
+              },
             },
           };
           geminiWs.send(JSON.stringify(realtimeFrame));
@@ -12464,12 +12462,10 @@ wss.on('connection', (clientWs, req) => {
         if (geminiWs && geminiWs.readyState === WebSocket.OPEN && isGeminiReady && msg.data) {
           const realtimeFrame = {
             realtimeInput: {
-              mediaChunks: [
-                {
-                  mimeType: 'audio/pcm;rate=16000',
-                  data: msg.data,
-                },
-              ],
+              audio: {
+                mimeType: 'audio/pcm;rate=16000',
+                data: msg.data,
+              },
             },
           };
           geminiWs.send(JSON.stringify(realtimeFrame));
@@ -13055,13 +13051,6 @@ wss.on('connection', (clientWs, req) => {
             model: sessionConfig.model,
             generationConfig: {
               responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: {
-                    voiceName: sessionConfig.voice,
-                  },
-                },
-              },
               // Required by gemini-4-live-translate. Each session
               // carries one speaker, so the target is always the peer's
               // language: the translated audio is forwarded to that peer.
@@ -13072,15 +13061,6 @@ wss.on('connection', (clientWs, req) => {
             },
             systemInstruction: {
               parts: [{ text: systemPrompt }],
-            },
-            realtimeInputConfig: {
-              automaticActivityDetection: {
-                disabled: false,
-                startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
-                endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
-                prefixPaddingMs: 40,
-                silenceDurationMs: 450,
-              },
             },
             inputAudioTranscription: {},
             outputAudioTranscription: {},
@@ -13108,6 +13088,28 @@ wss.on('connection', (clientWs, req) => {
 
             if (sc.interrupted) {
               clientWs.send(JSON.stringify({ type: 'interrupted' }));
+            }
+
+            // Live Translate returns transcripts on serverContent, not on
+            // modelTurn parts. Forward both so the call screen shows the
+            // spoken line and its translation.
+            if (sc.inputTranscription?.text) {
+              clientWs.send(
+                JSON.stringify({
+                  type: 'transcript',
+                  speaker: 'input',
+                  text: sc.inputTranscription.text,
+                })
+              );
+            }
+            if (sc.outputTranscription?.text) {
+              clientWs.send(
+                JSON.stringify({
+                  type: 'transcript',
+                  speaker: 'ai_translated',
+                  text: sc.outputTranscription.text,
+                })
+              );
             }
 
             if (sc.modelTurn && sc.modelTurn.parts) {
@@ -13149,7 +13151,7 @@ wss.on('connection', (clientWs, req) => {
               JSON.stringify({
                 type: 'error',
                 code: 'GEMINI_UPSTREAM_ERROR',
-                message: 'Translation service error occurred. Please try again.',
+                message: err?.message || 'Translation service error occurred. Please try again.',
               })
             );
             clientWs.close(4502, 'Gemini Upstream Error');
@@ -13159,7 +13161,8 @@ wss.on('connection', (clientWs, req) => {
       });
 
       geminiWs.on('close', (code, reason) => {
-        console.log(`[${clientId}] Gemini upstream closed (${code}: ${reason || 'normal'})`);
+        const reasonText = reason ? reason.toString() : 'normal';
+        console.log(`[${clientId}] Gemini upstream closed (${code}: ${reasonText})`);
         isGeminiReady = false;
         if (clientWs.readyState === WebSocket.OPEN) {
           try {
@@ -13167,7 +13170,7 @@ wss.on('connection', (clientWs, req) => {
               JSON.stringify({
                 type: 'status',
                 state: 'disconnected',
-                message: 'Gemini Live session disconnected',
+                message: `Gemini upstream closed (${code}: ${reasonText})`,
               })
             );
             clientWs.close(1000, 'Upstream closed');

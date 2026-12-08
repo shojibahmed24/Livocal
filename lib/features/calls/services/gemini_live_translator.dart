@@ -334,6 +334,9 @@ CRITICAL OPERATING RULES:
         _ws!.pingInterval = const Duration(seconds: 15);
         _isConnected = true;
         _isUsingRelay = true;
+        // Start pinging immediately: if the relay is slow to send 'ready',
+        // the proxy can otherwise drop the idle socket before we ever arm it.
+        _startHeartbeat();
 
         _wsSubscription = _ws!.listen(
           _handleServerFrame,
@@ -521,6 +524,7 @@ CRITICAL OPERATING RULES:
         // Render/Cloudflare closes idle sockets with 1006 after ~22s. A
         // lightweight JSON heartbeat keeps the relay alive during silence.
         ws.add(jsonEncode({'type': 'ping'}));
+        debugPrint('[GeminiLiveTranslator] heartbeat ping sent');
       } catch (_) {}
     });
   }
@@ -666,6 +670,11 @@ CRITICAL OPERATING RULES:
       // 0. Handle Backend Relay Events
       if (data.containsKey('type')) {
         final eventType = data['type']?.toString();
+        if (eventType != 'audio_out' && eventType != 'transcript') {
+          debugPrint(
+              '[GeminiLiveTranslator] Relay frame: $eventType '
+              '${data['code'] ?? ''} ${data['state'] ?? ''} ${data['message'] ?? ''}');
+        }
         if (eventType == 'ready') {
           _setupCompleted = true;
           _reconnectAttempts = 0;
@@ -674,6 +683,8 @@ CRITICAL OPERATING RULES:
           _reconnectTimer = null;
           _startHeartbeat();
           final role = data['role']?.toString();
+          debugPrint(
+              '[GeminiLiveTranslator] Relay ready: role=$role voice=${data['voice']} langs=${data['languages']}');
           if (role == 'callee') {
             _billingUpdateController.add(const BillingUpdateEvent(
               billedMinutes: 0,
