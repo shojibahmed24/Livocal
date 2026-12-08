@@ -75,7 +75,7 @@ class GeminiLiveTranslator {
   static const List<GeminiModelPreset> modelPresets = [
     GeminiModelPreset(
       id: 'models/gemini-3.5-live-translate-preview',
-      title: 'Gemini 3.5 Live Translate',
+      title: 'AI Live Translate',
       subtitle:
           'Low-latency, real-time speech-to-speech translation between 70+ languages',
     ),

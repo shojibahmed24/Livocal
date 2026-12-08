@@ -38,7 +38,7 @@ enum GeminiLiveState {
   connecting('Connecting Gemini Live AI...'),
   ready('AI Interpreter Ready'),
   listening('Listening & Translating...'),
-  translating('Gemini 3.5 Live Translating...'),
+  translating('AI Live Translating...'),
   speaking('Speaking Translated Audio...'),
   error('AI Connection Warning');
 
@@ -71,8 +71,10 @@ class LiveTranscriptEntry {
     this.isFinal = true,
   });
 
-  CallLanguage get sourceLanguage => CallLanguageRegistry.fromCode(sourceLangCode);
-  CallLanguage get targetLanguage => CallLanguageRegistry.fromCode(targetLangCode);
+  CallLanguage get sourceLanguage =>
+      CallLanguageRegistry.fromCode(sourceLangCode);
+  CallLanguage get targetLanguage =>
+      CallLanguageRegistry.fromCode(targetLangCode);
 
   LiveTranscriptEntry copyWith({
     String? originalText,
@@ -109,7 +111,8 @@ class LiveTranscriptEntry {
   factory LiveTranscriptEntry.fromMap(Map<String, dynamic> map, String ownId) {
     final speakerId = map['speakerId'] as String? ?? '';
     return LiveTranscriptEntry(
-      id: map['id'] as String? ?? DateTime.now().millisecondsSinceEpoch.toString(),
+      id: map['id'] as String? ??
+          DateTime.now().millisecondsSinceEpoch.toString(),
       speakerId: speakerId,
       speakerName: map['speakerName'] as String? ?? 'Speaker',
       isSelf: speakerId == ownId,
@@ -118,7 +121,8 @@ class LiveTranscriptEntry {
       originalText: map['originalText'] as String? ?? '',
       translatedText: map['translatedText'] as String? ?? '',
       timestamp: DateTime.fromMillisecondsSinceEpoch(
-        (map['timestamp'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+        (map['timestamp'] as num?)?.toInt() ??
+            DateTime.now().millisecondsSinceEpoch,
       ),
       isFinal: map['isFinal'] as bool? ?? true,
     );
@@ -178,7 +182,8 @@ class CallSession {
   /// this is a Free Local Call (no minute deductions).
   bool get isTranslatedCall =>
       translationEnabled &&
-      !CallLanguageRegistry.isSameLanguageFamily(callerLangCode, calleeLangCode);
+      !CallLanguageRegistry.isSameLanguageFamily(
+          callerLangCode, calleeLangCode);
 
   CallSession copyWith({
     String? callerLangCode,
@@ -226,7 +231,8 @@ class CallSession {
         'connectedAt': connectedAt?.millisecondsSinceEpoch,
       };
 
-  factory CallSession.fromMap(Map<String, dynamic> map, {required String ownId}) {
+  factory CallSession.fromMap(Map<String, dynamic> map,
+      {required String ownId}) {
     final callerId = map['callerId'] as String? ?? '';
     return CallSession(
       callId: map['callId'] as String? ?? '',
@@ -244,10 +250,12 @@ class CallSession {
       status: CallStateStatus.fromValue(map['status'] as String?),
       isIncoming: callerId != ownId,
       createdAt: DateTime.fromMillisecondsSinceEpoch(
-        (map['createdAt'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+        (map['createdAt'] as num?)?.toInt() ??
+            DateTime.now().millisecondsSinceEpoch,
       ),
       connectedAt: map['connectedAt'] != null
-          ? DateTime.fromMillisecondsSinceEpoch((map['connectedAt'] as num).toInt())
+          ? DateTime.fromMillisecondsSinceEpoch(
+              (map['connectedAt'] as num).toInt())
           : null,
     );
   }
@@ -310,7 +318,8 @@ class CallHistoryRecord {
       peerAvatar: map['peerAvatar'] as String? ?? '',
       peerPhone: map['peerPhone'] as String? ?? '',
       timestamp: DateTime.fromMillisecondsSinceEpoch(
-        (map['timestamp'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+        (map['timestamp'] as num?)?.toInt() ??
+            DateTime.now().millisecondsSinceEpoch,
       ),
       durationSeconds: (map['durationSeconds'] as num?)?.toInt() ?? 0,
       isIncoming: map['isIncoming'] as bool? ?? false,

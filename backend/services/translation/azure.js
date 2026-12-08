@@ -83,6 +83,12 @@ export class AzureTranslationSession {
     // This is what makes it speech-to-speech instead of text-only.
     config.voiceName = this.to.voice;
     config.speechSynthesisOutputFormat = OUTPUT_FORMAT;
+    // Finalize each spoken phrase quickly instead of waiting for the default
+    // ~500ms silence. This is the main latency knob for voice-to-voice.
+    config.setProperty(
+      sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs,
+      '300'
+    );
 
     // 16 kHz / 16-bit / mono: exactly what the app streams.
     this.pushStream = sdk.AudioInputStream.createPushStream(

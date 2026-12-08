@@ -669,7 +669,7 @@ class CallController extends StateNotifier<CallControllerState> {
     final switchEntry = LiveTranscriptEntry(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       speakerId: 'system',
-      speakerName: 'Gemini Live Interpreter',
+      speakerName: 'AI Live Interpreter',
       isSelf: true,
       sourceLangCode: langA.code,
       targetLangCode: langB.code,
@@ -1746,7 +1746,7 @@ class CallController extends StateNotifier<CallControllerState> {
     final initialBubble = LiveTranscriptEntry(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       speakerId: 'system',
-      speakerName: 'Gemini 3.5 Live Interpreter',
+      speakerName: 'AI Live Interpreter',
       isSelf: false,
       sourceLangCode: myLang.code,
       targetLangCode: peerLang.code,
