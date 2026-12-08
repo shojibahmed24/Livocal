@@ -40,6 +40,18 @@ assert.ok(
     calls.includes("'status', 'connectedAt', 'callerLangCode', 'calleeLangCode'"),
   'calls updates must be limited to status/timestamps/language fields'
 );
+for (const field of [
+  'offer',
+  'answer',
+  'iceRestart',
+  'answerRestart',
+  'calleeNeedsIceRestart',
+]) {
+  assert.ok(
+    calls.includes(`'${field}'`),
+    `calls updates must allow the WebRTC signaling field ${field}`
+  );
+}
 
 const profiles = block('profiles');
 assert.ok(

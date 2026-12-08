@@ -304,7 +304,12 @@ service cloud.firestore {
         && request.resource.data.calleeId == resource.data.calleeId
         && request.resource.data.diff(resource.data)
           .affectedKeys().hasOnly([
-            'status', 'connectedAt', 'callerLangCode', 'calleeLangCode'
+            'status', 'connectedAt', 'callerLangCode', 'calleeLangCode',
+            // WebRTC signaling: the caller writes the offer, the callee writes
+            // the answer, and either side may request an ICE restart. Without
+            // these fields the call rings but can never connect.
+            'offer', 'answer', 'iceRestart', 'answerRestart',
+            'calleeNeedsIceRestart'
           ]);
       allow delete: if isCallParty(resource.data);
 
