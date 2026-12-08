@@ -167,6 +167,7 @@ class CallController extends StateNotifier<CallControllerState> {
   Timer? _callTimeoutTimer;
   Timer? _networkDropTimer;
   bool _isEndingCall = false;
+  bool _isAnsweringCall = false;
   StreamSubscription<Uint8List>? _micStreamSub;
   StreamSubscription<double>? _micRmsSub;
   StreamSubscription<Uint8List>? _geminiAudioSub;
@@ -1081,6 +1082,7 @@ class CallController extends StateNotifier<CallControllerState> {
     _firestoreCallSub =
         repo.watchCallSession(session.callId, self.id).listen((remote) {
       if (remote == null) return;
+      if (_isAnsweringCall) return;
       if (remote.status == CallStateStatus.connected) {
         debugPrint(
             '[CallController] Call answered on another device. Dismissing ringing UI without missed call.');
@@ -1113,6 +1115,13 @@ class CallController extends StateNotifier<CallControllerState> {
   }
 
   /// Connects the call, starts Full-Duplex Audio + Hardware AEC + Gemini Live WebSocket
+  bool _isTerminalCallStatus(String? status) {
+    return status == 'ended' ||
+        status == 'rejected' ||
+        status == 'missed' ||
+        status == 'busy';
+  }
+
   Future<void> acceptAndConnectCall(
       {bool? withTranslation, String? callId}) async {
     var current = state.activeSession;
@@ -1130,6 +1139,29 @@ class CallController extends StateNotifier<CallControllerState> {
       }
     }
     if (current == null) return;
+
+    _isAnsweringCall = true;
+    await _firestoreCallSub?.cancel();
+    _firestoreCallSub = null;
+
+    // The caller may have cancelled between the ring notification and this
+    // accept (or while we were waiting for the WebRTC offer). Never resurrect
+    // an ended call: that leaves the callee stuck on a dead call screen while
+    // the caller has already hung up.
+    if (current.isIncoming) {
+      final latest = await repo.firestore
+          ?.collection('calls')
+          .doc(current.callId)
+          .get(const GetOptions(source: Source.server));
+      final remoteStatus = latest?.data()?['status']?.toString();
+      if (_isTerminalCallStatus(remoteStatus)) {
+        debugPrint(
+            '[CallController] Incoming call already $remoteStatus; aborting answer.');
+        _isAnsweringCall = false;
+        await endCall(endStatus: CallStateStatus.ended);
+        return;
+      }
+    }
 
     _callTimeoutTimer?.cancel();
     _callTimeoutTimer = null;
@@ -1151,21 +1183,32 @@ class CallController extends StateNotifier<CallControllerState> {
     // Only callee needs to dismiss native CallKit notification
     if (current.isIncoming) {
       await CallKitService().endCall(current.callId);
+    } else {
+      await repo.updateCallStatus(current.callId, CallStateStatus.connected);
     }
-
-    await repo.updateCallStatus(current.callId, CallStateStatus.connected);
 
     // If real incoming call, establish WebRTC answer
     if (current.isIncoming) {
       try {
-        // Retry up to 5 times with 600ms delay — caller may still be uploading the offer
+        // The caller uploads the offer after getUserMedia/ICE setup. Wait up
+        // to 9 seconds and always read from the server: the cached call doc
+        // from the incoming-call listener does not contain the offer yet.
+        const int maxOfferAttempts = 15;
         Map<String, dynamic>? offerData;
-        for (int attempt = 0; attempt < 5; attempt++) {
+        for (int attempt = 0; attempt < maxOfferAttempts; attempt++) {
           final doc = await repo.firestore
               ?.collection('calls')
               .doc(current.callId)
-              .get();
+              .get(const GetOptions(source: Source.server));
           final data = doc?.data();
+          final remoteStatus = data?['status']?.toString();
+          if (_isTerminalCallStatus(remoteStatus)) {
+            debugPrint(
+                '[CallController] Call $remoteStatus while waiting for the WebRTC offer; aborting.');
+            _isAnsweringCall = false;
+            await endCall(endStatus: CallStateStatus.ended);
+            return;
+          }
           if (data != null && data['offer'] is Map<String, dynamic>) {
             offerData = data['offer'] as Map<String, dynamic>;
             debugPrint(
@@ -1173,7 +1216,7 @@ class CallController extends StateNotifier<CallControllerState> {
             break;
           }
           debugPrint(
-              '[CallController] WebRTC offer not ready (attempt ${attempt + 1}/5), retrying in 600ms...');
+              '[CallController] WebRTC offer not ready (attempt ${attempt + 1}/$maxOfferAttempts), retrying in 600ms...');
           await Future.delayed(const Duration(milliseconds: 600));
         }
         if (offerData != null) {
@@ -1186,6 +1229,7 @@ class CallController extends StateNotifier<CallControllerState> {
             reason: 'call_connect_failed',
           );
           state = state.copyWith(error: 'CALL_CONNECTION_FAILED');
+          _isAnsweringCall = false;
           await endCall(endStatus: CallStateStatus.ended);
           return;
         }
@@ -1193,9 +1237,29 @@ class CallController extends StateNotifier<CallControllerState> {
         debugPrint('[CallController] WebRTC answerIncomingCall error: $e');
         CrashReporting.record(e, stack: st, reason: 'call_connect_failed');
         state = state.copyWith(error: 'CALL_CONNECTION_FAILED');
+        _isAnsweringCall = false;
         await endCall(endStatus: CallStateStatus.ended);
         return;
       }
+    }
+
+    // Publish "connected" only after the answer is ready, and re-check the
+    // caller's status first. If they hung up while we were answering, keep the
+    // call ended instead of leaving the callee on a dead call screen.
+    if (current.isIncoming) {
+      final latest = await repo.firestore
+          ?.collection('calls')
+          .doc(current.callId)
+          .get(const GetOptions(source: Source.server));
+      final latestStatus = latest?.data()?['status']?.toString();
+      if (_isTerminalCallStatus(latestStatus)) {
+        debugPrint(
+            '[CallController] Call $latestStatus after answering; aborting connect.');
+        _isAnsweringCall = false;
+        await endCall(endStatus: CallStateStatus.ended);
+        return;
+      }
+      await repo.updateCallStatus(current.callId, CallStateStatus.connected);
     }
 
     // Listen for remote call updates (Caller or Callee ending the call, changing languages, etc.)
@@ -1237,6 +1301,7 @@ class CallController extends StateNotifier<CallControllerState> {
       }
     }
 
+    _isAnsweringCall = false;
     await _startInCallAudioEngines(connectedSession);
   }
 
@@ -2054,6 +2119,7 @@ class CallController extends StateNotifier<CallControllerState> {
       );
     } finally {
       _isEndingCall = false;
+      _isAnsweringCall = false;
     }
   }
 
