@@ -20,9 +20,15 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_LIVE_MODEL
-        value: models/gemini-3.5-live-translate-preview
+        value: models/gemini-4-live-translate
       - key: GEMINI_TEXT_MODEL
         value: gemini-3.5-flash
+      - key: TRANSLATION_PROVIDER
+        value: azure
+      - key: AZURE_SPEECH_KEY
+        sync: false
+      - key: AZURE_SPEECH_REGION
+        value: eastus
       - key: DEFAULT_VOICE
         value: Aoede
       - key: FIREBASE_SERVICE_ACCOUNT
