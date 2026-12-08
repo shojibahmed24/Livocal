@@ -19,7 +19,7 @@ const html = renderProfilePage({
     education: [],
     certifications: [],
     faq: [{ question: 'How?', answer: 'Message me.' }],
-    sectionOrder: ['about', 'services', 'work', 'faq'],
+    sectionOrder: ['about', 'services', 'work', 'faq', 'reviews'],
     ratingAvg: 4.9,
     ratingCount: 12,
     projectsDone: 20,
@@ -43,6 +43,7 @@ assert.ok(html.includes('mobile-cta'), 'mobile sticky CTA must render');
 assert.ok(html.includes('section-kicker'), 'section kickers must render');
 assert.ok(html.includes('rating-summary'), 'rating summary must render');
 assert.ok(html.includes('ProfilePage'), 'ProfilePage JSON-LD must render');
+assert.ok(html.includes('/site/profile.css'), 'profile CSS must be linked');
 assert.ok(html.includes('aggregateRating'), 'rating JSON-LD must render');
 assert.ok(html.includes('&lt;script&gt;'), 'profile name must be HTML-escaped');
 assert.ok(!html.includes('<script>alert(1)</script>'), 'raw script must not render');

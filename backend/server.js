@@ -2978,6 +2978,7 @@ app.get('/u/:slug', async (req, res) => {
         hostUid: uid,
         buyer: buyerProfile,
         csrf: buyerCsrf,
+        assetVersion: PUBLIC_ASSET_VERSION,
       })
     );
   } catch (err) {

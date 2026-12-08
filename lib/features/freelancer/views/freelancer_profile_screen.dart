@@ -44,6 +44,8 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
   Timer? _saveTimer;
   final GlobalKey _mediaKey = GlobalKey();
   late final TabController _tabController;
+  late final List<ScrollController> _tabScrolls =
+      List.generate(4, (_) => ScrollController());
 
   /// Kept outside setState: the form must not rebuild on autosave, otherwise
   /// the focused field would be recreated and the keyboard would close.
@@ -62,6 +64,9 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
     _saveTimer?.cancel();
     if (pendingSave) unawaited(_persist());
     _tabController.dispose();
+    for (final controller in _tabScrolls) {
+      controller.dispose();
+    }
     _saved.dispose();
     _displayNameCtrl.dispose();
     _headlineCtrl.dispose();
@@ -161,6 +166,12 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
                   (item) => ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
+                    onTap: item.done
+                        ? null
+                        : () {
+                            Navigator.pop(ctx);
+                            _jumpToCompletionItem(item.id);
+                          },
                     leading: Icon(
                       item.done
                           ? Icons.check_circle_rounded
@@ -196,6 +207,30 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
         ),
       ),
     );
+  }
+
+  void _jumpToCompletionItem(String id) {
+    if (id == 'published') {
+      _togglePublish(true);
+      return;
+    }
+    final tab = switch (id) {
+      'avatar' || 'cover' => 3,
+      'services' => 2,
+      'portfolio' || 'experience' => 1,
+      _ => 0,
+    };
+    _tabController.animateTo(tab);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final controller = _tabScrolls[tab];
+      if (controller.hasClients) {
+        controller.animateTo(
+          0,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   void _onUsernameUpdated() {
@@ -287,8 +322,9 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
     if (mounted) setState(() {});
   }
 
-  Widget _tabList(List<Widget> children) {
+  Widget _tabList(int index, List<Widget> children) {
     return ListView(
+      controller: _tabScrolls[index],
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 120),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: children,
@@ -420,7 +456,7 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
               body: TabBarView(
                 controller: _tabController,
                 children: [
-                  _tabList([
+                  _tabList(0, [
                     ProfileSectionCard(
                       icon: Icons.person_outline_rounded,
                       title: _t('tabAbout'),
@@ -435,7 +471,7 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
                       ),
                     ),
                   ]),
-                  _tabList([
+                  _tabList(1, [
                     ProfileSections(
                       profile: profile,
                       t: _t,
@@ -451,7 +487,7 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
                       },
                     ),
                   ]),
-                  _tabList([
+                  _tabList(2, [
                     ProfileSections(
                       profile: profile,
                       t: _t,
@@ -461,7 +497,7 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
                       visible: const {'services', 'faq'},
                     ),
                   ]),
-                  _tabList([
+                  _tabList(3, [
                     ProfileSectionCard(
                       icon: Icons.photo_library_outlined,
                       title: _t('mediaLabel'),
