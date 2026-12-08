@@ -1621,6 +1621,7 @@ class CallController extends StateNotifier<CallControllerState> {
     });
 
     _geminiTranscriptSub = _geminiTranslator.transcriptStream.listen((entry) {
+      debugPrint('[CallController] AI transcript: ${entry.translatedText}');
       final updated = [...state.transcripts, entry];
       state = state.copyWith(transcripts: updated);
       repo.sendTranscriptToCall(connectedSession.callId, entry);
