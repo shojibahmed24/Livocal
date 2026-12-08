@@ -222,7 +222,7 @@ class FirebaseFirestoreRepo {
       // real Livocal accounts; never let them shadow a backend match.
       for (final cand in candidates) {
         final localUser = await IsarDb.getUserByPhone(cand);
-        if (localUser != null && !localUser.id.startsWith('phone_')) {
+        if (localUser != null && !PhoneNormalizer.isSyntheticId(localUser.id)) {
           return localUser;
         }
       }

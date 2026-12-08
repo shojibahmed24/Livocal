@@ -50,6 +50,8 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
   /// Kept outside setState: the form must not rebuild on autosave, otherwise
   /// the focused field would be recreated and the keyboard would close.
   final ValueNotifier<bool> _saved = ValueNotifier<bool>(false);
+  bool _loadFailed = false;
+  bool _remoteReadOk = true;
 
   @override
   void initState() {
@@ -79,13 +81,39 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
       AppStrings.get(key, Localizations.localeOf(context).languageCode);
 
   Future<void> _load() async {
-    final remote = await FreelancerProfileService.fetchRemote(widget.user.id);
-    final profile = remote ??
+    if (mounted) setState(() => _loadFailed = false);
+    final local = await FreelancerProfileService.read(widget.user.id);
+
+    FreelancerProfile? remote;
+    var remoteReadOk = true;
+    try {
+      remote = await FreelancerProfileService.fetchRemote(
+        widget.user.id,
+        persist: false,
+        throwOnError: true,
+      );
+    } catch (_) {
+      remoteReadOk = false;
+    }
+
+    // Never replace a cached draft with an empty editor when the cloud read
+    // failed. Showing a retry state is safer than autosaving empty arrays over
+    // a profile that already has content.
+    if (remote == null && local == null && !remoteReadOk) {
+      if (mounted) setState(() => _loadFailed = true);
+      return;
+    }
+
+    final profile = _mergeProfiles(local, remote) ??
         await FreelancerProfileService.ensure(
           widget.user.id,
           displayName: widget.user.name,
           avatarUrl: widget.user.avatarUrl,
         );
+    await FreelancerProfileService.cache(profile);
+    _remoteReadOk = remoteReadOk;
+    final remoteHadContent = remote?.hasPublicContent ?? false;
+
     if (!mounted) return;
     setState(() {
       _profile = profile;
@@ -98,6 +126,30 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
             : profile.rateAmount.toString();
       }
     });
+
+    // A local draft with real content wins over blank cloud placeholders.
+    // Push it once so the public page is restored as well.
+    if (remoteReadOk &&
+        profile.hasPublicContent &&
+        (remote == null ||
+            !remoteHadContent ||
+            (local != null && !local.synced))) {
+      unawaited(FreelancerProfileService.save(profile));
+    }
+  }
+
+  FreelancerProfile? _mergeProfiles(
+    FreelancerProfile? local,
+    FreelancerProfile? remote,
+  ) {
+    if (local == null) return remote;
+    if (remote == null) return local;
+    if (!local.synced && local.updatedAt.isAfter(remote.updatedAt)) {
+      local.mergeMissingFrom(remote);
+      return local;
+    }
+    remote.mergeMissingFrom(local);
+    return remote;
   }
 
   void _mutate(void Function(FreelancerProfile profile) change) {
@@ -113,7 +165,7 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
     final profile = _profile;
     if (profile == null) return;
     try {
-      await FreelancerProfileService.save(profile);
+      await FreelancerProfileService.save(profile, push: _remoteReadOk);
     } catch (e) {
       debugPrint('[FreelancerProfile] save failed: $e');
       return;
@@ -278,6 +330,12 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
   }
 
   Future<void> _togglePublish(bool value) async {
+    if (!_remoteReadOk) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_t('checkConnectionRetry'))),
+      );
+      return;
+    }
     if (value) {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -322,12 +380,27 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
     if (mounted) setState(() {});
   }
 
-  Widget _tabList(int index, List<Widget> children) {
-    return ListView(
+  Widget _tabList(
+    BuildContext innerContext,
+    int index,
+    List<Widget> children,
+  ) {
+    return CustomScrollView(
       controller: _tabScrolls[index],
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 120),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      children: children,
+      slivers: [
+        SliverOverlapInjector(
+          handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+            innerContext,
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 120),
+          sliver: SliverList(
+            delegate: SliverChildListDelegate(children),
+          ),
+        ),
+      ],
     );
   }
 
@@ -372,157 +445,186 @@ class _FreelancerProfileScreenState extends State<FreelancerProfileScreen>
           ),
         ],
       ),
-      body: profile == null
-          ? const Center(child: CircularProgressIndicator())
-          : NestedScrollView(
-              headerSliverBuilder: (context, innerBoxIsScrolled) => [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: Column(
-                      children: [
-                        ProfileHero(
-                          profile: profile,
-                          t: _t,
-                          onPreview: _preview,
-                          onShare: _shareLink,
-                          onQr: () => showProfileQrDialog(
-                            context,
-                            url: profile.publicUrl,
-                            name: profile.displayName,
-                            t: _t,
-                          ),
-                          onGuestCall: _openGuestCall,
-                          onEditMedia: _openMedia,
-                        ),
-                        const SizedBox(height: 12),
-                        ProfileCompletionCard(
-                          completion: ProfileCompletion.compute(profile),
-                          t: _t,
-                          onFix: () => _showCompletionSheet(
-                            ProfileCompletion.compute(profile),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        ProfileHeader(
-                          profile: profile,
-                          t: _t,
-                          textColor: textColor,
-                          muted: muted,
-                          onUpdated: _onUsernameUpdated,
-                          onCopy: _copyLink,
-                          onShare: _shareLink,
-                          onPreview: _preview,
-                          onRegenerate: _regenerateSlug,
-                          onPublish: () => _togglePublish(true),
-                          onQr: () => showProfileQrDialog(
-                            context,
-                            url: profile.publicUrl,
-                            name: profile.displayName,
-                            t: _t,
-                          ),
-                          onGuestCall: _openGuestCall,
-                        ),
-                      ],
+      body: _loadFailed && profile == null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _t('checkConnectionRetry'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13.5, color: muted),
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: _load,
+                      child: Text(_t('retry')),
+                    ),
+                  ],
                 ),
-                SliverPersistentHeader(
-                  pinned: true,
-                  delegate: _ProfileTabBarDelegate(
-                    background: Theme.of(context).scaffoldBackgroundColor,
-                    tabBar: TabBar(
-                      controller: _tabController,
-                      labelColor: AppColors.primary,
-                      unselectedLabelColor: muted,
-                      indicatorColor: AppColors.primary,
-                      indicatorSize: TabBarIndicatorSize.label,
-                      dividerColor: Colors.transparent,
-                      labelStyle: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      unselectedLabelStyle: const TextStyle(fontSize: 12.5),
-                      tabs: [
-                        Tab(text: _t('tabAbout')),
-                        Tab(text: _t('tabWork')),
-                        Tab(text: _t('tabServices')),
-                        Tab(text: _t('tabStyle')),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-              body: TabBarView(
-                controller: _tabController,
-                children: [
-                  _tabList(0, [
-                    ProfileSectionCard(
-                      icon: Icons.person_outline_rounded,
-                      title: _t('tabAbout'),
-                      child: ProfileFormFields(
-                        profile: profile,
-                        displayNameCtrl: _displayNameCtrl,
-                        headlineCtrl: _headlineCtrl,
-                        bioCtrl: _bioCtrl,
-                        rateCtrl: _rateCtrl,
-                        t: _t,
-                        mutate: _mutate,
-                      ),
-                    ),
-                  ]),
-                  _tabList(1, [
-                    ProfileSections(
-                      profile: profile,
-                      t: _t,
-                      textColor: textColor,
-                      muted: muted,
-                      mutate: _mutate,
-                      visible: const {
-                        'experience',
-                        'education',
-                        'certifications',
-                        'cases',
-                        'portfolio',
-                      },
-                    ),
-                  ]),
-                  _tabList(2, [
-                    ProfileSections(
-                      profile: profile,
-                      t: _t,
-                      textColor: textColor,
-                      muted: muted,
-                      mutate: _mutate,
-                      visible: const {'services', 'faq'},
-                    ),
-                  ]),
-                  _tabList(3, [
-                    ProfileSectionCard(
-                      icon: Icons.photo_library_outlined,
-                      title: _t('mediaLabel'),
-                      child: KeyedSubtree(
-                        key: _mediaKey,
-                        child: ProfileProFields(
-                          profile: profile,
-                          t: _t,
-                          mutate: _mutate,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    ProfileSections(
-                      profile: profile,
-                      t: _t,
-                      textColor: textColor,
-                      muted: muted,
-                      mutate: _mutate,
-                      visible: const {'accent', 'order'},
-                    ),
-                  ]),
-                ],
               ),
-            ),
+            )
+          : profile == null
+              ? const Center(child: CircularProgressIndicator())
+              : NestedScrollView(
+                  headerSliverBuilder: (context, innerBoxIsScrolled) => [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        child: Column(
+                          children: [
+                            ProfileHero(
+                              profile: profile,
+                              t: _t,
+                              onPreview: _preview,
+                              onShare: _shareLink,
+                              onQr: () => showProfileQrDialog(
+                                context,
+                                url: profile.publicUrl,
+                                name: profile.displayName,
+                                t: _t,
+                              ),
+                              onGuestCall: _openGuestCall,
+                              onEditMedia: _openMedia,
+                            ),
+                            const SizedBox(height: 12),
+                            ProfileCompletionCard(
+                              completion: ProfileCompletion.compute(profile),
+                              t: _t,
+                              onFix: () => _showCompletionSheet(
+                                ProfileCompletion.compute(profile),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            ProfileHeader(
+                              profile: profile,
+                              t: _t,
+                              textColor: textColor,
+                              muted: muted,
+                              onUpdated: _onUsernameUpdated,
+                              onCopy: _copyLink,
+                              onShare: _shareLink,
+                              onPreview: _preview,
+                              onRegenerate: _regenerateSlug,
+                              onPublish: () => _togglePublish(true),
+                              onQr: () => showProfileQrDialog(
+                                context,
+                                url: profile.publicUrl,
+                                name: profile.displayName,
+                                t: _t,
+                              ),
+                              onGuestCall: _openGuestCall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SliverOverlapAbsorber(
+                      handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                        context,
+                      ),
+                      sliver: SliverPersistentHeader(
+                        pinned: true,
+                        delegate: _ProfileTabBarDelegate(
+                          background: Theme.of(context).scaffoldBackgroundColor,
+                          tabBar: TabBar(
+                            controller: _tabController,
+                            labelColor: AppColors.primary,
+                            unselectedLabelColor: muted,
+                            indicatorColor: AppColors.primary,
+                            indicatorSize: TabBarIndicatorSize.label,
+                            dividerColor: Colors.transparent,
+                            labelStyle: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            unselectedLabelStyle:
+                                const TextStyle(fontSize: 12.5),
+                            tabs: [
+                              Tab(text: _t('tabAbout')),
+                              Tab(text: _t('tabWork')),
+                              Tab(text: _t('tabServices')),
+                              Tab(text: _t('tabStyle')),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  body: Builder(
+                    builder: (innerContext) => TabBarView(
+                      controller: _tabController,
+                      children: [
+                        _tabList(innerContext, 0, [
+                          ProfileSectionCard(
+                            icon: Icons.person_outline_rounded,
+                            title: _t('tabAbout'),
+                            child: ProfileFormFields(
+                              profile: profile,
+                              displayNameCtrl: _displayNameCtrl,
+                              headlineCtrl: _headlineCtrl,
+                              bioCtrl: _bioCtrl,
+                              rateCtrl: _rateCtrl,
+                              t: _t,
+                              mutate: _mutate,
+                            ),
+                          ),
+                        ]),
+                        _tabList(innerContext, 1, [
+                          ProfileSections(
+                            profile: profile,
+                            t: _t,
+                            textColor: textColor,
+                            muted: muted,
+                            mutate: _mutate,
+                            visible: const {
+                              'experience',
+                              'education',
+                              'certifications',
+                              'cases',
+                              'portfolio',
+                            },
+                          ),
+                        ]),
+                        _tabList(innerContext, 2, [
+                          ProfileSections(
+                            profile: profile,
+                            t: _t,
+                            textColor: textColor,
+                            muted: muted,
+                            mutate: _mutate,
+                            visible: const {'services', 'faq'},
+                          ),
+                        ]),
+                        _tabList(innerContext, 3, [
+                          ProfileSectionCard(
+                            icon: Icons.photo_library_outlined,
+                            title: _t('mediaLabel'),
+                            child: KeyedSubtree(
+                              key: _mediaKey,
+                              child: ProfileProFields(
+                                profile: profile,
+                                t: _t,
+                                mutate: _mutate,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          ProfileSections(
+                            profile: profile,
+                            t: _t,
+                            textColor: textColor,
+                            muted: muted,
+                            mutate: _mutate,
+                            visible: const {'accent', 'order'},
+                          ),
+                        ]),
+                      ],
+                    ),
+                  ),
+                ),
       bottomNavigationBar: profile == null
           ? null
           : SafeArea(

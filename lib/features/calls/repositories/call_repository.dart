@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/calls/models/call_language.dart';
 import 'package:livocal/features/calls/models/call_model.dart';
+import 'package:livocal/shared/utils/phone_normalizer.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 
 final callRepositoryProvider = Provider<CallRepository>((ref) {
@@ -156,7 +157,7 @@ class CallRepository {
       final val = raw.trim();
       final p1 = 'chat_trans_$val';
       if (!prefixes.contains(p1)) prefixes.add(p1);
-      if (val.startsWith('phone_')) {
+      if (PhoneNormalizer.isSyntheticId(val)) {
         final p2 = 'chat_trans_${val.replaceFirst('phone_', '')}';
         if (!prefixes.contains(p2)) prefixes.add(p2);
       }

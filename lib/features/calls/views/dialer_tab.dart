@@ -132,7 +132,7 @@ class _DialerTabState extends ConsumerState<DialerTab> {
       User? found;
       try {
         found = await IsarDb.getUserByPhone(e164);
-        if (found != null && found.id.startsWith('phone_')) {
+        if (found != null && PhoneNormalizer.isSyntheticId(found.id)) {
           found = null;
         }
         found ??= await ref

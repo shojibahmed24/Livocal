@@ -66,14 +66,24 @@ class FreelancerProfileService {
   }
 
   /// Local write first, then a best-effort atomic push to Firestore.
-  static Future<FreelancerProfile> save(FreelancerProfile profile) async {
+  static Future<FreelancerProfile> save(
+    FreelancerProfile profile, {
+    bool push = true,
+  }) async {
     profile.updatedAt = DateTime.now();
     profile.synced = false;
     await IsarDb.isar.writeTxn(
       () => IsarDb.isar.freelancerProfiles.put(profile),
     );
-    unawaited(_pushWithRetry(profile));
+    if (push) unawaited(_pushWithRetry(profile));
     return profile;
+  }
+
+  /// Writes the merged copy locally without touching Firestore.
+  static Future<void> cache(FreelancerProfile profile) async {
+    await IsarDb.isar.writeTxn(
+      () => IsarDb.isar.freelancerProfiles.put(profile),
+    );
   }
 
   /// Pulls the remote copy when it is newer than the local draft.
@@ -208,7 +218,15 @@ class FreelancerProfileService {
   }
 
   /// Direct cloud read used when the local cache is stale or incomplete.
-  static Future<FreelancerProfile?> fetchRemote(String ownerUid) async {
+  ///
+  /// Set [persist] to false when the caller wants to merge the remote copy
+  /// with an unsynced local draft first; [throwOnError] lets the editor show a
+  /// retry state instead of silently opening an empty profile.
+  static Future<FreelancerProfile?> fetchRemote(
+    String ownerUid, {
+    bool persist = true,
+    bool throwOnError = false,
+  }) async {
     try {
       final doc = await _profiles
           .doc(ownerUid)
@@ -218,12 +236,15 @@ class FreelancerProfileService {
       final profile =
           FreelancerProfile.fromMap(ownerUid, doc.data() ?? const {});
       profile.synced = true;
-      await IsarDb.isar.writeTxn(
-        () => IsarDb.isar.freelancerProfiles.put(profile),
-      );
+      if (persist) {
+        await IsarDb.isar.writeTxn(
+          () => IsarDb.isar.freelancerProfiles.put(profile),
+        );
+      }
       return profile;
     } catch (e) {
       debugPrint('[FreelancerProfileService] fetchRemote failed: $e');
+      if (throwOnError) rethrow;
       return null;
     }
   }

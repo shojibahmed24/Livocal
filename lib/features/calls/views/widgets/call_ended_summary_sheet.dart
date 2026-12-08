@@ -155,7 +155,7 @@ class CallEndedSummarySheet extends ConsumerWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -346,12 +346,17 @@ class CallEndedSummarySheet extends ConsumerWidget {
                                 color: isDark ? Colors.white70 : Colors.black54,
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                AppStrings.tr(ref, 'callDuration'),
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color:
-                                      isDark ? Colors.white70 : Colors.black54,
+                              Flexible(
+                                child: Text(
+                                  AppStrings.tr(ref, 'callDuration'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : Colors.black54,
+                                  ),
                                 ),
                               ),
                             ],
@@ -393,12 +398,17 @@ class CallEndedSummarySheet extends ConsumerWidget {
                                     : Colors.orange.shade800,
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                AppStrings.tr(ref, 'minutesUsedCost'),
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color:
-                                      isDark ? Colors.white70 : Colors.black54,
+                              Flexible(
+                                child: Text(
+                                  AppStrings.tr(ref, 'minutesUsedCost'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : Colors.black54,
+                                  ),
                                 ),
                               ),
                             ],
@@ -434,13 +444,18 @@ class CallEndedSummarySheet extends ConsumerWidget {
                                 color: AppColors.primary,
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                AppStrings.tr(ref, 'remainingMinuteBalance'),
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                  color:
-                                      isDark ? Colors.white70 : Colors.black54,
+                              Flexible(
+                                child: Text(
+                                  AppStrings.tr(ref, 'remainingMinuteBalance'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : Colors.black54,
+                                  ),
                                 ),
                               ),
                             ],

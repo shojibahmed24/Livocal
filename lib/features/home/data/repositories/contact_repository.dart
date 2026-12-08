@@ -244,7 +244,7 @@ class ContactsRepository {
         try {
           final cachedUsers = await IsarDb.getUsers();
           for (final u in cachedUsers) {
-            if (u.id.startsWith('phone_')) continue;
+            if (PhoneNormalizer.isSyntheticId(u.id)) continue;
             final entry = _FirestoreUser(
               userId: u.id,
               avatarUrl: u.avatarUrl,

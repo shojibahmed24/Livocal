@@ -111,6 +111,23 @@ void main() {
     });
   });
 
+  group('PhoneNormalizer.isSyntheticId', () {
+    test('dialed placeholders with a plus are synthetic', () {
+      expect(
+        PhoneNormalizer.isSyntheticId('phone_+8801764277289'),
+        isTrue,
+      );
+    });
+
+    test('real OTP account uids are not synthetic', () {
+      expect(
+        PhoneNormalizer.isSyntheticId('phone_8801764277289'),
+        isFalse,
+      );
+      expect(PhoneNormalizer.isSyntheticId('uid123'), isFalse);
+    });
+  });
+
   group('PhoneNormalizer.sameNumber and formatDisplay', () {
     test('leading zero and plain international are the same person', () {
       expect(
