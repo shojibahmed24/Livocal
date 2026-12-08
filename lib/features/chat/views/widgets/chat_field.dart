@@ -28,7 +28,7 @@ class ChatField extends StatelessWidget {
     final enterIsSend =
         SharedPref.instance.getBool('chat_enter_is_send') ?? false;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 0),
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 0),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22.0),
         color: isDark
@@ -57,7 +57,7 @@ class ChatField extends StatelessWidget {
             child: leading,
           ),
           const SizedBox(
-            width: 12.0,
+            width: 6.0,
           ),
           Expanded(
             child: TextField(
@@ -82,7 +82,7 @@ class ChatField extends StatelessWidget {
             ),
           ),
           const SizedBox(
-            width: 8.0,
+            width: 4.0,
           ),
           if (actions != null) ...[
             Padding(
@@ -92,7 +92,7 @@ class ChatField extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: actions!
                     .map((e) => Padding(
-                          padding: const EdgeInsetsDirectional.only(start: 22),
+                          padding: const EdgeInsetsDirectional.only(start: 4),
                           child: e,
                         ))
                     .toList(),

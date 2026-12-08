@@ -218,10 +218,13 @@ class FirebaseFirestoreRepo {
 
       final candidates = PhoneNormalizer.matchKeys(clean);
 
-      // 1. Check local cache first
+      // 1. Check local cache first. Synthetic `phone_<number>` rows are not
+      // real Livocal accounts; never let them shadow a backend match.
       for (final cand in candidates) {
         final localUser = await IsarDb.getUserByPhone(cand);
-        if (localUser != null) return localUser;
+        if (localUser != null && !localUser.id.startsWith('phone_')) {
+          return localUser;
+        }
       }
 
       // 2. Authoritative backend match via Admin SDK (prevents client listing/enumeration)

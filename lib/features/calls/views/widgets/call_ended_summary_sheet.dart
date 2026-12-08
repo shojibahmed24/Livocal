@@ -337,35 +337,43 @@ class CallEndedSummarySheet extends ConsumerWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.access_time_rounded,
-                              size: 16,
-                              color: isDark ? Colors.white70 : Colors.black54,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              AppStrings.tr(ref, 'callDuration'),
-                              style: TextStyle(
-                                fontSize: 13,
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.access_time_rounded,
+                                size: 16,
                                 color: isDark ? Colors.white70 : Colors.black54,
                               ),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          hasDuration
-                              ? durationStr
-                              : AppStrings.tr(
-                                  ref,
-                                  'secondsValue',
-                                  args: {'seconds': _num(0, langCode)},
+                              const SizedBox(width: 6),
+                              Text(
+                                AppStrings.tr(ref, 'callDuration'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color:
+                                      isDark ? Colors.white70 : Colors.black54,
                                 ),
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.white : Colors.black87,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Flexible(
+                          child: Text(
+                            hasDuration
+                                ? durationStr
+                                : AppStrings.tr(
+                                    ref,
+                                    'secondsValue',
+                                    args: {'seconds': _num(0, langCode)},
+                                  ),
+                            textAlign: TextAlign.end,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? Colors.white : Colors.black87,
+                            ),
                           ),
                         ),
                       ],
@@ -374,33 +382,41 @@ class CallEndedSummarySheet extends ConsumerWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.monetization_on_outlined,
-                              size: 16,
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.monetization_on_outlined,
+                                size: 16,
+                                color: isDark
+                                    ? Colors.amberAccent
+                                    : Colors.orange.shade800,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                AppStrings.tr(ref, 'minutesUsedCost'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color:
+                                      isDark ? Colors.white70 : Colors.black54,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Flexible(
+                          child: Text(
+                            costStr,
+                            textAlign: TextAlign.end,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
                               color: isDark
                                   ? Colors.amberAccent
                                   : Colors.orange.shade800,
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              AppStrings.tr(ref, 'minutesUsedCost'),
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: isDark ? Colors.white70 : Colors.black54,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          costStr,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? Colors.amberAccent
-                                : Colors.orange.shade800,
                           ),
                         ),
                       ],
@@ -409,52 +425,60 @@ class CallEndedSummarySheet extends ConsumerWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.account_balance_wallet_outlined,
-                              size: 16,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              AppStrings.tr(ref, 'remainingMinuteBalance'),
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: isDark ? Colors.white70 : Colors.black54,
+                        Expanded(
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.account_balance_wallet_outlined,
+                                size: 16,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                AppStrings.tr(ref, 'remainingMinuteBalance'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color:
+                                      isDark ? Colors.white70 : Colors.black54,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Flexible(
+                          child: walletAsync.when(
+                            data: (w) => Text(
+                              AppStrings.tr(
+                                ref,
+                                'minutesValue',
+                                args: {
+                                  'minutes': _num(
+                                    w.effectiveRemainingMinutes,
+                                    langCode,
+                                  ),
+                                },
+                              ),
+                              textAlign: TextAlign.end,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
                               ),
                             ),
-                          ],
-                        ),
-                        walletAsync.when(
-                          data: (w) => Text(
-                            AppStrings.tr(
-                              ref,
-                              'minutesValue',
-                              args: {
-                                'minutes': _num(
-                                  w.effectiveRemainingMinutes,
-                                  langCode,
-                                ),
-                              },
+                            loading: () => const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             ),
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                          loading: () => const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                          error: (_, __) => Text(
-                            AppStrings.tr(ref, 'minutesPlaceholder'),
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: Colors.grey,
+                            error: (_, __) => Text(
+                              AppStrings.tr(ref, 'minutesPlaceholder'),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: Colors.grey,
+                              ),
                             ),
                           ),
                         ),

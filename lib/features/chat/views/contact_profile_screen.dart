@@ -11,6 +11,7 @@ import 'package:livocal/features/settings/services/block_service.dart';
 import 'package:livocal/shared/models/messages.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
+import 'package:livocal/shared/repositories/firebase_firestore.dart';
 import 'package:livocal/shared/ui/livocal_avatar.dart';
 import 'package:livocal/shared/utils/abc.dart';
 import 'package:livocal/shared/services/mute_service.dart';
@@ -44,6 +45,8 @@ class ContactProfileScreen extends ConsumerStatefulWidget {
 class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
   bool _isMuted = false;
   bool _isBlocked = false;
+  bool _isRegisteredUser = false;
+  String _registeredPhone = '';
   String _disappearingTimer = 'Off';
   int _mediaCount = 0;
 
@@ -52,6 +55,7 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
     super.initState();
     _isMuted = MuteService.isContactMuted(widget.other.id);
     _isBlocked = BlockService.isBlocked(widget.other.id);
+    _resolveRegisteredUser();
     final chatId = getChatId(widget.self.id, widget.other.id);
     _disappearingTimer =
         SharedPref.instance.getString('chat_disappearing_$chatId') ??
@@ -107,6 +111,36 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
     } catch (_) {}
   }
 
+  Future<void> _resolveRegisteredUser() async {
+    final isRealId =
+        widget.other.id.isNotEmpty && !widget.other.id.startsWith('phone_');
+    if (isRealId) {
+      if (mounted) {
+        setState(() {
+          _isRegisteredUser = true;
+          _registeredPhone = widget.other.phone.getFormattedNumber();
+        });
+      }
+      return;
+    }
+    try {
+      final found = await ref
+          .read(firebaseFirestoreRepositoryProvider)
+          .getUserByPhone(widget.other.phone.getFormattedNumber());
+      if (found != null &&
+          found.id.isNotEmpty &&
+          !found.id.startsWith('phone_') &&
+          mounted) {
+        setState(() {
+          _isRegisteredUser = true;
+          _registeredPhone = found.phone.getFormattedNumber();
+        });
+      }
+    } catch (e) {
+      debugPrint('[ContactProfile] registered user lookup failed: $e');
+    }
+  }
+
   Future<void> _loadMediaStats() async {
     try {
       final chatId = getChatId(widget.self.id, widget.other.id);
@@ -129,6 +163,7 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
   /// Legacy profiles stored numbers with a duplicate trunk zero (+880 0…).
   /// Normalise for display so the hero always shows a clean E.164 number.
   String get _displayPhone {
+    if (_registeredPhone.isNotEmpty) return _registeredPhone;
     final parts = PhoneNormalizer.parse(
       countryCode: '880',
       input: widget.other.phone.rawNumber,
@@ -553,12 +588,43 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            widget.other.phone.getFormattedNumber(),
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                            ),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                _displayPhone,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              if (_isRegisteredUser)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: AppColors.primary
+                                          .withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    AppStrings.tr(ref, 'livocalUserBadge'),
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                           const SizedBox(height: 2),
                           Text(

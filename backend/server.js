@@ -9726,7 +9726,7 @@ app.post(
         return res.status(503).json({ error: 'Firestore database service is currently unavailable' });
       }
 
-      const requested = phoneNumbers.slice(0, 60);
+      const requested = phoneNumbers.slice(0, 500);
       const digitsCandidates = new Set();
       const e164Candidates = new Set();
       for (const raw of requested) {
@@ -9750,17 +9750,44 @@ app.post(
       const seenIds = new Set();
 
       // 1. Firebase Auth is the source of truth for phone numbers (the public
-      // users doc intentionally omits them for privacy).
+      // users doc intentionally omits them for privacy). getUsers accepts up
+      // to 100 identifiers per call, so 500 requested numbers cost 5 calls
+      // instead of 500 sequential lookups.
       if (authService) {
-        for (const e164 of e164Candidates) {
+        const e164List = [...e164Candidates];
+        const recordsByPhone = new Map();
+        for (let i = 0; i < e164List.length; i += 100) {
+          const chunk = e164List.slice(i, i + 100);
           try {
-            const record = await authService.getUserByPhoneNumber(e164);
-            if (!record?.uid || seenIds.has(record.uid)) continue;
+            const result = await authService.getUsers(
+              chunk.map((phoneNumber) => ({ phoneNumber }))
+            );
+            for (const record of result.users) {
+              if (record.phoneNumber) {
+                recordsByPhone.set(record.phoneNumber, record);
+              }
+            }
+          } catch (err) {
+            console.warn(
+              '[Contacts] Auth getUsers batch failed:',
+              err.message
+            );
+          }
+        }
+
+        const records = [...recordsByPhone.values()];
+        for (let i = 0; i < records.length; i += 100) {
+          const chunk = records.slice(i, i + 100);
+          const docs = await Promise.all(
+            chunk.map((record) =>
+              firestoreDb.collection('users').doc(record.uid).get()
+            )
+          );
+          chunk.forEach((record, index) => {
+            if (seenIds.has(record.uid)) return;
             seenIds.add(record.uid);
-            const doc = await firestoreDb
-              .collection('users')
-              .doc(record.uid)
-              .get();
+            const e164 = record.phoneNumber || '';
+            const doc = docs[index];
             const data = doc.exists ? doc.data() || {} : {};
             matches.push({
               id: record.uid,
@@ -9774,9 +9801,7 @@ app.post(
               },
               activityStatus: data.activityStatus || 'offline',
             });
-          } catch (_) {
-            // auth/user-not-found is expected for most numbers
-          }
+          });
         }
       }
 

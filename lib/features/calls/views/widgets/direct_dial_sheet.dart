@@ -198,7 +198,9 @@ class _DirectDialSheetState extends ConsumerState<DirectDialSheet> {
           activityStatus: UserActivityStatus.online,
         );
 
-    IsarDb.saveUser(targetUser);
+    if (resolvedUser != null) {
+      IsarDb.saveUser(targetUser);
+    }
 
     if (!mounted) return;
     Navigator.of(context).pop();

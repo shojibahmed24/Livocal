@@ -340,9 +340,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     Icon(
                       Icons.translate_rounded,
                       size: 24,
-                      color: isTransEnabled
-                          ? const Color(0xFF00D4C8)
-                          : Colors.white,
+                      color:
+                          isTransEnabled ? const Color(0xFF00D4C8) : appBarFg,
                     ),
                     if (isTransEnabled)
                       Positioned(
@@ -415,16 +414,16 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     );
                   }
                 : null,
-            icon: const Icon(
+            icon: Icon(
               Icons.call,
-              color: Colors.white,
+              color: appBarFg,
               size: 24,
             ),
           ),
           PopupMenuButton<String>(
-            icon: const Icon(
+            icon: Icon(
               Icons.more_vert,
-              color: Colors.white,
+              color: appBarFg,
               size: 26,
             ),
             onSelected: (value) async {
@@ -1108,7 +1107,7 @@ class _ChatInputContainerState extends ConsumerState<ChatInputContainer>
             child: InkWell(
               onTap: _insertQuickReply,
               child: const SizedBox(
-                width: 44,
+                width: 36,
                 height: 44,
                 child: Center(
                   child: Icon(Icons.bolt_rounded, size: 23),
@@ -1126,7 +1125,7 @@ class _ChatInputContainerState extends ConsumerState<ChatInputContainer>
                 );
               },
               child: SizedBox(
-                width: 44,
+                width: 36,
                 height: 44,
                 child: Center(
                   child: Transform.rotate(
@@ -1153,7 +1152,7 @@ class _ChatInputContainerState extends ConsumerState<ChatInputContainer>
                       .navigateToCameraView(context);
                 },
                 child: const SizedBox(
-                  width: 44,
+                  width: 36,
                   height: 44,
                   child: Center(
                     child: Icon(
@@ -1205,10 +1204,9 @@ class _ChatInputContainerState extends ConsumerState<ChatInputContainer>
             ? ' [id:$paymentRecordId]'
             : '';
         final noteStr = note.isNotEmpty ? '\nNote: $note' : '';
-        final shownAmount =
-            (displayAmount != null && displayAmount.isNotEmpty)
-                ? '৳$displayAmount'
-                : '\$$amount';
+        final shownAmount = (displayAmount != null && displayAmount.isNotEmpty)
+            ? '৳$displayAmount'
+            : '\$$amount';
         final paymentMsg =
             '💰 Payment sent: $shownAmount$methodStr$refStr$idStr$noteStr';
         ref.read(chatControllerProvider.notifier).sendMessageNoAttachments(
