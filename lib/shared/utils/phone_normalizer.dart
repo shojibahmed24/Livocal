@@ -39,6 +39,14 @@ class PhoneNormalizer {
   /// Digits only, no `+`, no separators.
   static String digitsOnly(String raw) => raw.replaceAll(_nonDigits, '');
 
+  /// IDs created locally for a dialed number with no Livocal account.
+  ///
+  /// Real OTP accounts use `phone_<digits>` (the relay builds the uid from
+  /// E.164 without the plus). Dialer placeholders use `phone_+<e164>`, so the
+  /// plus is the only reliable difference between a real account and a
+  /// synthetic contact row.
+  static bool isSyntheticId(String id) => id.startsWith('phone_+');
+
   static bool _looksNational(String digits) =>
       digits.length >= 6 && digits.length <= 13 && !digits.startsWith('0');
 

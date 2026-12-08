@@ -166,14 +166,26 @@ class FreelancerProfile {
     List<String> rawList,
     List<String> keys,
   ) {
-    return rawList.map((raw) {
-      try {
-        final map = jsonDecode(raw) as Map<String, dynamic>;
-        return {for (final key in keys) key: (map[key] ?? '').toString()};
-      } catch (_) {
-        return {for (final key in keys) key: key == keys.first ? raw : ''};
-      }
-    }).toList();
+    return rawList
+        .map((raw) {
+          try {
+            final map = jsonDecode(raw) as Map<String, dynamic>;
+            return {for (final key in keys) key: (map[key] ?? '').toString()};
+          } catch (_) {
+            return {for (final key in keys) key: key == keys.first ? raw : ''};
+          }
+        })
+        .where(_hasValue)
+        .toList();
+  }
+
+  /// True when at least one editable field has real text. The old profile
+  /// editor saved one blank placeholder row per section; those rows must not
+  /// hide the "nothing here yet" state.
+  static bool _hasValue(Map<String, String> entry) {
+    return entry.entries.any(
+      (field) => field.key != 'files' && field.value.trim().isNotEmpty,
+    );
   }
 
   static List<String> _mapList(dynamic raw, List<String> keys) {
@@ -219,27 +231,61 @@ class FreelancerProfile {
     if (projectsDone == 0) projectsDone = remote.projectsDone;
     if (yearsExperience == 0) yearsExperience = remote.yearsExperience;
     if (clientsCount == 0) clientsCount = remote.clientsCount;
-    if (skills.isEmpty) skills = List<String>.from(remote.skills);
-    if (languages.isEmpty) languages = List<String>.from(remote.languages);
-    if (portfolio.isEmpty) portfolio = List<String>.from(remote.portfolio);
-    if (services.isEmpty) services = List<String>.from(remote.services);
-    if (caseStudies.isEmpty)
+    bool hasText(List<String> values) =>
+        values.any((value) => value.trim().isNotEmpty);
+    if (!hasText(skills) && hasText(remote.skills)) {
+      skills = List<String>.from(remote.skills);
+    }
+    if (!hasText(languages) && hasText(remote.languages)) {
+      languages = List<String>.from(remote.languages);
+    }
+    if (portfolioEntries.isEmpty && remote.portfolioEntries.isNotEmpty) {
+      portfolio = List<String>.from(remote.portfolio);
+    }
+    if (serviceEntries.isEmpty && remote.serviceEntries.isNotEmpty) {
+      services = List<String>.from(remote.services);
+    }
+    if (caseEntries.isEmpty && remote.caseEntries.isNotEmpty) {
       caseStudies = List<String>.from(remote.caseStudies);
-    if (experience.isEmpty) experience = List<String>.from(remote.experience);
-    if (education.isEmpty) education = List<String>.from(remote.education);
-    if (certifications.isEmpty) {
+    }
+    if (experienceEntries.isEmpty && remote.experienceEntries.isNotEmpty) {
+      experience = List<String>.from(remote.experience);
+    }
+    if (educationEntries.isEmpty && remote.educationEntries.isNotEmpty) {
+      education = List<String>.from(remote.education);
+    }
+    if (certificationEntries.isEmpty &&
+        remote.certificationEntries.isNotEmpty) {
       certifications = List<String>.from(remote.certifications);
     }
-    if (faq.isEmpty) faq = List<String>.from(remote.faq);
+    if (faqEntries.isEmpty && remote.faqEntries.isNotEmpty) {
+      faq = List<String>.from(remote.faq);
+    }
     if (accentColor == 'emerald' && remote.accentColor != 'emerald') {
       accentColor = remote.accentColor;
     }
-    if (sectionOrder.isEmpty)
+    if (!hasText(sectionOrder) && hasText(remote.sectionOrder)) {
       sectionOrder = List<String>.from(remote.sectionOrder);
+    }
   }
 
   @ignore
-  List<Map<String, String>> get serviceEntries => services.map((raw) {
+  bool get hasPublicContent =>
+      headline.trim().isNotEmpty ||
+      bio.trim().isNotEmpty ||
+      serviceEntries.isNotEmpty ||
+      experienceEntries.isNotEmpty ||
+      portfolioEntries.isNotEmpty ||
+      educationEntries.isNotEmpty ||
+      certificationEntries.isNotEmpty ||
+      faqEntries.isNotEmpty ||
+      caseEntries.isNotEmpty ||
+      skills.any((value) => value.trim().isNotEmpty) ||
+      languages.any((value) => value.trim().isNotEmpty);
+
+  @ignore
+  List<Map<String, String>> get serviceEntries => services
+      .map((raw) {
         try {
           final map = jsonDecode(raw) as Map<String, dynamic>;
           return {
@@ -249,10 +295,13 @@ class FreelancerProfile {
         } catch (_) {
           return {'title': raw, 'from': ''};
         }
-      }).toList();
+      })
+      .where(_hasValue)
+      .toList();
 
   @ignore
-  List<Map<String, String>> get caseEntries => caseStudies.map((raw) {
+  List<Map<String, String>> get caseEntries => caseStudies
+      .map((raw) {
         try {
           final map = jsonDecode(raw) as Map<String, dynamic>;
           return {
@@ -277,10 +326,13 @@ class FreelancerProfile {
             'files': '[]',
           };
         }
-      }).toList();
+      })
+      .where(_hasValue)
+      .toList();
 
   @ignore
-  List<Map<String, String>> get experienceEntries => experience.map((raw) {
+  List<Map<String, String>> get experienceEntries => experience
+      .map((raw) {
         try {
           final map = jsonDecode(raw) as Map<String, dynamic>;
           return {
@@ -299,7 +351,9 @@ class FreelancerProfile {
             'summary': '',
           };
         }
-      }).toList();
+      })
+      .where(_hasValue)
+      .toList();
 
   static List<String> _experienceFromMap(dynamic raw) {
     if (raw is! List) return const <String>[];
@@ -337,7 +391,8 @@ class FreelancerProfile {
   }
 
   @ignore
-  List<Map<String, String>> get portfolioEntries => portfolio.map((raw) {
+  List<Map<String, String>> get portfolioEntries => portfolio
+      .map((raw) {
         try {
           final map = jsonDecode(raw) as Map<String, dynamic>;
           return {
@@ -348,7 +403,9 @@ class FreelancerProfile {
         } catch (_) {
           return {'label': raw, 'url': '', 'imageUrl': ''};
         }
-      }).toList();
+      })
+      .where(_hasValue)
+      .toList();
 
   Map<String, dynamic> toMap() => {
         'slug': slug,

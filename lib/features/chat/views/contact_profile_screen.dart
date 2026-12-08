@@ -112,8 +112,8 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
   }
 
   Future<void> _resolveRegisteredUser() async {
-    final isRealId =
-        widget.other.id.isNotEmpty && !widget.other.id.startsWith('phone_');
+    final isRealId = widget.other.id.isNotEmpty &&
+        !PhoneNormalizer.isSyntheticId(widget.other.id);
     if (isRealId) {
       if (mounted) {
         setState(() {
@@ -129,7 +129,7 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
           .getUserByPhone(widget.other.phone.getFormattedNumber());
       if (found != null &&
           found.id.isNotEmpty &&
-          !found.id.startsWith('phone_') &&
+          !PhoneNormalizer.isSyntheticId(found.id) &&
           mounted) {
         setState(() {
           _isRegisteredUser = true;

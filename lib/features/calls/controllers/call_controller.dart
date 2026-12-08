@@ -32,6 +32,7 @@ import 'package:livocal/shared/repositories/wallet_repository.dart';
 import 'package:livocal/shared/repositories/firebase_firestore.dart';
 import 'package:livocal/shared/repositories/push_notifications.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
+import 'package:livocal/shared/utils/phone_normalizer.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 
 final callControllerProvider =
@@ -785,7 +786,7 @@ class CallController extends StateNotifier<CallControllerState> {
             final foundUser = await fsRepo.getUserByPhone(phoneToLookup);
             if (foundUser != null &&
                 foundUser.id.isNotEmpty &&
-                !foundUser.id.startsWith('phone_')) {
+                !PhoneNormalizer.isSyntheticId(foundUser.id)) {
               resolvedCalleeId = foundUser.id;
               debugPrint(
                   '[CallController] Resolved real callee UID: $resolvedCalleeId for phone: $phoneToLookup');
@@ -801,7 +802,8 @@ class CallController extends StateNotifier<CallControllerState> {
     // to a UID used to create `phone_<number>` documents that the callee could
     // never read (Firestore cannot authorise collection queries by document
     // data), so those calls silently never rang.
-    if (resolvedCalleeId.startsWith('phone_') || resolvedCalleeId.isEmpty) {
+    if (PhoneNormalizer.isSyntheticId(resolvedCalleeId) ||
+        resolvedCalleeId.isEmpty) {
       debugPrint(
         '[CallController] Unresolved calleeId "$resolvedCalleeId" — aborting call',
       );
