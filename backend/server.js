@@ -231,8 +231,9 @@ const PUBLIC_ASSET_VERSION = (
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim() || '';
 // azure | gemini — switch engines from the Render environment, no code change.
 const TRANSLATION_PROVIDER = activeProvider();
-const DEFAULT_MODEL =
-    process.env.GEMINI_LIVE_MODEL?.trim() || 'models/gemini-3.5-live-translate-preview';
+// Locked to the current Live Translate model. Change this line when the
+// model changes; the app's model preset mirrors it.
+const DEFAULT_MODEL = 'models/gemini-4-live-translate';
 const DEFAULT_VOICE = process.env.DEFAULT_VOICE?.trim() || 'Aoede';
 // Text translation model (chat messages, call summaries, demos).
 // Google retires older Flash models for new keys, so a stale env value is
@@ -13057,7 +13058,7 @@ wss.on('connection', (clientWs, req) => {
                   },
                 },
               },
-              // Required by gemini-3.5-live-translate-preview. Each session
+              // Required by gemini-4-live-translate. Each session
               // carries one speaker, so the target is always the peer's
               // language: the translated audio is forwarded to that peer.
               translationConfig: {
