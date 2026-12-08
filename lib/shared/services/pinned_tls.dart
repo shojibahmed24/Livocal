@@ -20,6 +20,17 @@ class PinnedTls {
   static bool shouldPin(String host) =>
       host == 'livocal.app' || host == 'www.livocal.app';
 
+  /// `wss` is a TLS scheme just like `https`; WebSocket upgrades must use the
+  /// pinned SecureSocket path too, otherwise the socket is opened as plain TCP
+  /// on port 0 and the Gemini Live relay times out.
+  static bool isTlsScheme(String scheme) =>
+      scheme == 'https' || scheme == 'wss';
+
+  static int portFor(Uri uri) {
+    if (uri.port != 0) return uri.port;
+    return isTlsScheme(uri.scheme) ? 443 : 80;
+  }
+
   static Future<void> init() async {
     try {
       final root = await rootBundle.load('assets/certs/gts_root_r4.pem');
@@ -55,11 +66,13 @@ class PinnedHttpOverrides extends HttpOverrides {
       String? proxyHost,
       int? proxyPort,
     ) {
-      if (uri.scheme != 'https') {
-        return Socket.startConnect(uri.host, uri.port);
+      final host = uri.host;
+      final port = PinnedTls.portFor(uri);
+      if (!PinnedTls.isTlsScheme(uri.scheme)) {
+        return Socket.startConnect(host, port);
       }
-      if (!PinnedTls.shouldPin(uri.host)) {
-        return SecureSocket.startConnect(uri.host, uri.port);
+      if (!PinnedTls.shouldPin(host)) {
+        return SecureSocket.startConnect(host, port);
       }
       final pins = PinnedTls.contextOrNull;
       if (pins == null) {
@@ -68,8 +81,8 @@ class PinnedHttpOverrides extends HttpOverrides {
         );
       }
       return SecureSocket.startConnect(
-        uri.host,
-        uri.port,
+        host,
+        port,
         context: pins,
       );
     };

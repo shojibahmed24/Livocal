@@ -174,6 +174,7 @@ class CallController extends StateNotifier<CallControllerState> {
   StreamSubscription<GeminiLiveState>? _geminiStateSub;
   StreamSubscription<LiveTranscriptEntry>? _geminiTranscriptSub;
   StreamSubscription<bool>? _geminiInterruptedSub;
+  StreamSubscription<void>? _geminiHangupSub;
   StreamSubscription<BillingUpdateEvent>? _geminiBillingSub;
   StreamSubscription<CallSession?>? _firestoreCallSub;
   StreamSubscription<Uint8List>? _webrtcRemoteTranslatedAudioSub;
@@ -1612,6 +1613,13 @@ class CallController extends StateNotifier<CallControllerState> {
       }
     });
 
+    _geminiHangupSub?.cancel();
+    _geminiHangupSub = _geminiTranslator.callEndedStream.listen((_) {
+      if (state.activeSession == null) return;
+      debugPrint('[CallController] Peer ended the call via relay.');
+      endCall(endStatus: CallStateStatus.ended);
+    });
+
     _geminiTranscriptSub = _geminiTranslator.transcriptStream.listen((entry) {
       final updated = [...state.transcripts, entry];
       state = state.copyWith(transcripts: updated);
@@ -2015,7 +2023,10 @@ class CallController extends StateNotifier<CallControllerState> {
           isMissed = false;
         }
 
-        await repo.updateCallStatus(current.callId, definitiveStatus);
+        // Do not block the local hang-up on Firestore. The relay forwards the
+        // hang-up to the peer over the live socket; the status write retries in
+        // the background for call history / other devices.
+        unawaited(repo.updateCallStatus(current.callId, definitiveStatus));
 
         // Finalize call billing record if caller in translated call
         if (!current.isIncoming && current.isTranslatedCall) {
@@ -2154,6 +2165,8 @@ class CallController extends StateNotifier<CallControllerState> {
 
     await _geminiInterruptedSub?.cancel();
     _geminiInterruptedSub = null;
+    await _geminiHangupSub?.cancel();
+    _geminiHangupSub = null;
     await _geminiBillingSub?.cancel();
     _geminiBillingSub = null;
     await _firestoreCallSub?.cancel();

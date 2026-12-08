@@ -271,21 +271,31 @@ class CallRepository {
 
   Future<void> updateCallStatus(String callId, CallStateStatus status) async {
     if (firestore == null) return;
-    try {
-      final updates = <String, dynamic>{
-        'status': status.value,
-      };
-      if (status == CallStateStatus.connected) {
-        updates['connectedAt'] = DateTime.now().millisecondsSinceEpoch;
+    final updates = <String, dynamic>{
+      'status': status.value,
+    };
+    if (status == CallStateStatus.connected) {
+      updates['connectedAt'] = DateTime.now().millisecondsSinceEpoch;
+    }
+    // Firestore can be slow on mobile networks. Retry the terminal status so a
+    // hang-up is not lost and the other phone does not stay on a dead call.
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        await firestore!
+            .collection('calls')
+            .doc(callId)
+            .update(updates)
+            .timeout(const Duration(seconds: 3));
+        return;
+      } catch (e) {
+        debugPrint(
+            '[CallRepository] updateCallStatus failed for $callId ($status) '
+            'attempt ${attempt + 1}/3: $e');
+        if (attempt == 2) return;
+        await Future<void>.delayed(
+          Duration(milliseconds: 400 * (attempt + 1)),
+        );
       }
-      await firestore!
-          .collection('calls')
-          .doc(callId)
-          .update(updates)
-          .timeout(const Duration(seconds: 3));
-    } catch (e) {
-      debugPrint(
-          '[CallRepository] updateCallStatus failed for $callId ($status): $e');
     }
   }
 

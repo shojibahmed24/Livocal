@@ -15,4 +15,17 @@ void main() {
     expect(PinnedTls.shouldPin('firebaseio.com'), isFalse);
     expect(PinnedTls.shouldPin('res.cloudinary.com'), isFalse);
   });
+
+  test('treats wss as TLS and resolves default ports', () {
+    expect(PinnedTls.isTlsScheme('https'), isTrue);
+    expect(PinnedTls.isTlsScheme('wss'), isTrue);
+    expect(PinnedTls.isTlsScheme('http'), isFalse);
+    expect(PinnedTls.isTlsScheme('ws'), isFalse);
+    expect(
+      PinnedTls.portFor(Uri.parse('wss://livocal.app/ws/live-call')),
+      443,
+    );
+    expect(PinnedTls.portFor(Uri.parse('https://livocal.app/')), 443);
+    expect(PinnedTls.portFor(Uri.parse('ws://livocal.app/ws/room')), 80);
+  });
 }

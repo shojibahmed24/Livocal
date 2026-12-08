@@ -12488,6 +12488,21 @@ wss.on('connection', (clientWs, req) => {
           return;
         }
         console.log(`[${clientId}] Call ended signal received from verified participant (${isCaller ? 'caller' : 'callee'}) for ${sessionKey}`);
+        // Forward the hang-up to the other participant over the already-open
+        // relay socket. Firestore can be slow/offline; the call must still end
+        // on both phones.
+        const endedSession = callBillingSessions.get(sessionKey);
+        const peerWs = endedSession
+          ? (endedSession.clientWs === clientWs
+              ? endedSession.calleeWs
+              : endedSession.clientWs)
+          : null;
+        if (peerWs && peerWs.readyState === WebSocket.OPEN) {
+          peerWs.send(
+            JSON.stringify({ type: 'call_ended', reason: 'peer_hangup' })
+          );
+          console.log(`[${clientId}] Forwarded call_ended to peer on ${sessionKey}`);
+        }
         finalizeBillingSession(sessionKey);
         cleanup(1000);
         return;

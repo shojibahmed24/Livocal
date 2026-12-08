@@ -181,6 +181,8 @@ class GeminiLiveTranslator {
       StreamController<bool>.broadcast();
   final StreamController<BillingUpdateEvent> _billingUpdateController =
       StreamController<BillingUpdateEvent>.broadcast();
+  final StreamController<void> _callEndedController =
+      StreamController<void>.broadcast();
 
   Stream<Uint8List> get translatedAudioStream =>
       _translatedPcmController.stream;
@@ -190,6 +192,7 @@ class GeminiLiveTranslator {
   Stream<bool> get interruptedStream => _interruptedController.stream;
   Stream<BillingUpdateEvent> get billingUpdateStream =>
       _billingUpdateController.stream;
+  Stream<void> get callEndedStream => _callEndedController.stream;
 
   String? _callId;
 
@@ -710,6 +713,10 @@ CRITICAL OPERATING RULES:
           _interruptedController.add(true);
           _stateController.add(GeminiLiveState.listening);
           return;
+        } else if (eventType == 'call_ended' || eventType == 'hangup') {
+          debugPrint('[GeminiLiveTranslator] Peer ended the call via relay');
+          _callEndedController.add(null);
+          return;
         } else if (eventType == 'error') {
           final errCode = data['code']?.toString();
           debugPrint(
@@ -885,6 +892,7 @@ CRITICAL OPERATING RULES:
     await _stateController.close();
     await _transcriptController.close();
     await _interruptedController.close();
+    await _callEndedController.close();
     await _billingUpdateController.close();
   }
 }
