@@ -24,6 +24,7 @@ import 'package:livocal/features/calls/repositories/call_repository.dart';
 import 'package:livocal/features/calls/services/call_audio_pipeline.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:livocal/features/calls/services/call_kit_service.dart';
+import 'package:livocal/features/calls/services/ringtone_manager.dart';
 import 'package:livocal/features/calls/services/room_call_client.dart';
 import 'package:livocal/features/calls/services/gemini_live_translator.dart';
 import 'package:livocal/features/calls/services/webrtc_call_client.dart';
@@ -1181,9 +1182,12 @@ class CallController extends StateNotifier<CallControllerState> {
       elapsedSeconds: 0,
     );
 
-    // Only callee needs to dismiss native CallKit notification
+    // Dismiss every native CallKit notification, not only the current id:
+    // a backgrounded incoming call can leave a duplicate heads-up ringing
+    // after the in-app screen has already answered.
     if (current.isIncoming) {
-      await CallKitService().endCall(current.callId);
+      await RingtoneManager().stopRingtone();
+      await CallKitService().endAllCalls();
     } else {
       await repo.updateCallStatus(current.callId, CallStateStatus.connected);
     }
@@ -2001,7 +2005,8 @@ class CallController extends StateNotifier<CallControllerState> {
       final duration = state.elapsedSeconds;
 
       if (current != null) {
-        await CallKitService().endCall(current.callId);
+        await RingtoneManager().stopRingtone();
+        await CallKitService().endAllCalls();
 
         // Determine definitive status across Firestore, History and In-Chat Log
         final CallStateStatus definitiveStatus;
