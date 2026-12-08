@@ -132,6 +132,9 @@ class _DialerTabState extends ConsumerState<DialerTab> {
       User? found;
       try {
         found = await IsarDb.getUserByPhone(e164);
+        if (found != null && found.id.startsWith('phone_')) {
+          found = null;
+        }
         found ??= await ref
             .read(firebaseFirestoreRepositoryProvider)
             .getUserByPhone(e164);
