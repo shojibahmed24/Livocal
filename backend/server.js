@@ -12483,6 +12483,10 @@ wss.on('connection', (clientWs, req) => {
         );
         // Re-initialize upstream session with updated roles
         await initGeminiSession();
+      } else if (msg.type === 'ping') {
+        // Client heartbeat: keeps Render/Cloudflare from closing an idle
+        // live-call socket during long pauses in speech.
+        return;
       } else if (msg.type === 'call_ended' || msg.type === 'hangup') {
         if (!isSetupComplete || !isVerifiedParticipant || !sessionKey || (!isCaller && !isCallee)) {
           console.warn(`[${clientId}] Blocked unverified call_ended signal for ${sessionKey || 'unassigned'}`);

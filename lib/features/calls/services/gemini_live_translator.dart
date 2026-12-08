@@ -163,6 +163,7 @@ class GeminiLiveTranslator {
   int _reconnectAttempts = 0;
   static const int maxReconnectAttempts = 3;
   Timer? _reconnectTimer;
+  Timer? _heartbeatTimer;
   bool _isExplicitDisconnect = false;
   bool _isReconnecting = false;
 
@@ -511,7 +512,22 @@ CRITICAL OPERATING RULES:
     }
   }
 
+  void _startHeartbeat() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      final ws = _ws;
+      if (ws == null || !_isConnected) return;
+      try {
+        // Render/Cloudflare closes idle sockets with 1006 after ~22s. A
+        // lightweight JSON heartbeat keeps the relay alive during silence.
+        ws.add(jsonEncode({'type': 'ping'}));
+      } catch (_) {}
+    });
+  }
+
   void _triggerReconnect() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     if (_disposed || _isExplicitDisconnect || _isReconnecting) return;
     if (_reconnectAttempts >= maxReconnectAttempts) {
       debugPrint(
@@ -656,6 +672,7 @@ CRITICAL OPERATING RULES:
           _isReconnecting = false;
           _reconnectTimer?.cancel();
           _reconnectTimer = null;
+          _startHeartbeat();
           final role = data['role']?.toString();
           if (role == 'callee') {
             _billingUpdateController.add(const BillingUpdateEvent(
@@ -748,6 +765,7 @@ CRITICAL OPERATING RULES:
         _isReconnecting = false;
         _reconnectTimer?.cancel();
         _reconnectTimer = null;
+        _startHeartbeat();
         _stateController.add(GeminiLiveState.listening);
         return;
       }
@@ -863,6 +881,8 @@ CRITICAL OPERATING RULES:
   }
 
   Future<void> disconnect() async {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     _isExplicitDisconnect = true;
     _isReconnecting = false;
     _reconnectTimer?.cancel();
