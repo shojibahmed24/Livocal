@@ -66,6 +66,8 @@ jobs:
           npm run test:errors
           npm run test:ws
           npm run test:profile
+          npm run test:phone-index
+          npm run test:room
           npm run test:packs
           npm run test:pricing
           npm run test:play

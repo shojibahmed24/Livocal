@@ -151,6 +151,12 @@ import { deployFirestoreRules } from './services/deploy_rules.js';
 import { deployStorageRules } from './services/deploy_storage_rules.js';
 import { attachWsUpgradeRouter } from './services/ws_upgrade_router.js';
 import { isCloudflareIp } from './services/cloudflare_ips.js';
+import {
+  deletePhoneIndex,
+  lookupPhoneIndexes,
+  phoneIndexKey,
+  upsertPhoneIndex,
+} from './services/phone_index.js';
 import { enableFirestoreTtl } from './services/enable_ttl.js';
 import {
   errorReportingConfigured,
@@ -562,6 +568,13 @@ function requestClientIp(req) {
 app.use(helmet({
   contentSecurityPolicy: false,
 }));
+
+// Per-response nonce for the few server-rendered pages that still contain an
+// inline script. It is added to the CSP header and to each <script nonce>.
+app.use((req, res, next) => {
+  res.locals.cspNonce = crypto.randomBytes(16).toString('base64');
+  next();
+});
 
 // ── Admin authentication (password + optional TOTP) ───────────────────────
 const ADMIN_TOTP_SECRET = process.env.ADMIN_TOTP_SECRET?.trim() || '';
@@ -1186,6 +1199,25 @@ function setPublicCsp(res) {
   );
 }
 
+/** CSP for pages that still carry one inline <script> block (nonce-based). */
+function setNonceCsp(res) {
+  const nonce = res.locals.cspNonce || '';
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "img-src 'self' data: https:",
+      "style-src 'self' 'unsafe-inline'",
+      `script-src 'self' 'nonce-${nonce}'`,
+      "font-src 'self' data:",
+      "connect-src 'self' ws: wss:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors 'self'",
+    ].join('; ')
+  );
+}
+
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
   const host = String(req.headers.host || '').toLowerCase();
@@ -1763,8 +1795,8 @@ app.get('/api', (req, res) => {
 });
 
 // ── Marketing landing page ─────────────────────────────────────────────────
-function renderLandingFor(req, lang) {
-  return renderLanding({ lang, origin: publicOrigin(req) });
+function renderLandingFor(req, lang, nonce = '') {
+  return renderLanding({ lang, origin: publicOrigin(req), nonce });
 }
 
 const LANDING_LANGS = ['bn', 'hi', 'ar', 'es', 'fr', 'de'];
@@ -1791,14 +1823,16 @@ app.get('/', (req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
   res.setHeader('Vary', 'Accept-Language');
-  return res.send(renderLandingFor(req, 'en'));
+  setNonceCsp(res);
+  return res.send(renderLandingFor(req, 'en', res.locals.cspNonce));
 });
 
 for (const code of LANDING_LANGS) {
   app.get(`/${code}`, (req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=300');
-    return res.send(renderLandingFor(req, code));
+    setNonceCsp(res);
+    return res.send(renderLandingFor(req, code, res.locals.cspNonce));
   });
 }
 
@@ -2748,6 +2782,18 @@ app.post('/api/public/landing-event', eventLimiter, async (req, res) => {
   return res.status(204).end();
 });
 
+const ROOM_LANGS = new Set(['en', 'bn', 'hi', 'ar', 'es', 'fr', 'de']);
+function roomLang(req) {
+  const query = String(req.query.lang || '').toLowerCase();
+  if (ROOM_LANGS.has(query)) return query;
+  const accept = String(req.headers['accept-language'] || '').toLowerCase();
+  for (const part of accept.split(',')) {
+    const code = part.split(';')[0].trim().slice(0, 2);
+    if (ROOM_LANGS.has(code)) return code;
+  }
+  return 'en';
+}
+
 app.get('/room/:slug', async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   try {
@@ -2776,6 +2822,7 @@ app.get('/room/:slug', async (req, res) => {
     const guestUrl = `${publicOrigin(req)}/join/${guestToken}`;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
+    setNonceCsp(res);
     return res.send(
       renderRoomPage({
         role: 'host',
@@ -2784,6 +2831,8 @@ app.get('/room/:slug', async (req, res) => {
         peerName: room.hostName || 'Livocal',
         guestUrl,
         assetVersion: PUBLIC_ASSET_VERSION,
+        nonce: res.locals.cspNonce,
+        lang: roomLang(req),
       })
     );
   } catch (err) {
@@ -2900,6 +2949,7 @@ app.get('/join/:token', async (req, res) => {
   }
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  setNonceCsp(res);
   return res.send(
     renderRoomPage({
       role: 'guest',
@@ -2908,6 +2958,8 @@ app.get('/join/:token', async (req, res) => {
       peerName: room.hostName,
       guestUrl: '',
       assetVersion: PUBLIC_ASSET_VERSION,
+      nonce: res.locals.cspNonce,
+      lang: roomLang(req),
     })
   );
 });
@@ -2968,6 +3020,7 @@ app.get('/u/:slug', async (req, res) => {
       'Cache-Control',
       buyerProfile ? 'private, no-store' : 'public, max-age=60'
     );
+    setNonceCsp(res);
     return res.send(
       renderProfilePage({
         profile,
@@ -2979,6 +3032,7 @@ app.get('/u/:slug', async (req, res) => {
         buyer: buyerProfile,
         csrf: buyerCsrf,
         assetVersion: PUBLIC_ASSET_VERSION,
+        nonce: res.locals.cspNonce,
       })
     );
   } catch (err) {
@@ -5943,7 +5997,17 @@ app.post(
       if (existing && existing.uid !== uid) {
         return res.status(409).json({ error: 'PHONE_IN_USE' });
       }
+      const before = await authService.getUser(uid).catch(() => null);
+      const oldPhone = before?.phoneNumber || '';
       await authService.updateUser(uid, { phoneNumber: newPhone });
+      await upsertPhoneIndex({
+        firestore: firestoreDb,
+        phone: newPhone,
+        uid,
+      });
+      if (oldPhone && oldPhone !== newPhone) {
+        await deletePhoneIndex({ firestore: firestoreDb, phone: oldPhone });
+      }
       return res.json({ ok: true, phone: newPhone });
     } catch (err) {
       if (err?.code === 'auth/phone-number-already-exists') {
@@ -9749,12 +9813,59 @@ app.post(
       const matches = [];
       const seenIds = new Set();
 
+      // 0. Private hashed phone index. This is the fast path: one Firestore
+      // getAll batch for the whole contact sync instead of Auth lookups.
+      const indexed = await lookupPhoneIndexes({
+        firestore: firestoreDb,
+        phones: [...e164Candidates],
+      });
+      const indexedByUid = new Map();
+      for (const e164 of e164Candidates) {
+        const uid = indexed.get(phoneIndexKey(e164));
+        if (uid) indexedByUid.set(uid, e164);
+      }
+      if (indexedByUid.size > 0) {
+        const entries = [...indexedByUid.entries()];
+        for (let i = 0; i < entries.length; i += 100) {
+          const chunk = entries.slice(i, i + 100);
+          const docs = await Promise.all(
+            chunk.map(([uid]) =>
+              firestoreDb.collection('users').doc(uid).get()
+            )
+          );
+          chunk.forEach(([uid, e164], index) => {
+            if (seenIds.has(uid)) return;
+            seenIds.add(uid);
+            const doc = docs[index];
+            const data = doc.exists ? doc.data() || {} : {};
+            matches.push({
+              id: uid,
+              name: data.name || '',
+              avatarUrl: data.avatarUrl || '',
+              phone: {
+                code: '+880',
+                number: e164.startsWith('+880') ? e164.slice(4) : e164,
+                formattedNumber: e164,
+                rawNumber: e164,
+              },
+              activityStatus: data.activityStatus || 'offline',
+            });
+          });
+        }
+      }
+
+      // Numbers not in the index still need the Auth/legacy fallback (old
+      // accounts created before the index existed).
+      const unindexedE164 = [...e164Candidates].filter(
+        (e164) => !indexed.has(phoneIndexKey(e164))
+      );
+
       // 1. Firebase Auth is the source of truth for phone numbers (the public
       // users doc intentionally omits them for privacy). getUsers accepts up
       // to 100 identifiers per call, so 500 requested numbers cost 5 calls
       // instead of 500 sequential lookups.
-      if (authService) {
-        const e164List = [...e164Candidates];
+      if (authService && unindexedE164.length > 0) {
+        const e164List = unindexedE164;
         const recordsByPhone = new Map();
         for (let i = 0; i < e164List.length; i += 100) {
           const chunk = e164List.slice(i, i + 100);
@@ -9787,6 +9898,13 @@ app.post(
             if (seenIds.has(record.uid)) return;
             seenIds.add(record.uid);
             const e164 = record.phoneNumber || '';
+            if (e164) {
+              void upsertPhoneIndex({
+                firestore: firestoreDb,
+                phone: e164,
+                uid: record.uid,
+              });
+            }
             const doc = docs[index];
             const data = doc.exists ? doc.data() || {} : {};
             matches.push({
@@ -9806,10 +9924,13 @@ app.post(
       }
 
       // 2. Legacy fallback for documents written before the privacy change.
-      // Query every number (in batches of 30) so a large contact sync is not
-      // truncated.
+      // Query only numbers that the index and Auth could not resolve.
+      const remainingDigits = new Set();
+      for (const e164 of unindexedE164) {
+        remainingDigits.add(e164.replace(/\D/g, ''));
+      }
       const queryValues = [
-        ...new Set([...digitsCandidates, ...e164Candidates]),
+        ...new Set([...remainingDigits, ...unindexedE164]),
       ];
       for (let i = 0; i < queryValues.length; i += 30) {
         const chunk = queryValues.slice(i, i + 30);
@@ -9832,6 +9953,18 @@ app.post(
           if (seenIds.has(doc.id)) return;
           seenIds.add(doc.id);
           const data = doc.data();
+          const phone =
+            data.phone?.formattedNumber ||
+            data.phone?.rawNumber ||
+            data.phone?.number ||
+            '';
+          if (phone) {
+            void upsertPhoneIndex({
+              firestore: firestoreDb,
+              phone,
+              uid: data.id || doc.id,
+            });
+          }
           matches.push({
             id: data.id || doc.id,
             name: data.name || '',

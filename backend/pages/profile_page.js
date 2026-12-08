@@ -230,6 +230,7 @@ export function renderProfilePage({
   buyer = null,
   csrf = '',
   assetVersion = '',
+  nonce = '',
 }) {
   const p = profile || {};
   const name = p.displayName || 'Freelancer';
@@ -481,8 +482,8 @@ export function renderProfilePage({
 <meta name="twitter:image" content="${esc(
     p.coverUrl || p.avatarUrl || `${origin || ''}/static/og-image.png`
   )}">
-<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
-<script>
+<script type="application/ld+json" nonce="${esc(nonce)}">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
+<script nonce="${esc(nonce)}">
   try {
     var saved = localStorage.getItem('livocal-theme');
     if (saved === 'light' || saved === 'dark') {
@@ -599,7 +600,7 @@ export function renderProfilePage({
   <a class="btn btn-primary" href="${bookingUrl}">Book a call</a>
   <a class="btn btn-ghost" href="${callUrl}">Call</a>
 </div>
-<script>
+<script nonce="${esc(nonce)}">
   document.getElementById('themeToggle').addEventListener('click', function () {
     var root = document.documentElement;
     var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';

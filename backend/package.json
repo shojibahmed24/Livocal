@@ -19,6 +19,8 @@
     "test:errors": "node scripts/test_error_pages.js",
     "test:ws": "node scripts/test_ws_router.js",
     "test:profile": "node scripts/test_profile_page.js",
+    "test:phone-index": "node scripts/test_phone_index.js",
+    "test:room": "node scripts/test_room_page.js",
     "test:refund": "node scripts/test_recharge_refund.js",
     "test:email": "node scripts/test_email.js",
     "test:languages": "node scripts/test_translation_pairs.js",

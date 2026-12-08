@@ -34,6 +34,7 @@ const html = renderProfilePage({
   ],
   reviews: [{ rating: 5, comment: 'Great work', name: 'Client' }],
   origin: 'https://livocal.app',
+  nonce: 'test-nonce',
 });
 
 assert.ok(html.includes('hero-copy'), 'hero markup must render');
@@ -44,6 +45,7 @@ assert.ok(html.includes('section-kicker'), 'section kickers must render');
 assert.ok(html.includes('rating-summary'), 'rating summary must render');
 assert.ok(html.includes('ProfilePage'), 'ProfilePage JSON-LD must render');
 assert.ok(html.includes('/site/profile.css'), 'profile CSS must be linked');
+assert.ok(html.includes('nonce="test-nonce"'), 'inline scripts must carry the CSP nonce');
 assert.ok(html.includes('aggregateRating'), 'rating JSON-LD must render');
 assert.ok(html.includes('&lt;script&gt;'), 'profile name must be HTML-escaped');
 assert.ok(!html.includes('<script>alert(1)</script>'), 'raw script must not render');

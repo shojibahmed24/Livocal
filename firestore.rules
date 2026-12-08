@@ -109,6 +109,11 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
     }
 
+    // Private phone lookup index. Only the Admin SDK may read or write it.
+    match /phone_index/{key} {
+      allow read, write: if false;
+    }
+
     match /users/{userId} {
       // Security: Allow get for individual profile inspection by known ID
       allow get: if isAuthenticated();

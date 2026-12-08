@@ -6,6 +6,7 @@ import {
   smsBangladeshConfigured,
   twilioConfigured,
 } from './providers.js';
+import { upsertPhoneIndex } from '../phone_index.js';
 
 export const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
@@ -340,6 +341,7 @@ export async function verifyOtp({ firestore, auth, phone: rawPhone, code }) {
   }
 
   const token = await auth.createCustomToken(uid);
+  await upsertPhoneIndex({ firestore, phone, uid });
   const userDoc = await firestore.collection('users').doc(uid).get();
   return { token, uid, isNewUser: !userDoc.exists };
 }
