@@ -26,7 +26,7 @@ class IncomingCallScreen extends ConsumerStatefulWidget {
 }
 
 class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _pulseController;
   bool _answerWithTranslation = true;
   bool _navigated = false;
@@ -35,17 +35,49 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1600),
     )..repeat(reverse: true);
-    // IMPORTANT: Do NOT call endAllCalls() here — it can kill the active call.
-    final callerId = ref.read(callControllerProvider).activeSession?.callerId;
-    RingtoneManager().startIncomingRingtone(contactId: callerId);
+
+    // Rule: foreground -> in-app screen rings; background/locked -> native
+    // CallKit rings. Never both. If CallKit is already showing, dismiss it
+    // when the app screen becomes visible and take over with the app ringtone.
+    final isForeground =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    final callKit = CallKitService();
+    if (isForeground) {
+      if (callKit.isIncomingVisible) {
+        unawaited(callKit.endAllCalls());
+      }
+      final callerId = ref.read(callControllerProvider).activeSession?.callerId;
+      unawaited(RingtoneManager().startIncomingRingtone(contactId: callerId));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    final session = ref.read(callControllerProvider).activeSession;
+    final isRinging =
+        session != null && session.status == CallStateStatus.ringing;
+    if (state == AppLifecycleState.resumed && isRinging && !_ringtoneMuted) {
+      final callKit = CallKitService();
+      if (callKit.isIncomingVisible) {
+        unawaited(callKit.endAllCalls());
+      }
+      unawaited(
+        RingtoneManager().startIncomingRingtone(contactId: session.callerId),
+      );
+    } else if (state == AppLifecycleState.paused) {
+      unawaited(RingtoneManager().stopRingtone());
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     RingtoneManager().stopRingtone();
     _pulseController.dispose();
     super.dispose();

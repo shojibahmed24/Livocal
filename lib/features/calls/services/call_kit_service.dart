@@ -13,6 +13,11 @@ class CallKitService {
 
   StreamSubscription? _callKitSubscription;
 
+  /// True while the native CallKit incoming UI owns the ring. The in-app
+  /// screen uses this to avoid starting a second ringtone at the same time.
+  bool _incomingVisible = false;
+  bool get isIncomingVisible => _incomingVisible;
+
   void Function(String callId)? onCallAccepted;
   void Function(String callId)? onCallDeclined;
   void Function(String callId)? onCallTimeout;
@@ -196,13 +201,22 @@ class CallKitService {
     );
 
     // Enforce genuine CallKit vibration gating at Android OS level:
+    // Mark the native ring visible BEFORE the first await so the in-app
+    // incoming screen never starts a second ringtone while CallKit is opening.
+    _incomingVisible = true;
     if (vibrateMode == 'Off') {
       await NativeChannel.stopCallkitVibration();
     } else {
       await NativeChannel.cancelVibrationSuppression();
     }
 
-    await FlutterCallkitIncoming.showCallkitIncoming(callKitParams);
+    try {
+      await FlutterCallkitIncoming.showCallkitIncoming(callKitParams);
+    } catch (e) {
+      _incomingVisible = false;
+      debugPrint('[CallKitService] showIncomingCall error: $e');
+      return;
+    }
 
     if (vibrateMode == 'Off') {
       NativeChannel.stopCallkitVibration();
@@ -257,6 +271,7 @@ class CallKitService {
 
   /// Dismisses native call screen when answered or hung up
   Future<void> endCall(String callId) async {
+    _incomingVisible = false;
     NativeChannel.cancelVibrationSuppression();
     try {
       await FlutterCallkitIncoming.endCall(callId);
@@ -267,6 +282,7 @@ class CallKitService {
 
   /// Dismisses all ongoing CallKit notifications
   Future<void> endAllCalls() async {
+    _incomingVisible = false;
     NativeChannel.cancelVibrationSuppression();
     try {
       await FlutterCallkitIncoming.endAllCalls();
