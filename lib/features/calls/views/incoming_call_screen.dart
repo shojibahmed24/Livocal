@@ -5,8 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/calls/controllers/call_controller.dart';
 import 'package:livocal/features/calls/models/call_model.dart';
+import 'package:livocal/features/calls/views/widgets/call_info_pill.dart';
 import 'package:livocal/features/calls/views/widgets/call_scaffold.dart';
-import 'package:livocal/features/calls/views/widgets/language_picker_sheet.dart';
+import 'package:livocal/features/calls/views/widgets/call_setup_sheet.dart';
 import 'package:livocal/features/calls/views/widgets/swipe_to_answer.dart';
 import 'package:livocal/features/calls/services/call_kit_service.dart';
 import 'package:livocal/features/calls/services/ringtone_manager.dart';
@@ -143,6 +144,19 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     HapticFeedback.lightImpact();
     RingtoneManager().stopRingtone();
     setState(() => _ringtoneMuted = true);
+  }
+
+  Future<void> _openSetupSheet() async {
+    final isBrowserRoom = ref.read(callControllerProvider).isBrowserRoom;
+    await showCallSetupSheet(
+      context,
+      interactive: !isBrowserRoom,
+      initialTranslationEnabled: _answerWithTranslation,
+      onTranslationChanged: (value) {
+        if (!mounted) return;
+        setState(() => _answerWithTranslation = value);
+      },
+    );
   }
 
   Future<void> _showMoreMenu() async {
@@ -318,6 +332,8 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     final session = callState.activeSession;
     final isBrowserRoom = callState.isBrowserRoom;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textSecondary =
+        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
     final callerName =
         session?.peerName ?? AppStrings.tr(ref, 'incomingCaller');
@@ -326,6 +342,18 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     final myLang = session?.myLanguage ?? callState.myLanguage;
     final peerLang = session?.peerLanguage ?? callState.peerLanguage;
     final self = getCurrentUser();
+
+    final minutesLine = (self != null && self.id.isNotEmpty)
+        ? ref.watch(walletStreamProvider(self.id)).when(
+              data: (wallet) => AppStrings.tr(
+                ref,
+                'minutesLeft',
+                args: {'minutes': '${wallet.effectiveRemainingMinutes}'},
+              ),
+              loading: () => '',
+              error: (_, __) => '',
+            )
+        : '';
 
     return PopScope(
       canPop: false,
@@ -340,11 +368,6 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
         peerAvatar: callerAvatar,
         peerPhone: callerPhone,
         statusText: AppStrings.tr(ref, 'incomingVoiceCall'),
-        badgeText: isBrowserRoom
-            ? AppStrings.tr(ref, 'browserGuest')
-            : AppStrings.tr(ref, 'aiTranslatedVoiceCall'),
-        badgeIcon:
-            isBrowserRoom ? Icons.public_rounded : Icons.auto_awesome_rounded,
         pulseAnimation: _pulseController,
         topActions: [
           IconButton(
@@ -370,304 +393,129 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
             ),
           ),
         ],
-        subStatus: Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            if (isBrowserRoom)
-              _Pill(
-                icon: Icons.public_rounded,
-                label: AppStrings.tr(ref, 'browserGuest'),
-                color: AppColors.primary,
-                isDark: isDark,
-              )
-            else ...[
-              _Pill(
-                icon: Icons.verified_user_outlined,
-                label: AppStrings.tr(ref, 'verifiedLivocalUser'),
-                color: AppColors.accent,
-                isDark: isDark,
-              ),
-              if (self != null && self.id.isNotEmpty)
-                ref.watch(walletStreamProvider(self.id)).when(
-                      data: (wallet) => _Pill(
-                        icon: Icons.timer_outlined,
-                        label: AppStrings.tr(
-                          ref,
-                          'minutesLeft',
-                          args: {
-                            'minutes': '${wallet.effectiveRemainingMinutes}',
-                          },
-                        ),
-                        color: AppColors.primary,
-                        isDark: isDark,
-                      ),
-                      loading: () => const SizedBox.shrink(),
-                      error: (_, __) => const SizedBox.shrink(),
-                    ),
-            ],
+        subStatus: CallMetaLine(
+          parts: [
+            AppStrings.tr(
+              ref,
+              isBrowserRoom ? 'browserGuest' : 'verifiedLivocalUser',
+            ),
+            if (minutesLine.isNotEmpty) minutesLine,
           ],
         ),
-        middleWidget: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 22),
-          child: isBrowserRoom
-              ? Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color:
-                        isDark ? AppColors.darkSurfaceContainer : Colors.white,
-                    borderRadius: BorderRadius.circular(AppRadius.radiusLg),
-                    border: Border.all(
-                      color: AppColors.primary.withValues(alpha: 0.4),
+        middleWidget: CallInfoPill(
+          onTap: _openSetupSheet,
+          leadingIcon:
+              isBrowserRoom ? Icons.public_rounded : Icons.translate_rounded,
+          leadingColor: isDark ? AppColors.accent : AppColors.primary,
+          children: [
+            CallLangPair(
+              from: peerLang.code,
+              to: myLang.code,
+              isDark: isDark,
+            ),
+            CallPillDot(isDark: isDark),
+            Text(
+              isBrowserRoom
+                  ? AppStrings.tr(ref, 'browserGuest')
+                  : _answerWithTranslation
+                      ? AppStrings.tr(ref, 'callAiOnShort')
+                      : AppStrings.tr(ref, 'callDirectShort'),
+              style: TextStyle(
+                color: isBrowserRoom || _answerWithTranslation
+                    ? (isDark ? AppColors.accent : AppColors.primaryDark)
+                    : AppColors.success,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.2,
+              ),
+            ),
+          ],
+        ),
+        bottomWidget: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  _DeclineButton(
+                    label: AppStrings.tr(ref, 'decline'),
+                    onTap: _declineCall,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: SwipeToAnswer(
+                      onAnswer: _acceptCall,
+                      label: AppStrings.tr(ref, 'swipeToAnswer'),
                     ),
+                  ),
+                ],
+              ),
+              if (!isBrowserRoom) ...[
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _showDeclineWithMessage,
+                  style: TextButton.styleFrom(
+                    foregroundColor: textSecondary,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
                   child: Text(
-                    AppStrings.tr(ref, 'browserVoiceOnly'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
+                    AppStrings.tr(ref, 'declineWithMessage'),
+                    style: const TextStyle(
                       fontSize: 12.5,
-                      height: 1.4,
-                      color: isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.lightTextSecondary,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                )
-              : Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color:
-                        isDark ? AppColors.darkSurfaceContainer : Colors.white,
-                    borderRadius: BorderRadius.circular(AppRadius.radiusLg),
-                    border: Border.all(
-                      color: AppColors.primary.withValues(alpha: 0.4),
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.translate_rounded,
-                            color: AppColors.accent,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              AppStrings.tr(ref, 'answerWithAiTranslation'),
-                              style: TextStyle(
-                                color: isDark
-                                    ? AppColors.darkTextPrimary
-                                    : AppColors.lightTextPrimary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                          ),
-                          Switch(
-                            value: _answerWithTranslation,
-                            activeTrackColor: AppColors.primary,
-                            onChanged: (val) {
-                              HapticFeedback.lightImpact();
-                              setState(() => _answerWithTranslation = val);
-                            },
-                          ),
-                        ],
-                      ),
-                      if (_answerWithTranslation) ...[
-                        const Divider(height: 14),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _LanguageTile(
-                                label: AppStrings.tr(ref, 'callerSpeaks'),
-                                value:
-                                    '${peerLang.flagEmoji} ${peerLang.nativeName}',
-                                color: isDark
-                                    ? AppColors.darkTextSecondary
-                                    : AppColors.lightTextSecondary,
-                                onTap: () async {
-                                  final picked =
-                                      await showUniversalLanguagePicker(
-                                    context,
-                                    title: AppStrings.tr(ref, 'callerLanguage'),
-                                    selectedCode: peerLang.code,
-                                  );
-                                  if (picked != null && mounted) {
-                                    await ref
-                                        .read(callControllerProvider.notifier)
-                                        .setPeerLanguage(picked.code);
-                                  }
-                                },
-                              ),
-                            ),
-                            const Icon(
-                              Icons.arrow_forward_rounded,
-                              color: AppColors.primary,
-                              size: 18,
-                            ),
-                            Expanded(
-                              child: _LanguageTile(
-                                label: AppStrings.tr(ref, 'youHearSpeak'),
-                                value:
-                                    '${myLang.flagEmoji} ${myLang.nativeName}',
-                                color: AppColors.primary,
-                                onTap: () async {
-                                  final picked =
-                                      await showUniversalLanguagePicker(
-                                    context,
-                                    title: AppStrings.tr(ref, 'yourLanguage'),
-                                    selectedCode: myLang.code,
-                                  );
-                                  if (picked != null && mounted) {
-                                    final synced = await ref
-                                        .read(callControllerProvider.notifier)
-                                        .setMyLanguage(picked.code);
-                                    if (!synced && context.mounted) {
-                                      showSnackBar(
-                                        context: context,
-                                        content: AppStrings.tr(
-                                          ref,
-                                          'languageAppliedLocally',
-                                        ),
-                                        type: SnacBarType.info,
-                                      );
-                                    }
-                                  }
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          AppStrings.tr(ref, 'aiUsesMinutes'),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: isDark
-                                ? AppColors.darkTextSecondary
-                                : AppColors.lightTextSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
                 ),
-        ),
-        bottomWidget: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!isBrowserRoom)
-              TextButton.icon(
-                onPressed: _showDeclineWithMessage,
-                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                label: Text(AppStrings.tr(ref, 'declineWithMessage')),
-                style: TextButton.styleFrom(
-                  foregroundColor: isDark
-                      ? AppColors.darkTextSecondary
-                      : AppColors.lightTextSecondary,
-                ),
-              ),
-            SwipeToAnswer(
-              onAnswer: _acceptCall,
-              onDecline: _declineCall,
-              label: isBrowserRoom
-                  ? AppStrings.tr(ref, 'swipeToAnswer')
-                  : (_answerWithTranslation
-                      ? AppStrings.tr(ref, 'swipeToAnswerAi')
-                      : AppStrings.tr(ref, 'swipeToAnswer')),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final bool isDark;
-
-  const _Pill({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.isDark,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.14 : 0.12),
-        borderRadius: AppRadius.full,
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
+              ],
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _LanguageTile extends StatelessWidget {
+class _DeclineButton extends StatelessWidget {
   final String label;
-  final String value;
-  final Color color;
   final VoidCallback onTap;
 
-  const _LanguageTile({
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.onTap,
-  });
+  const _DeclineButton({required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.radiusSm),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          children: [
-            Text(
-              label,
-              style: TextStyle(color: color, fontSize: 10.5),
-              textAlign: TextAlign.center,
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.mediumImpact();
+          onTap();
+        },
+        child: Container(
+          width: 60,
+          height: 60,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFFF7088), Color(0xFFEF3F5D)],
             ),
-            const SizedBox(height: 3),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: color,
-                fontWeight: FontWeight.bold,
-                fontSize: 12.5,
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.error.withValues(alpha: 0.35),
+                blurRadius: 22,
+                offset: const Offset(0, 10),
               ),
-              textAlign: TextAlign.center,
-            ),
-          ],
+            ],
+          ),
+          child: const Icon(
+            Icons.call_end_rounded,
+            color: Colors.white,
+            size: 26,
+          ),
         ),
       ),
     );

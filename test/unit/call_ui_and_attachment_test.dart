@@ -28,10 +28,9 @@ void main() {
   });
 
   group('SwipeToAnswer Widget Tests', () {
-    testWidgets('Renders decline button and swipe track with labels',
+    testWidgets('Renders the swipe track and answers on thumb tap',
         (tester) async {
       bool answered = false;
-      bool declined = false;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -40,25 +39,41 @@ void main() {
               onAnswer: () {
                 answered = true;
               },
-              onDecline: () {
-                declined = true;
-              },
               label: 'Swipe to answer (AI)',
             ),
           ),
         ),
       );
 
-      expect(find.text('Decline'), findsOneWidget);
       expect(find.text('Swipe to answer (AI)'), findsOneWidget);
-      expect(find.byIcon(Icons.call_end_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.call_rounded), findsAtLeastNWidgets(1));
+      expect(find.byIcon(Icons.call_rounded), findsOneWidget);
 
-      // Tapping decline button
-      await tester.tap(find.byIcon(Icons.call_end_rounded));
+      // Tapping the thumb is the accessibility shortcut for answering.
+      await tester.tap(find.byIcon(Icons.call_rounded));
       await tester.pump();
-      expect(declined, true);
-      expect(answered, false);
+      expect(answered, true);
+    });
+
+    testWidgets('Dragging the thumb past the threshold answers',
+        (tester) async {
+      bool answered = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SwipeToAnswer(
+              onAnswer: () {
+                answered = true;
+              },
+              label: 'Swipe to answer',
+            ),
+          ),
+        ),
+      );
+
+      await tester.drag(find.byType(SwipeToAnswer), const Offset(420, 0));
+      await tester.pump();
+      expect(answered, true);
     });
   });
 }

@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/theme/app_colors.dart';
 
+/// One primary incoming action: a calm slide-to-answer track.
+///
+/// The thumb answers on tap as an accessibility/shortcut fallback; the old
+/// standalone "Tap to Answer" pill is intentionally gone to keep a single
+/// primary affordance on screen.
 class SwipeToAnswer extends StatefulWidget {
   final VoidCallback onAnswer;
-  final VoidCallback onDecline;
   final String label;
 
   const SwipeToAnswer({
     super.key,
     required this.onAnswer,
-    required this.onDecline,
-    this.label = 'Swipe to answer',
+    this.label = 'Slide to answer',
   });
 
   @override
@@ -20,37 +22,28 @@ class SwipeToAnswer extends StatefulWidget {
 }
 
 class _SwipeToAnswerState extends State<SwipeToAnswer> {
-  double _dragPosition = 0.0;
+  double _drag = 0;
   bool _confirmed = false;
 
-  void _onHorizontalDragUpdate(DragUpdateDetails details, double maxDrag) {
+  void _update(DragUpdateDetails details, double maxDrag) {
     if (_confirmed) return;
-    setState(() {
-      _dragPosition = (_dragPosition + details.delta.dx).clamp(0.0, maxDrag);
-    });
+    setState(() => _drag = (_drag + details.delta.dx).clamp(0.0, maxDrag));
   }
 
-  void _onHorizontalDragEnd(DragEndDetails details, double maxDrag) {
+  void _end(DragEndDetails details, double maxDrag) {
     if (_confirmed) return;
-    // Lower threshold: 55% drag to confirm
-    if (_dragPosition >= maxDrag * 0.55) {
-      setState(() {
-        _dragPosition = maxDrag;
-        _confirmed = true;
-      });
-      HapticFeedback.heavyImpact();
-      widget.onAnswer();
+    if (_drag >= maxDrag * 0.55) {
+      _answer();
     } else {
-      setState(() {
-        _dragPosition = 0.0;
-      });
+      setState(() => _drag = 0);
     }
   }
 
-  void _onAccept() {
+  void _answer() {
     if (_confirmed) return;
     setState(() {
       _confirmed = true;
+      _drag = 1;
     });
     HapticFeedback.heavyImpact();
     widget.onAnswer();
@@ -59,211 +52,120 @@ class _SwipeToAnswerState extends State<SwipeToAnswer> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    const double sliderHeight = 60.0;
-    const double thumbSize = 52.0;
-    const double thumbPadding = 4.0;
+    final accent = isDark ? AppColors.accent : AppColors.primary;
+    const height = 60.0;
+    const thumb = 52.0;
+    const pad = 4.0;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // Decline Button
-              GestureDetector(
-                onTap: () {
-                  HapticFeedback.mediumImpact();
-                  widget.onDecline();
-                },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 58,
-                      height: 58,
-                      decoration: const BoxDecoration(
-                        color: AppColors.error,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Color(0x66E53935),
-                            blurRadius: 14,
-                            offset: Offset(0, 3),
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.call_end_rounded,
-                        color: Colors.white,
-                        size: 28,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      AppStrings.get(
-                        'decline',
-                        Localizations.localeOf(context).languageCode,
-                      ),
-                      style: TextStyle(
-                        color: isDark
-                            ? Colors.white70
-                            : AppColors.lightTextSecondary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+    return Semantics(
+      button: true,
+      label: widget.label,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxDrag = constraints.maxWidth - thumb - pad * 2;
+          final progress =
+              (maxDrag <= 0 ? 0.0 : _drag / maxDrag).clamp(0.0, 1.0);
+
+          return GestureDetector(
+            onHorizontalDragUpdate: (d) => _update(d, maxDrag),
+            onHorizontalDragEnd: (d) => _end(d, maxDrag),
+            child: Container(
+              height: height,
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.055)
+                    : Colors.white.withValues(alpha: 0.60),
+                borderRadius: BorderRadius.circular(height / 2),
+                border: Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.white.withValues(alpha: 0.95),
+                  width: 1,
                 ),
-              ),
-              const SizedBox(width: 16),
-              // Swipe to Answer Track
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final maxDrag =
-                        constraints.maxWidth - thumbSize - (thumbPadding * 2);
-
-                    return GestureDetector(
-                      // Allow dragging on the track itself too (not just thumb)
-                      onHorizontalDragUpdate: (details) =>
-                          _onHorizontalDragUpdate(details, maxDrag),
-                      onHorizontalDragEnd: (details) =>
-                          _onHorizontalDragEnd(details, maxDrag),
-                      child: Container(
-                        height: sliderHeight,
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? AppColors.darkSurfaceContainer
-                              : AppColors.lightSurfaceContainer,
-                          borderRadius: BorderRadius.circular(sliderHeight / 2),
-                          border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.35),
-                            width: 1.5,
-                          ),
+                boxShadow: isDark
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: AppColors.primary.withValues(alpha: 0.10),
+                          blurRadius: 28,
+                          offset: const Offset(0, 12),
                         ),
-                        child: Stack(
-                          alignment: AlignmentDirectional.centerStart,
+                      ],
+              ),
+              child: Stack(
+                alignment: Alignment.centerLeft,
+                children: [
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 64, right: 4),
+                      child: Opacity(
+                        opacity: (1 - progress * 0.85).clamp(0.0, 1.0),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            // Track shimmer text
-                            Center(
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const SizedBox(width: 24),
-                                  Text(
-                                    widget.label,
-                                    style: TextStyle(
-                                      color: (isDark
-                                              ? Colors.white
-                                              : AppColors.lightTextPrimary)
-                                          .withValues(
-                                        alpha: (1.0 -
-                                                (_dragPosition / maxDrag)
-                                                    .clamp(0.0, 1.0)) *
-                                            0.85,
-                                      ),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 0.4,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    Icons.arrow_forward_ios_rounded,
-                                    size: 13,
-                                    color: AppColors.primary.withValues(
-                                      alpha: (1.0 -
-                                              (_dragPosition / maxDrag)
-                                                  .clamp(0.0, 1.0)) *
-                                          0.85,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            // Draggable Thumb
-                            Positioned(
-                              left: thumbPadding + _dragPosition,
-                              child: GestureDetector(
-                                onTap:
-                                    _onAccept, // Tap thumb to answer directly
-                                onHorizontalDragUpdate: (details) =>
-                                    _onHorizontalDragUpdate(details, maxDrag),
-                                onHorizontalDragEnd: (details) =>
-                                    _onHorizontalDragEnd(details, maxDrag),
-                                child: Container(
-                                  width: thumbSize,
-                                  height: thumbSize,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary,
-                                    shape: BoxShape.circle,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: AppColors.primary
-                                            .withValues(alpha: 0.45),
-                                        blurRadius: 10,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ],
-                                  ),
-                                  child: const Icon(
-                                    Icons.call_rounded,
-                                    color: Colors.white,
-                                    size: 26,
-                                  ),
+                            Flexible(
+                              child: Text(
+                                widget.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.78)
+                                      : AppColors.lightTextSecondary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.2,
                                 ),
                               ),
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: accent.withValues(alpha: 0.7),
                             ),
                           ],
                         ),
                       ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          // Fallback tap-to-answer button for reliability
-          GestureDetector(
-            onTap: _onAccept,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.4),
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.call_rounded,
-                    color: AppColors.primary,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    AppStrings.get(
-                      'tapToAnswer',
-                      Localizations.localeOf(context).languageCode,
                     ),
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                  ),
+                  Positioned(
+                    left: pad + (_confirmed ? maxDrag : _drag),
+                    child: GestureDetector(
+                      onTap: _answer,
+                      onHorizontalDragUpdate: (d) => _update(d, maxDrag),
+                      onHorizontalDragEnd: (d) => _end(d, maxDrag),
+                      child: Container(
+                        width: thumb,
+                        height: thumb,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [AppColors.primaryLight, AppColors.primary],
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.primary.withValues(alpha: 0.45),
+                              blurRadius: 18,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.call_rounded,
+                          color: Colors.white,
+                          size: 25,
+                        ),
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:permission_handler/permission_handler.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,7 +10,9 @@ import 'package:livocal/features/calls/models/call_model.dart';
 import 'package:livocal/features/calls/repositories/call_repository.dart';
 import 'package:livocal/features/calls/views/active_call_screen.dart';
 import 'package:livocal/features/calls/views/widgets/call_ended_summary_sheet.dart';
+import 'package:livocal/features/calls/views/widgets/call_info_pill.dart';
 import 'package:livocal/features/calls/views/widgets/call_scaffold.dart';
+import 'package:livocal/features/calls/views/widgets/call_setup_sheet.dart';
 import 'package:livocal/features/calls/views/widgets/insufficient_minutes_sheet.dart';
 import 'package:livocal/features/calls/views/widgets/minute_recharge_sheet.dart';
 import 'package:livocal/features/chat/views/chat.dart';
@@ -285,6 +288,18 @@ class _OutgoingCallScreenState extends ConsumerState<OutgoingCallScreen>
     }
   }
 
+  Future<void> _openSetupSheet() async {
+    final effectiveTrans =
+        ref.read(callControllerProvider).activeSession?.translationEnabled ??
+            _resolvedSettings.isEffectivelyTranslated;
+    await showCallSetupSheet(
+      context,
+      interactive: false,
+      initialTranslationEnabled: effectiveTrans,
+      onTranslationChanged: (_) {},
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<CallControllerState>(callControllerProvider, (previous, next) {
@@ -363,144 +378,154 @@ class _OutgoingCallScreenState extends ConsumerState<OutgoingCallScreen>
         peerAvatar: widget.callee.avatarUrl,
         peerPhone: widget.callee.phone.getFormattedNumber(),
         statusText: statusText,
-        badgeText: isTranslatedCall
-            ? AppStrings.tr(ref, 'callBadgeTranslated')
-            : AppStrings.tr(ref, 'callBadgeDirect'),
-        badgeIcon: isTranslatedCall
-            ? Icons.auto_awesome_rounded
-            : Icons.lock_outline_rounded,
         pulseAnimation: _ringController,
-        subStatus: Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            _Chip(
-              icon: Icons.translate_rounded,
-              label: isTranslatedCall
-                  ? AppStrings.tr(ref, 'callChipAiOn')
-                  : AppStrings.tr(ref, 'callChipFree'),
-              color: isTranslatedCall ? AppColors.accent : AppColors.success,
-              isDark: isDark,
-            ),
-            ref.watch(walletStreamProvider(widget.caller.id)).when(
-                  data: (wallet) => _Chip(
-                    icon: Icons.timer_outlined,
-                    label: AppStrings.tr(
-                      ref,
-                      'minutesLeft',
-                      args: {
-                        'minutes': '${wallet.effectiveRemainingMinutes}',
-                      },
-                    ),
-                    color: AppColors.primary,
-                    isDark: isDark,
-                  ),
-                  loading: () => const SizedBox.shrink(),
-                  error: (_, __) => const SizedBox.shrink(),
-                ),
-          ],
-        ),
-        bottomWidget: Container(
-          margin: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceContainer : Colors.white,
-            borderRadius: BorderRadius.circular(AppRadius.radiusXl),
-            border: Border.all(
-              color: AppColors.primary.withValues(alpha: 0.12),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.08),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              _DialControlButton(
-                icon: callState.isSpeakerphoneOn
-                    ? Icons.volume_up_rounded
-                    : Icons.hearing_rounded,
-                label: AppStrings.tr(ref, 'speakerBtn'),
-                isActive: callState.isSpeakerphoneOn,
-                isDark: isDark,
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  ref
-                      .read(callControllerProvider.notifier)
-                      .toggleSpeakerphone();
-                },
-              ),
-              _DialControlButton(
-                icon: callState.isMuted
-                    ? Icons.mic_off_rounded
-                    : Icons.mic_rounded,
-                label: AppStrings.tr(ref, 'muteBtn'),
-                isActive: callState.isMuted,
-                isDark: isDark,
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  ref.read(callControllerProvider.notifier).toggleMute();
-                },
-              ),
-              _DialControlButton(
-                icon: Icons.call_end_rounded,
-                label: isDialing
-                    ? AppStrings.tr(ref, 'cancel')
-                    : AppStrings.tr(ref, 'endCallBtn'),
-                isActive: false,
-                isDark: isDark,
-                danger: true,
-                onTap: _endCall,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final bool isDark;
-
-  const _Chip({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.isDark,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.14 : 0.12),
-        borderRadius: AppRadius.full,
-        border: Border.all(color: color.withValues(alpha: 0.32)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: color),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
+        topActions: [
+          IconButton(
+            tooltip: AppStrings.tr(ref, 'callSetup'),
+            onPressed: _openSetupSheet,
+            icon: Icon(
+              Icons.tune_rounded,
+              color: isDark
+                  ? AppColors.darkTextPrimary
+                  : AppColors.lightTextPrimary,
             ),
           ),
         ],
+        subStatus: isTranslatedCall
+            ? Text(
+                AppStrings.tr(ref, 'aiInterpreterJoins'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.lightTextSecondary,
+                  fontSize: 11.5,
+                  letterSpacing: 0.1,
+                ),
+              )
+            : null,
+        middleWidget: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _CallWave(
+              animation: _ringController,
+              isDark: isDark,
+              active: isDialing,
+            ),
+            const SizedBox(height: 20),
+            CallInfoPill(
+              onTap: _openSetupSheet,
+              leadingIcon: isTranslatedCall
+                  ? Icons.translate_rounded
+                  : Icons.lock_outline_rounded,
+              leadingColor: isTranslatedCall
+                  ? (isDark ? AppColors.accent : AppColors.primary)
+                  : AppColors.success,
+              children: [
+                CallLangPair(
+                  from: myLang.code,
+                  to: peerLang.code,
+                  isDark: isDark,
+                ),
+                CallPillDot(isDark: isDark),
+                ref.watch(walletStreamProvider(widget.caller.id)).when(
+                      data: (wallet) => Text(
+                        AppStrings.tr(
+                          ref,
+                          'minutesLeft',
+                          args: {
+                            'minutes': '${wallet.effectiveRemainingMinutes}',
+                          },
+                        ),
+                        style: TextStyle(
+                          color: isTranslatedCall
+                              ? (isDark
+                                  ? AppColors.accent
+                                  : AppColors.primaryDark)
+                              : AppColors.success,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      loading: () => const SizedBox.shrink(),
+                      error: (_, __) => const SizedBox.shrink(),
+                    ),
+              ],
+            ),
+          ],
+        ),
+        bottomWidget: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.05)
+                  : Colors.white.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(32),
+              border: Border.all(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.09)
+                    : Colors.white.withValues(alpha: 0.95),
+              ),
+              boxShadow: isDark
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: AppColors.primary.withValues(alpha: 0.10),
+                        blurRadius: 30,
+                        offset: const Offset(0, 14),
+                      ),
+                    ],
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _DialControlButton(
+                    icon: callState.isSpeakerphoneOn
+                        ? Icons.volume_up_rounded
+                        : Icons.hearing_rounded,
+                    label: AppStrings.tr(ref, 'speakerBtn'),
+                    isActive: callState.isSpeakerphoneOn,
+                    isDark: isDark,
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      ref
+                          .read(callControllerProvider.notifier)
+                          .toggleSpeakerphone();
+                    },
+                  ),
+                ),
+                Expanded(
+                  child: _DialControlButton(
+                    icon: callState.isMuted
+                        ? Icons.mic_off_rounded
+                        : Icons.mic_rounded,
+                    label: AppStrings.tr(ref, 'muteBtn'),
+                    isActive: callState.isMuted,
+                    isDark: isDark,
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      ref.read(callControllerProvider.notifier).toggleMute();
+                    },
+                  ),
+                ),
+                Expanded(
+                  child: _DialControlButton(
+                    icon: Icons.call_end_rounded,
+                    label: isDialing
+                        ? AppStrings.tr(ref, 'cancel')
+                        : AppStrings.tr(ref, 'endCallBtn'),
+                    isActive: false,
+                    isDark: isDark,
+                    danger: true,
+                    onTap: _endCall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -525,48 +550,59 @@ class _DialControlButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = danger
-        ? AppColors.error
-        : isActive
-            ? AppColors.primary
-            : (isDark
-                ? AppColors.darkSurfaceContainerHigh
-                : AppColors.lightSurfaceContainer);
+    final inactiveBg = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : Colors.white.withValues(alpha: 0.80);
     final fg = danger || isActive
         ? Colors.white
         : (isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary);
+
     return Semantics(
       button: true,
       label: label,
       toggled: isActive,
       child: ExcludeSemantics(
-        child: InkWell(
+        child: GestureDetector(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.radiusFull),
+          behavior: HitTestBehavior.opaque,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 54,
-                height: 54,
+                width: 52,
+                height: 52,
                 decoration: BoxDecoration(
-                  color: bg,
                   shape: BoxShape.circle,
+                  gradient: danger
+                      ? const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0xFFFF7088), Color(0xFFEF3F5D)],
+                        )
+                      : null,
+                  color: danger
+                      ? null
+                      : (isActive ? AppColors.primary : inactiveBg),
+                  border: !isDark && !danger && !isActive
+                      ? Border.all(color: Colors.white, width: 1)
+                      : null,
                   boxShadow: danger
                       ? [
                           BoxShadow(
-                            color: AppColors.error.withValues(alpha: 0.35),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
+                            color: AppColors.error.withValues(alpha: 0.32),
+                            blurRadius: 20,
+                            offset: const Offset(0, 8),
                           ),
                         ]
                       : null,
                 ),
-                child: Icon(icon, color: fg, size: 24),
+                child: Icon(icon, color: fg, size: 23),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 7),
               Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: isDark
                       ? AppColors.darkTextSecondary
@@ -578,6 +614,59 @@ class _DialControlButton extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CallWave extends StatelessWidget {
+  final Animation<double> animation;
+  final bool isDark;
+  final bool active;
+
+  const _CallWave({
+    required this.animation,
+    required this.isDark,
+    required this.active,
+  });
+
+  static const List<double> _bars = [8, 14, 22, 12, 26, 16, 10, 20, 14, 8];
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 32,
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, _) {
+          final t = animation.value * 2 * math.pi;
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: List.generate(_bars.length, (i) {
+              final base = _bars[i];
+              final pulse =
+                  active ? (0.65 + 0.35 * math.sin(t + i * 0.9).abs()) : 0.9;
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Container(
+                  width: 4,
+                  height: base * pulse,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(2),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: isDark
+                          ? const [AppColors.accent, AppColors.primary]
+                          : const [AppColors.primary, AppColors.accentDark],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          );
+        },
       ),
     );
   }
