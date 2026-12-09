@@ -60,7 +60,7 @@ const A11Y = {
   de: { skip: 'Zum Inhalt springen', demo: 'Bengalischer Satz', contact: 'E-Mail oder Telefon' },
 };
 
-// Rendererâ”€
+// Renderer
 export function renderLanding({ lang, origin, nonce = '' }) {
   const language = LANGUAGES.includes(lang) ? lang : 'en';
   const c = COPY[language];
