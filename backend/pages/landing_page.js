@@ -52,15 +52,15 @@ function icon(name, cls = 'ico') {
 
 const A11Y = {
   en: { skip: 'Skip to content', demo: 'Bangla sentence', contact: 'Email or phone' },
-  bn: { skip: 'মূল কনটেন্টে যান', demo: 'বাংলা বাক্য', contact: 'ইমেইল বা ফোন' },
-  hi: { skip: 'मुख्य सामग्री पर जाएँ', demo: 'बांग्ला वाक्य', contact: 'ईमेल या फ़ोन' },
-  ar: { skip: 'انتقل إلى المحتوى', demo: 'جملة بنغالية', contact: 'البريد أو الهاتف' },
-  es: { skip: 'Ir al contenido', demo: 'Frase en bengalí', contact: 'Correo o teléfono' },
-  fr: { skip: 'Aller au contenu', demo: 'Phrase en bengali', contact: 'E-mail ou téléphone' },
+  bn: { skip: 'à¦®à§‚à¦² à¦•à¦¨à¦Ÿà§‡à¦¨à§à¦Ÿà§‡ à¦¯à¦¾à¦¨', demo: 'à¦¬à¦¾à¦‚à¦²à¦¾ à¦¬à¦¾à¦•à§à¦¯', contact: 'à¦‡à¦®à§‡à¦‡à¦² à¦¬à¦¾ à¦«à§‹à¦¨' },
+  hi: { skip: 'à¤®à¥à¤–à¥à¤¯ à¤¸à¤¾à¤®à¤—à¥à¤°à¥€ à¤ªà¤° à¤œà¤¾à¤à¤', demo: 'à¤¬à¤¾à¤‚à¤—à¥à¤²à¤¾ à¤µà¤¾à¤•à¥à¤¯', contact: 'à¤ˆà¤®à¥‡à¤² à¤¯à¤¾ à¤«à¤¼à¥‹à¤¨' },
+  ar: { skip: 'Ø§Ù†ØªÙ‚Ù„ Ø¥Ù„Ù‰ Ø§Ù„Ù…Ø­ØªÙˆÙ‰', demo: 'Ø¬Ù…Ù„Ø© Ø¨Ù†ØºØ§Ù„ÙŠØ©', contact: 'Ø§Ù„Ø¨Ø±ÙŠØ¯ Ø£Ùˆ Ø§Ù„Ù‡Ø§ØªÙ' },
+  es: { skip: 'Ir al contenido', demo: 'Frase en bengalÃ­', contact: 'Correo o telÃ©fono' },
+  fr: { skip: 'Aller au contenu', demo: 'Phrase en bengali', contact: 'E-mail ou tÃ©lÃ©phone' },
   de: { skip: 'Zum Inhalt springen', demo: 'Bengalischer Satz', contact: 'E-Mail oder Telefon' },
 };
 
-// ── Renderer ────────────────────────────────────────────────────────────────
+// â”€â”€ Renderer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export function renderLanding({ lang, origin, nonce = '' }) {
   const language = LANGUAGES.includes(lang) ? lang : 'en';
   const c = COPY[language];
@@ -255,7 +255,7 @@ export function renderLanding({ lang, origin, nonce = '' }) {
                     .join('')}
                 </div>
                 <div class="book__cta">${esc(tour.bookConfirm)}</div>
-                <div class="book__done">✓ ${esc(tour.bookDone)}</div>
+                <div class="book__done">âœ“ ${esc(tour.bookDone)}</div>
               </div>
             </article>
 
@@ -337,7 +337,7 @@ export function renderLanding({ lang, origin, nonce = '' }) {
 <meta charset="UTF-8">
 <script nonce="${esc(nonce)}">document.documentElement.className = 'js';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Livocal — ${esc(c.hero.title1)} ${esc(c.hero.title2)}</title>
+<title>Livocal â€” ${esc(c.hero.title1)} ${esc(c.hero.title2)}</title>
 <meta name="description" content="${esc(c.hero.sub)}">
 <link rel="canonical" href="${canonical}">
 ${LANGUAGES.map(
@@ -351,16 +351,16 @@ ${LANGUAGES.map(
 <meta property="og:title" content="${esc(c.hero.title1)} ${esc(c.hero.title2)}">
 <meta property="og:description" content="${esc(c.hero.sub)}">
 <meta property="og:url" content="${canonical}">
-<meta property="og:image" content="${base}/static/og-image.png">
+<meta property="og:image" content="${base}/static/og-image.png?v=${ASSET_VERSION}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="${base}/static/og-image.png">
+<meta name="twitter:image" content="${base}/static/og-image.png?v=${ASSET_VERSION}">
 <link rel="icon" type="image/svg+xml" href="/site/favicon.svg?v=${ASSET_VERSION}">
 <link rel="icon" href="/static/icon-192.png?v=${ASSET_VERSION}" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/static/icon-192.png?v=${ASSET_VERSION}">
 <link rel="preload" href="/site/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
 ${language === 'bn' ? '<link rel="preload" href="/site/fonts/noto-bengali.woff2" as="font" type="font/woff2" crossorigin>' : ''}
 <link rel="manifest" href="/manifest.webmanifest?v=${ASSET_VERSION}">
-<style>:root{--bg:#04070D;--surface:#0B1422;--surface-2:#0F1B2D;--text:#F2F6FB;--muted:#8FA0B6;--accent:#34D399;--accent-ink:#04120C;--accent-2:#6366F1;--border:rgba(255,255,255,.08);--radius:18px;--ease:cubic-bezier(.2,.8,.2,1)}*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Bengali',sans-serif;line-height:1.6;overflow-x:hidden}a{color:inherit}</style>
+<style>:root{--bg:#04070D;--surface:#0B1422;--surface-2:#0F1B2D;--text:#F2F6FB;--muted:#8FA0B6;--accent:#00D4C8;--accent-ink:#03110F;--accent-2:#5B6CF9;--border:rgba(255,255,255,.08);--radius:18px;--ease:cubic-bezier(.2,.8,.2,1)}*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Bengali',sans-serif;line-height:1.6;overflow-x:hidden}a{color:inherit}</style>
 <link rel="stylesheet" href="/site/landing.css?v=${ASSET_VERSION}">
 <script type="application/ld+json" nonce="${esc(nonce)}">${JSON.stringify(jsonLd)}</script>
 </head>
@@ -426,7 +426,7 @@ ${language === 'bn' ? '<link rel="preload" href="/site/fonts/noto-bengali.woff2"
             <div class="callsim__panes" aria-hidden="true">
               <div class="callsim__pane is-on" data-pane="ringing">
                 <span class="callsim__avatar">A</span>
-                <p class="callsim__name">Alex · Client</p>
+                <p class="callsim__name">Alex Â· Client</p>
                 <p class="callsim__sub">${esc(c.callSim.incoming)}</p>
                 <div class="callsim__actions">
                   <span class="callsim__btn callsim__btn--decline"></span>
@@ -443,7 +443,7 @@ ${language === 'bn' ? '<link rel="preload" href="/site/fonts/noto-bengali.woff2"
               </div>
 
               <div class="callsim__pane" data-pane="ended">
-                <span class="callsim__check" aria-hidden="true">✓</span>
+                <span class="callsim__check" aria-hidden="true">âœ“</span>
                 <p class="callsim__ended">${esc(c.callScript.ended)}</p>
               </div>
             </div>
@@ -455,8 +455,8 @@ ${language === 'bn' ? '<link rel="preload" href="/site/fonts/noto-bengali.woff2"
             </div>
 
             <div class="callsim__controls" aria-hidden="true">
-              <span class="callsim__ctl">🎤</span>
-              <span class="callsim__ctl">🔊</span>
+              <span class="callsim__ctl">ðŸŽ¤</span>
+              <span class="callsim__ctl">ðŸ”Š</span>
               <span class="callsim__ctl callsim__ctl--end"></span>
             </div>
           </div>
@@ -532,7 +532,7 @@ ${language === 'bn' ? '<link rel="preload" href="/site/fonts/noto-bengali.woff2"
       <div class="phone reveal" aria-hidden="true">
         <div class="phone__notch"></div>
         <div class="phone__screen">
-          <span class="phone__badge">livocal.app/join/•••</span>
+          <span class="phone__badge">livocal.app/join/â€¢â€¢â€¢</span>
           <div class="bubble bubble--in">${esc(c.clientDemo.client[0])}</div>
           <div class="bubble bubble--out">${esc(c.clientDemo.you[0])}</div>
           <div class="bubble bubble--in">${esc(c.clientDemo.client[1])}</div>
@@ -576,7 +576,7 @@ ${videoSection}
       </header>
       <div class="grid grid--2 pricing">${plans}</div>
       <p class="section__note reveal" style="margin-top:18px">
-        <a href="/pricing">See translation minute packs and full pricing →</a>
+        <a href="/pricing">See translation minute packs and full pricing â†’</a>
       </p>
     </div>
   </section>
@@ -637,7 +637,7 @@ ${videoSection}
     </div>
   </div>
   <div class="wrap footer__bottom">
-    <span>© ${new Date().getFullYear()} Livocal</span>
+    <span>Â© ${new Date().getFullYear()} Livocal</span>
     <span>livocal.app</span>
   </div>
   <div class="footer__mark" aria-hidden="true">Livocal</div>

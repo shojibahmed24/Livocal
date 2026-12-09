@@ -6,9 +6,9 @@
   --surface-2: #0f1b2d;
   --text: #f2f6fb;
   --muted: #8fa0b6;
-  --accent: #34d399;
-  --accent-ink: #04120c;
-  --accent-2: #6366f1;
+  --accent: #00d4c8;
+  --accent-ink: #03110f;
+  --accent-2: #5b6cf9;
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
   --radius: 18px;
@@ -218,7 +218,7 @@ button, input, textarea { font: inherit; color: inherit; }
 }
 .hero__title span { display: block; }
 .hero__title--accent {
-  background: linear-gradient(100deg, #34d399 10%, #7dd3fc 55%, #a78bfa 95%);
+  background: linear-gradient(100deg, #00d4c8 10%, #7dd3fc 55%, #a78bfa 95%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -794,7 +794,7 @@ body::after {
   height: 2px;
   width: 0;
   z-index: 300;
-  background: linear-gradient(90deg, #34d399, #7dd3fc 55%, #a78bfa);
+  background: linear-gradient(90deg, #00d4c8, #7dd3fc 55%, #a78bfa);
   box-shadow: 0 0 12px rgba(52, 211, 153, 0.45);
   transition: width 0.1s linear;
 }
