@@ -43,11 +43,17 @@ class BrandSplash extends ConsumerWidget {
           child: Column(
             children: [
               const Spacer(flex: 5),
-              BrandLockup(
-                fontSize: 31,
-                vertical: true,
-                showTagline: true,
-                tagline: AppStrings.tr(ref, 'heroSubtitle'),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: BrandLockup(
+                    fontSize: 31,
+                    vertical: true,
+                    showTagline: true,
+                    tagline: AppStrings.tr(ref, 'heroSubtitle'),
+                  ),
+                ),
               ),
               const Spacer(flex: 4),
               SizedBox(

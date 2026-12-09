@@ -148,7 +148,7 @@ class CallPillDot extends StatelessWidget {
 }
 
 /// Shared secondary line under the identity block, e.g.
-/// "Verified Livocal user Â· 15 min left".
+/// "Verified Livocal user · 15 min left".
 class CallMetaLine extends StatelessWidget {
   final List<String> parts;
   const CallMetaLine({super.key, required this.parts});
@@ -162,7 +162,7 @@ class CallMetaLine extends StatelessWidget {
     final clean = parts.where((p) => p.trim().isNotEmpty).toList();
     if (clean.isEmpty) return const SizedBox.shrink();
     return Text(
-      clean.join('  Â·  '),
+      clean.join('  ·  '),
       textAlign: TextAlign.center,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
