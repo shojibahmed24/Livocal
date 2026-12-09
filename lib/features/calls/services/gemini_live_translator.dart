@@ -671,8 +671,7 @@ CRITICAL OPERATING RULES:
       if (data.containsKey('type')) {
         final eventType = data['type']?.toString();
         if (eventType != 'audio_out' && eventType != 'transcript') {
-          debugPrint(
-              '[GeminiLiveTranslator] Relay frame: $eventType '
+          debugPrint('[GeminiLiveTranslator] Relay frame: $eventType '
               '${data['code'] ?? ''} ${data['state'] ?? ''} ${data['message'] ?? ''}');
         }
         if (eventType == 'ready') {
