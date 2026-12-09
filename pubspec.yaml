@@ -110,6 +110,7 @@ flutter:
     - assets/certs/gts_we1.pem
     - assets/certs/gts_root_r4.pem
     - assets/certs/globalsign_root_ca.pem
+    - assets/brand/
 
   fonts:
     - family: AzeretMono
@@ -121,3 +122,4 @@ flutter:
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter-Variable.ttf
+

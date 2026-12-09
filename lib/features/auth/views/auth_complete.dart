@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/features/home/views/base.dart';
+import 'package:livocal/shared/ui/brand_mark.dart';
+import 'package:livocal/theme/app_colors.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 import 'package:livocal/theme/theme.dart';
@@ -79,15 +81,15 @@ class _AuthCompletePageState extends ConsumerState<AuthCompletePage> {
                 style: TextStyle(color: colorTheme.greyColor),
               ),
               Expanded(
-                child: Image.asset(
-                  'assets/images/landing_img.png',
-                  color: colorTheme.greenColor,
-                  width: 275,
-                  height: 300,
+                child: Center(
+                  child: BrandLockup(
+                    fontSize: 28,
+                    vertical: true,
+                  ),
                 ),
               ),
-              CircularProgressIndicator(
-                color: colorTheme.greenColor,
+              const CircularProgressIndicator(
+                color: AppColors.primary,
               ),
               const SizedBox(height: 32.0),
             ],

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:livocal/shared/ui/brand_mark.dart';
 import 'package:livocal/theme/app_colors.dart';
 import 'package:livocal/theme/text_theme.dart';
 
@@ -71,25 +72,7 @@ class LivocalWordmark extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: fontSize * 1.35,
-          height: fontSize * 1.35,
-          decoration: BoxDecoration(
-            gradient: AppColors.brandGradient,
-            borderRadius: BorderRadius.circular(fontSize * 0.45),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            'L',
-            style: TextStyle(
-              fontFamily: CustomTextTheme.display,
-              fontSize: fontSize * 0.8,
-              fontWeight: FontWeight.w800,
-              color: Colors.white,
-              height: 1,
-            ),
-          ),
-        ),
+        BrandMark(size: fontSize * 1.35),
         const SizedBox(width: 8),
         Text.rich(
           TextSpan(

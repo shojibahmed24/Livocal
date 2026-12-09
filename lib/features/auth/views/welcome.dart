@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:livocal/features/auth/views/login.dart';
 import 'package:livocal/features/settings/views/app_language_screen.dart';
 import 'package:livocal/shared/constants/app_config.dart';
+import 'package:livocal/shared/ui/brand_mark.dart';
 import 'package:livocal/shared/ui/livocal_buttons.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
@@ -247,15 +248,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
                             ),
                             child: Center(
                               child: index == 0
-                                  ? ClipRRect(
-                                      borderRadius: BorderRadius.circular(40),
-                                      child: Image.asset(
-                                        'assets/images/logo.png',
-                                        width: 80,
-                                        height: 80,
-                                        fit: BoxFit.contain,
-                                      ),
-                                    )
+                                  ? const BrandMark(size: 76)
                                   : Icon(
                                       slide.icon,
                                       size: 72,

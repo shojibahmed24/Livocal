@@ -17,6 +17,7 @@ import 'package:livocal/shared/repositories/wallet_repository.dart';
 import 'package:livocal/shared/services/play_billing_service.dart';
 import 'package:livocal/features/auth/data/repositories/auth_repository.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
+import 'package:livocal/shared/ui/brand_splash.dart';
 import 'package:livocal/shared/utils/abc.dart';
 import 'package:livocal/shared/utils/app_version.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
@@ -245,21 +246,23 @@ class _LivocalState extends ConsumerState<Livocal> with WidgetsBindingObserver {
         Locale('de'),
       ],
       debugShowCheckedModeBanner: false,
-      home: StreamBuilder<auth.User?>(
-        stream: ref.read(authRepositoryProvider).auth.authStateChanges(),
-        builder: (BuildContext context, snapshot) {
-          final firebaseUser = snapshot.data;
-          if (firebaseUser == null) {
+      home: StartupSplash(
+        child: StreamBuilder<auth.User?>(
+          stream: ref.read(authRepositoryProvider).auth.authStateChanges(),
+          builder: (BuildContext context, snapshot) {
+            final firebaseUser = snapshot.data;
+            if (firebaseUser == null) {
+              return const WelcomePage();
+            }
+            final user = getCurrentUser();
+            if (user != null && user.id == firebaseUser.uid) {
+              return AppAuthGuard(
+                child: HomePage(user: user),
+              );
+            }
             return const WelcomePage();
-          }
-          final user = getCurrentUser();
-          if (user != null && user.id == firebaseUser.uid) {
-            return AppAuthGuard(
-              child: HomePage(user: user),
-            );
-          }
-          return const WelcomePage();
-        },
+          },
+        ),
       ),
     );
   }
