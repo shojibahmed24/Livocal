@@ -20,10 +20,12 @@ import '../../../shared/models/user.dart';
 
 class VerificationPage extends ConsumerStatefulWidget {
   final Phone phone;
+  final bool resetPassword;
 
   const VerificationPage({
     super.key,
     required this.phone,
+    this.resetPassword = false,
   });
 
   @override
@@ -159,9 +161,12 @@ class _VerificationPageState extends ConsumerState<VerificationPage> {
                 ),
                 OTPField(
                   onFilled: (value) {
-                    ref
-                        .read(verificationControllerProvider)
-                        .onFilled(context, value, widget.phone);
+                    ref.read(verificationControllerProvider).onFilled(
+                          context,
+                          value,
+                          widget.phone,
+                          resetPassword: widget.resetPassword,
+                        );
                   },
                 ),
                 const SizedBox(

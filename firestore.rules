@@ -373,6 +373,10 @@ service cloud.firestore {
     match /twofa_challenges/{challengeId} {
       allow read, write: if false;
     }
+    // Phone + password credentials — server-only (Admin SDK).
+    match /auth_passwords/{uid} {
+      allow read, write: if false;
+    }
 
     // 7. Device Fingerprints (Trial fraud protection - Server Admin SDK only)
     match /device_fingerprints/{fingerprintId} {

@@ -81,3 +81,4 @@ jobs:
         run: |
           node scripts/test_translation_pairs.js
           node scripts/test_media_cleanup.js
+          node scripts/test_password_auth.js

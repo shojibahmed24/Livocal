@@ -8,6 +8,8 @@ import 'package:firebase_auth/firebase_auth.dart' hide User;
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:livocal/features/auth/data/repositories/auth_repository.dart';
+import 'package:livocal/features/auth/domain/repositories/auth_repository.dart'
+    show PasswordLoginOutcome;
 import 'package:livocal/features/auth/views/welcome.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/models/user.dart';
@@ -45,6 +47,27 @@ class AuthController {
 
   Future<bool> verifyTwoFactor(String challengeId, String code) async {
     return await authRepository.verifyTwoFactor(challengeId, code);
+  }
+
+  Future<PasswordLoginOutcome> loginWithPassword({
+    required String phone,
+    required String password,
+  }) {
+    return authRepository.loginWithPassword(phone: phone, password: password);
+  }
+
+  Future<bool> setPassword(String password) {
+    return authRepository.setPassword(password);
+  }
+
+  Future<bool> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) {
+    return authRepository.changePassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
   }
 
   Future<void> sendVerificationCode(

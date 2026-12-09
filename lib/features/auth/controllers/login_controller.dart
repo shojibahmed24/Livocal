@@ -1,12 +1,21 @@
 import 'package:country_picker/country_picker.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart' as fba;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phone_number/phone_number.dart';
+import 'package:livocal/features/auth/data/repositories/auth_repository.dart';
+import 'package:livocal/features/auth/domain/auth_service.dart';
+import 'package:livocal/features/auth/views/auth_complete.dart';
 import 'package:livocal/features/auth/views/countries.dart';
+import 'package:livocal/features/auth/views/two_factor_challenge_screen.dart';
+import 'package:livocal/features/auth/views/user_details.dart';
 import 'package:livocal/shared/utils/abc.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/phone_normalizer.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
+import 'package:livocal/shared/utils/snackbars.dart';
 
 import '../../../shared/models/user.dart';
 import '../views/verification.dart';
@@ -70,6 +79,7 @@ class LoginController extends StateNotifier<Country> {
   final AutoDisposeStateNotifierProviderRef ref;
   late PhoneNumberEditingController phoneNumberController;
   late final TextEditingController phoneCodeController;
+  late final TextEditingController passwordController = TextEditingController();
 
   void init(phoneNumberListener) {
     phoneCodeController = TextEditingController(
@@ -88,6 +98,7 @@ class LoginController extends StateNotifier<Country> {
   void dispose() {
     phoneNumberController.dispose();
     phoneCodeController.dispose();
+    passwordController.dispose();
     super.dispose();
   }
 
@@ -300,6 +311,200 @@ class LoginController extends StateNotifier<Country> {
           },
         ),
       ],
+    );
+  }
+
+  String _t(String key, {Map<String, String>? args}) {
+    final lang = ref.read(appLocaleProvider).languageCode;
+    return AppStrings.get(key, lang, args: args);
+  }
+
+  /// Phone + password login. No SMS is sent here.
+  Future<void> onPasswordLoginPressed(BuildContext context) async {
+    final parts = PhoneNormalizer.parse(
+      countryCode: state.phoneCode,
+      input: phoneNumberController.text,
+    );
+    if (parts == null) {
+      showSnackBar(
+        context: context,
+        content: _t('invalidPhoneNumber'),
+        type: SnacBarType.error,
+      );
+      return;
+    }
+
+    final password = passwordController.text;
+    if (password.isEmpty) {
+      showSnackBar(
+        context: context,
+        content: _t('passwordField'),
+        type: SnacBarType.error,
+      );
+      return;
+    }
+
+    final phone = Phone(
+      code: parts.code,
+      number: parts.number,
+      formattedNumber: parts.e164,
+    );
+
+    showAppProgressDialog(
+      context: context,
+      message: 'Logging in...',
+    );
+
+    final outcome = await ref
+        .read(authControllerProvider)
+        .loginWithPassword(phone: parts.e164, password: password);
+
+    if (!context.mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
+
+    if (outcome.twoFactorRequired) {
+      final challengeId = FirebaseAuthRepository.pendingTwoFactorChallengeId;
+      if (challengeId == null || challengeId.isEmpty) {
+        showSnackBar(
+          context: context,
+          content: _t('incorrectPassword'),
+          type: SnacBarType.error,
+        );
+        return;
+      }
+      final ok = await Navigator.of(context).push<bool>(
+            MaterialPageRoute(
+              builder: (_) => TwoFactorChallengeScreen(
+                challengeId: challengeId,
+                phone:
+                    FirebaseAuthRepository.pendingTwoFactorPhone ?? parts.e164,
+              ),
+            ),
+          ) ??
+          false;
+      if (!ok || !context.mounted) return;
+      await _openSignedInUser(context, phone);
+      return;
+    }
+
+    if (outcome.success) {
+      await _openSignedInUser(context, phone);
+      return;
+    }
+
+    if (outcome.noPassword) {
+      if (!context.mounted) return;
+      await showAppDialog(
+        context: context,
+        title: _t('noPasswordTitle'),
+        icon: Icons.lock_open_rounded,
+        contentText: _t('noPasswordForNumber'),
+        actions: [
+          AppDialogAction(
+            label: _t('cancel'),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          AppDialogAction(
+            label: _t('loginWithSms'),
+            isPrimary: true,
+            onPressed: () {
+              Navigator.of(context).pop();
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(
+                  builder: (_) => VerificationPage(phone: phone),
+                ),
+                (route) => false,
+              );
+            },
+          ),
+        ],
+      );
+      return;
+    }
+
+    if (outcome.locked) {
+      final minutes = (outcome.retryAfterSeconds / 60).ceil().clamp(1, 60);
+      showSnackBar(
+        context: context,
+        content: _t('passwordLocked', args: {'minutes': '$minutes'}),
+        type: SnacBarType.error,
+      );
+      return;
+    }
+
+    showSnackBar(
+      context: context,
+      content: _t('incorrectPassword'),
+      type: SnacBarType.error,
+    );
+  }
+
+  Future<void> _openSignedInUser(BuildContext context, Phone phone) async {
+    final uid = fba.FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    try {
+      final doc =
+          await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      if (!doc.exists) {
+        if (!context.mounted) return;
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (_) => UserProfileCreationPage(phone: phone),
+          ),
+          (route) => false,
+        );
+        return;
+      }
+      final data = Map<String, dynamic>.from(doc.data() ?? {});
+      data['id'] = uid;
+      data['phone'] = phone.toMap();
+      data['name'] = data['name'] ?? phone.formattedNumber;
+      data['avatarUrl'] = data['avatarUrl'] ?? '';
+      data['activityStatus'] = data['activityStatus'] ?? 'Offline';
+      final user = User.fromMap(data);
+      if (!context.mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => AuthCompletePage(user: user)),
+        (route) => false,
+      );
+    } catch (e) {
+      debugPrint('[LoginController] load signed-in user error: $e');
+      if (context.mounted) {
+        showSnackBar(
+          context: context,
+          content: _t('incorrectPassword'),
+          type: SnacBarType.error,
+        );
+      }
+    }
+  }
+
+  /// Forgot password: verify the phone once by SMS, then set a new password.
+  void onForgotPasswordPressed(BuildContext context) {
+    final parts = PhoneNormalizer.parse(
+      countryCode: state.phoneCode,
+      input: phoneNumberController.text,
+    );
+    if (parts == null) {
+      showSnackBar(
+        context: context,
+        content: _t('invalidPhoneNumber'),
+        type: SnacBarType.error,
+      );
+      return;
+    }
+    final phone = Phone(
+      code: parts.code,
+      number: parts.number,
+      formattedNumber: parts.e164,
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VerificationPage(
+          phone: phone,
+          resetPassword: true,
+        ),
+      ),
     );
   }
 

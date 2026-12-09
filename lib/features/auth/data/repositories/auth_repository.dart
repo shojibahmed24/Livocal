@@ -78,12 +78,16 @@ class FirebaseAuthRepository implements AuthenticationRepository {
           data['challengeId'] is String) {
         pendingTwoFactorChallengeId = data['challengeId'] as String;
         pendingTwoFactorPhone = phone;
+        SharedPref.instance
+            .setBool('otp_has_password', data['hasPassword'] == true);
         return false;
       }
       if (response.statusCode == 200 && data['token'] is String) {
         final cred = await auth.signInWithCustomToken(data['token'] as String);
         SharedPref.instance
             .setBool('otp_is_new_user', data['isNewUser'] == true);
+        SharedPref.instance
+            .setBool('otp_has_password', data['hasPassword'] == true);
         SharedPref.instance.setString('otp_phone_e164', phone);
         debugPrint(
             '[AuthRepository] OTP verified via relay: uid=${cred.user?.uid}');
@@ -121,9 +125,11 @@ class FirebaseAuthRepository implements AuthenticationRepository {
         final cred = await auth.signInWithCustomToken(data['token'] as String);
         SharedPref.instance
             .setBool('otp_is_new_user', data['isNewUser'] == true);
+        SharedPref.instance
+            .setBool('otp_has_password', data['hasPassword'] == true);
         if (pendingTwoFactorPhone != null) {
-          SharedPref.instance.setString(
-              'otp_phone_e164', pendingTwoFactorPhone!);
+          SharedPref.instance
+              .setString('otp_phone_e164', pendingTwoFactorPhone!);
         }
         pendingTwoFactorChallengeId = null;
         pendingTwoFactorPhone = null;
@@ -137,6 +143,139 @@ class FirebaseAuthRepository implements AuthenticationRepository {
       return false;
     } catch (e, st) {
       debugPrint('[AuthRepository] verifyTwoFactor error: $e\n$st');
+      return false;
+    }
+  }
+
+  Future<Map<String, String>?> _authHeaders() async {
+    final token = await auth.currentUser?.getIdToken();
+    if (token == null || token.isEmpty) return null;
+    return AppCheckService.withAppCheck({
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $token',
+    });
+  }
+
+  @override
+  Future<PasswordLoginOutcome> loginWithPassword({
+    required String phone,
+    required String password,
+  }) async {
+    final normalized = _normalizePhone(phone);
+    try {
+      final response = await client
+          .post(
+            Uri.parse(AppConfig.passwordLoginUrl),
+            headers: await AppCheckService.withAppCheck({
+              'Content-Type': 'application/json',
+            }),
+            body: jsonEncode({'phone': normalized, 'password': password}),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      final data = _body(response);
+      pendingTwoFactorChallengeId = null;
+      pendingTwoFactorPhone = null;
+
+      if (response.statusCode == 200 &&
+          data['twoFactorRequired'] == true &&
+          data['challengeId'] is String) {
+        pendingTwoFactorChallengeId = data['challengeId'] as String;
+        pendingTwoFactorPhone = normalized;
+        SharedPref.instance
+            .setBool('otp_has_password', data['hasPassword'] == true);
+        SharedPref.instance.setString('otp_phone_e164', normalized);
+        return const PasswordLoginOutcome(twoFactorRequired: true);
+      }
+
+      if (response.statusCode == 200 && data['token'] is String) {
+        final cred = await auth.signInWithCustomToken(data['token'] as String);
+        SharedPref.instance
+            .setBool('otp_is_new_user', data['isNewUser'] == true);
+        SharedPref.instance
+            .setBool('otp_has_password', data['hasPassword'] == true);
+        SharedPref.instance.setString('otp_phone_e164', normalized);
+        AnalyticsService.log('login_success', {
+          'method': 'phone_password',
+          'is_new_user': data['isNewUser'] == true ? 'true' : 'false',
+        });
+        return PasswordLoginOutcome(success: cred.user != null);
+      }
+
+      if (response.statusCode == 409 && data['error'] == 'NO_PASSWORD') {
+        return const PasswordLoginOutcome(noPassword: true);
+      }
+      if (response.statusCode == 429) {
+        return PasswordLoginOutcome(
+          locked: true,
+          retryAfterSeconds: (data['retryAfter'] as num?)?.toInt() ?? 0,
+        );
+      }
+      debugPrint(
+          '[AuthRepository] password login rejected: status=${response.statusCode} '
+          'code=${data['error']}');
+      return const PasswordLoginOutcome();
+    } catch (e, st) {
+      debugPrint('[AuthRepository] password login error: $e\n$st');
+      return const PasswordLoginOutcome();
+    }
+  }
+
+  @override
+  Future<bool> setPassword(String password) async {
+    try {
+      final headers = await _authHeaders();
+      if (headers == null) return false;
+      final response = await client
+          .post(
+            Uri.parse(AppConfig.passwordSetUrl),
+            headers: headers,
+            body: jsonEncode({'password': password}),
+          )
+          .timeout(const Duration(seconds: 20));
+      final data = _body(response);
+      if (response.statusCode == 200 && data['ok'] == true) {
+        SharedPref.instance.setBool('otp_has_password', true);
+        return true;
+      }
+      debugPrint(
+          '[AuthRepository] set password rejected: status=${response.statusCode} '
+          'code=${data['error']}');
+      return false;
+    } catch (e, st) {
+      debugPrint('[AuthRepository] set password error: $e\n$st');
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      final headers = await _authHeaders();
+      if (headers == null) return false;
+      final response = await client
+          .post(
+            Uri.parse(AppConfig.passwordChangeUrl),
+            headers: headers,
+            body: jsonEncode({
+              'currentPassword': currentPassword,
+              'newPassword': newPassword,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      final data = _body(response);
+      if (response.statusCode == 200 && data['ok'] == true) {
+        return true;
+      }
+      debugPrint(
+          '[AuthRepository] change password rejected: status=${response.statusCode} '
+          'code=${data['error']}');
+      return false;
+    } catch (e, st) {
+      debugPrint('[AuthRepository] change password error: $e\n$st');
       return false;
     }
   }
@@ -176,7 +315,8 @@ class FirebaseAuthRepository implements AuthenticationRepository {
         return;
       }
 
-      final message = (data['message'] ?? 'Could not send the code.').toString();
+      final message =
+          (data['message'] ?? 'Could not send the code.').toString();
       debugPrint(
           '[AuthRepository] OTP send rejected: status=${response.statusCode} '
           'code=${data['error']}');

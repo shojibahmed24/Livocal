@@ -76,6 +76,12 @@ class AppConfig {
 
   static String get otpVerifyUrl => '$relayHttpBaseUrl/api/auth/otp/verify';
 
+  static String get passwordSetUrl => '$relayHttpBaseUrl/api/auth/password/set';
+  static String get passwordLoginUrl =>
+      '$relayHttpBaseUrl/api/auth/password/login';
+  static String get passwordChangeUrl =>
+      '$relayHttpBaseUrl/api/auth/password/change';
+
   static String get buyerBookingStatusUrl =>
       '$relayHttpBaseUrl/api/buyer/booking-status';
 
@@ -128,8 +134,7 @@ class AppConfig {
   static String get missingContactsHelpUrl =>
       '$relayHttpBaseUrl/help/missing-contacts';
 
-  static String get presencePingUrl =>
-      '$relayHttpBaseUrl/api/presence/ping';
+  static String get presencePingUrl => '$relayHttpBaseUrl/api/presence/ping';
 
   static String get walletInitOrGetUrl =>
       '$relayHttpBaseUrl/api/wallet/init-or-get';

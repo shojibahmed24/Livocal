@@ -45,6 +45,14 @@ import {
   verifyOtp,
 } from './services/otp/index.js';
 import {
+  PASSWORD_LOCK_MS,
+  hashPassword,
+  nextPasswordFailureState,
+  passwordLockRemaining,
+  validatePassword,
+  verifyPassword,
+} from './services/password/index.js';
+import {
   ADMIN_CSRF_COOKIE,
   ADMIN_SESSION_CONFIGURED,
   ADMIN_SESSION_COOKIE,
@@ -1351,6 +1359,9 @@ const APP_CHECK_ENFORCE = process.env.APP_CHECK_ENFORCE === 'true';
 const APP_CHECK_PROTECTED_PATHS = new Set([
   '/api/auth/otp/send',
   '/api/auth/otp/verify',
+  '/api/auth/password/login',
+  '/api/auth/password/set',
+  '/api/auth/password/change',
   '/api/translate',
   '/api/contacts/match',
   '/api/presence/ping',
@@ -1729,6 +1740,7 @@ app.post('/api/auth/otp/verify', otpVerifyLimiter, async (req, res) => {
         challengeId,
         uid: result.uid,
         isNewUser: result.isNewUser,
+        hasPassword: await hasPassword(result.uid),
       });
     }
 
@@ -1737,11 +1749,264 @@ app.post('/api/auth/otp/verify', otpVerifyLimiter, async (req, res) => {
       token: result.token,
       uid: result.uid,
       isNewUser: result.isNewUser,
+      hasPassword: await hasPassword(result.uid),
     });
   } catch (err) {
     return sendOtpError(res, err);
   }
 });
+
+// ── Phone + password login (no SMS after registration) ─────────────────────
+const AUTH_PASSWORDS = 'auth_passwords';
+const passwordLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'PASSWORD_RATE_LIMIT',
+    message: 'Too many login attempts. Try again later.',
+  },
+});
+const passwordSetLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'PASSWORD_RATE_LIMIT',
+    message: 'Too many password changes. Try again later.',
+  },
+});
+
+function passwordDoc(uid) {
+  return firestoreDb.collection(AUTH_PASSWORDS).doc(uid);
+}
+
+async function hasPassword(uid) {
+  if (!firestoreDb || !uid) return false;
+  try {
+    const snap = await passwordDoc(uid).get();
+    return Boolean(snap.data()?.passwordHash);
+  } catch {
+    return false;
+  }
+}
+
+async function findAuthUserByPhone(phone) {
+  try {
+    return await authService.getUserByPhoneNumber(phone);
+  } catch (err) {
+    if (
+      err.code !== 'auth/user-not-found' &&
+      err.code !== 'auth/operation-not-allowed'
+    ) {
+      throw err;
+    }
+  }
+  const fallbackUid = `phone_${phone.replace(/\D/g, '')}`;
+  try {
+    return await authService.getUser(fallbackUid);
+  } catch (err) {
+    if (err.code === 'auth/user-not-found') return null;
+    throw err;
+  }
+}
+
+async function createPasswordChallenge(uid) {
+  const challengeId = crypto.randomUUID();
+  await firestoreDb.collection(TWO_FACTOR_CHALLENGES).doc(challengeId).set({
+    uid,
+    used: false,
+    expiresAt: Timestamp.fromMillis(Date.now() + 5 * 60 * 1000),
+    createdAt: new Date().toISOString(),
+  });
+  return challengeId;
+}
+
+app.post(
+  '/api/auth/password/set',
+  passwordSetLimiter,
+  authenticateRequest,
+  async (req, res) => {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'Unauthorized' });
+    if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
+
+    const check = validatePassword(req.body?.password);
+    if (!check.ok) {
+      return res
+        .status(400)
+        .json({ error: 'WEAK_PASSWORD', reason: check.reason });
+    }
+
+    try {
+      const passwordHash = await hashPassword(req.body.password);
+      await passwordDoc(uid).set(
+        {
+          passwordHash,
+          failedAttempts: 0,
+          lockedUntil: null,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[Password] set failed:', err.message);
+      return res.status(500).json({ error: 'failed' });
+    }
+  }
+);
+
+app.post(
+  '/api/auth/password/login',
+  passwordLoginLimiter,
+  async (req, res) => {
+    if (!firestoreDb || !authService) {
+      return res.status(503).json({ error: 'unavailable' });
+    }
+
+    const phone = normalizePhone(req.body?.phone);
+    const password =
+      typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!phone || !password) {
+      return res.status(401).json({ error: 'INVALID_CREDENTIALS' });
+    }
+
+    try {
+      const user = await findAuthUserByPhone(phone);
+      if (!user) {
+        return res.status(401).json({ error: 'INVALID_CREDENTIALS' });
+      }
+
+      const ref = passwordDoc(user.uid);
+      const snap = await ref.get();
+      const data = snap.exists ? snap.data() : null;
+      if (!data?.passwordHash) {
+        // The account exists but has no password yet: the client must use SMS
+        // once, then set a password.
+        return res.status(409).json({ error: 'NO_PASSWORD' });
+      }
+
+      const lockRemaining = passwordLockRemaining(data);
+      if (lockRemaining > 0) {
+        return res.status(429).json({
+          error: 'PASSWORD_LOCKED',
+          retryAfter: Math.ceil(lockRemaining / 1000),
+        });
+      }
+
+      const valid = await verifyPassword(password, data.passwordHash);
+      if (!valid) {
+        const attempts = Number(data.failedAttempts || 0) + 1;
+        const next = nextPasswordFailureState(attempts);
+        await ref.set(
+          { ...next, updatedAt: new Date().toISOString() },
+          { merge: true }
+        );
+        if (next.lockedUntil) {
+          return res.status(429).json({
+            error: 'PASSWORD_LOCKED',
+            retryAfter: Math.ceil(PASSWORD_LOCK_MS / 1000),
+          });
+        }
+        return res.status(401).json({ error: 'INVALID_CREDENTIALS' });
+      }
+
+      await ref.set(
+        {
+          failedAttempts: 0,
+          lockedUntil: null,
+          lastLoginAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+
+      const userDoc = await firestoreDb
+        .collection('users')
+        .doc(user.uid)
+        .get();
+
+      // Accounts with authenticator-app 2FA must still complete the TOTP step.
+      if (await isTwoFactorEnabled(user.uid)) {
+        const challengeId = await createPasswordChallenge(user.uid);
+        return res.json({
+          ok: true,
+          twoFactorRequired: true,
+          challengeId,
+          uid: user.uid,
+          isNewUser: !userDoc.exists,
+          hasPassword: true,
+        });
+      }
+
+      const token = await authService.createCustomToken(user.uid);
+      return res.json({
+        ok: true,
+        token,
+        uid: user.uid,
+        isNewUser: !userDoc.exists,
+        hasPassword: true,
+      });
+    } catch (err) {
+      console.error('[Password] login failed:', err.message);
+      return res.status(500).json({ error: 'failed' });
+    }
+  }
+);
+
+app.post(
+  '/api/auth/password/change',
+  passwordSetLimiter,
+  authenticateRequest,
+  async (req, res) => {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'Unauthorized' });
+    if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
+
+    const check = validatePassword(req.body?.newPassword);
+    if (!check.ok) {
+      return res
+        .status(400)
+        .json({ error: 'WEAK_PASSWORD', reason: check.reason });
+    }
+
+    try {
+      const ref = passwordDoc(uid);
+      const snap = await ref.get();
+      const data = snap.exists ? snap.data() : null;
+      if (!data?.passwordHash) {
+        return res.status(409).json({ error: 'NO_PASSWORD' });
+      }
+      const current =
+        typeof req.body?.currentPassword === 'string'
+          ? req.body.currentPassword
+          : '';
+      if (!(await verifyPassword(current, data.passwordHash))) {
+        return res.status(401).json({ error: 'INVALID_CURRENT_PASSWORD' });
+      }
+
+      const passwordHash = await hashPassword(req.body.newPassword);
+      await ref.set(
+        {
+          passwordHash,
+          failedAttempts: 0,
+          lockedUntil: null,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+      try {
+        await authService.revokeRefreshTokens(uid);
+      } catch (_) {}
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[Password] change failed:', err.message);
+      return res.status(500).json({ error: 'failed' });
+    }
+  }
+);
 
 // Presence heartbeat used by the admin "Active Users" metric. This is kept
 // outside users/{uid} so a user's last-active time is never readable by other
@@ -5865,6 +6130,7 @@ app.post('/api/auth/2fa/verify', twoFactorLimiter, async (req, res) => {
       token,
       uid,
       isNewUser: !userDoc.exists,
+      hasPassword: await hasPassword(uid),
     });
   } catch (err) {
     console.error('[2FA] login verify failed:', err.message);

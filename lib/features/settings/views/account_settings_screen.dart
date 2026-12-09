@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
 import 'package:livocal/features/settings/views/change_number_screen.dart';
+import 'package:livocal/features/settings/views/change_password_screen.dart';
 import 'package:livocal/features/settings/views/two_factor_settings_screen.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/services/app_check_service.dart';
@@ -14,6 +15,7 @@ import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/secure_pin_service.dart';
+import 'package:livocal/shared/utils/shared_pref.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 import 'package:livocal/shared/widgets/settings_group.dart';
 import 'package:livocal/shared/widgets/settings_row.dart';
@@ -247,6 +249,22 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
           SettingsGroup(
             title: AppStrings.tr(ref, 'securityAndAccess'),
             rows: [
+              SettingsRow(
+                icon: Icons.password_rounded,
+                title: AppStrings.tr(ref, 'passwordField'),
+                subtitle:
+                    (SharedPref.instance.getBool('otp_has_password') ?? false)
+                        ? AppStrings.tr(ref, 'changePasswordTitle')
+                        : AppStrings.tr(ref, 'setPassword'),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ChangePasswordScreen(),
+                    ),
+                  );
+                },
+              ),
               SettingsRow(
                 icon: Icons.verified_user_outlined,
                 title: AppStrings.tr(ref, 'twoFactorAuthentication'),

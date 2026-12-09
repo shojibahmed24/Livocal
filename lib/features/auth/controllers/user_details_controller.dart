@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
-import 'package:livocal/features/auth/views/auth_complete.dart';
+import 'package:livocal/features/auth/views/create_password.dart';
 
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/utils/abc.dart';
@@ -131,12 +131,12 @@ class UserDetailsController extends StateNotifier<File?> {
       content: FutureBuilder<User>(
         future: authController
             .saveUserData(
-              context,
-              ref,
-              username,
-              phone,
-              state,
-            )
+          context,
+          ref,
+          username,
+          phone,
+          state,
+        )
             .then((user) async {
           try {
             String timezone = 'UTC';
@@ -171,7 +171,7 @@ class UserDetailsController extends StateNotifier<File?> {
             Future.delayed(const Duration(seconds: 2), () {
               Navigator.of(context).pushAndRemoveUntil(
                 MaterialPageRoute(
-                  builder: (context) => AuthCompletePage(
+                  builder: (context) => CreatePasswordPage(
                     user: snapshot.data!,
                   ),
                 ),
@@ -205,7 +205,9 @@ class UserDetailsController extends StateNotifier<File?> {
                   style: TextStyle(
                     fontSize: 16.0,
                     fontWeight: FontWeight.w500,
-                    color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                    color: isDark
+                        ? AppColors.darkTextPrimary
+                        : AppColors.lightTextPrimary,
                   ),
                 ),
               ),

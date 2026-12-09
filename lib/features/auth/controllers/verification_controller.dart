@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/auth/data/repositories/auth_repository.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
 import 'package:livocal/features/auth/views/auth_complete.dart';
+import 'package:livocal/features/auth/views/create_password.dart';
 import 'package:livocal/features/auth/views/two_factor_challenge_screen.dart';
 import 'package:livocal/features/auth/views/user_details.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
@@ -159,7 +160,12 @@ class VerificationController {
     }
   }
 
-  void onFilled(BuildContext context, String smsCode, Phone phone) async {
+  void onFilled(
+    BuildContext context,
+    String smsCode,
+    Phone phone, {
+    bool resetPassword = false,
+  }) async {
     final authController = ref.read(authControllerProvider);
 
     if (_verificationCode.isEmpty) {
@@ -225,10 +231,28 @@ class VerificationController {
                 data['avatarUrl'] = data['avatarUrl'] ?? '';
                 data['activityStatus'] = data['activityStatus'] ?? 'Offline';
                 final user = User.fromMap(data);
+                final hasPassword =
+                    SharedPref.instance.getBool('otp_has_password') ?? false;
                 if (context.mounted) {
+                  final Widget next;
+                  if (resetPassword) {
+                    next = CreatePasswordPage(
+                      user: user,
+                      isReset: true,
+                    );
+                  } else if (!hasPassword) {
+                    // One-time migration for accounts created before passwords
+                    // existed. They may skip, but then SMS login continues.
+                    next = CreatePasswordPage(
+                      user: user,
+                      allowSkip: true,
+                    );
+                  } else {
+                    next = AuthCompletePage(user: user);
+                  }
                   Navigator.of(context).pushAndRemoveUntil(
                     MaterialPageRoute(
-                      builder: (context) => AuthCompletePage(user: user),
+                      builder: (context) => next,
                     ),
                     (route) => false,
                   );
@@ -251,7 +275,8 @@ class VerificationController {
           );
         }
       } else {
-        ref.read(otpErrorProvider.notifier).state = 'Invalid OTP! Please try again.';
+        ref.read(otpErrorProvider.notifier).state =
+            'Invalid OTP! Please try again.';
         if (context.mounted) {
           showSnackBar(
             context: context,
@@ -264,7 +289,8 @@ class VerificationController {
       if (context.mounted) {
         Navigator.of(context, rootNavigator: true).pop();
       }
-      ref.read(otpErrorProvider.notifier).state = 'Verification failed. Please try again.';
+      ref.read(otpErrorProvider.notifier).state =
+          'Verification failed. Please try again.';
       if (context.mounted) {
         showSnackBar(
           context: context,

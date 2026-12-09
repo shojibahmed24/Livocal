@@ -19,6 +19,9 @@ class LoginPage extends ConsumerStatefulWidget {
 
 class _LoginPageState extends ConsumerState<LoginPage> {
   bool gotKeyboardHeight = false;
+  late bool _usePassword =
+      SharedPref.instance.getBool('otp_has_password') ?? false;
+  bool _obscurePassword = true;
 
   @override
   void initState() {
@@ -39,11 +42,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     required bool isDark,
     String? hint,
     String? prefix,
+    Widget? suffix,
   }) {
     return InputDecoration(
       hintText: hint,
       prefixText: prefix,
       isDense: true,
+      suffixIcon: suffix,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
       filled: true,
       fillColor: isDark
@@ -68,6 +73,83 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
   }
 
+  Widget _modeToggle(bool isDark) {
+    final secondary =
+        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    Widget tab({
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      return Expanded(
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.primary : Colors.transparent,
+              borderRadius: BorderRadius.circular(11),
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: AppColors.primary.withValues(alpha: 0.30),
+                        blurRadius: 14,
+                        offset: const Offset(0, 5),
+                      ),
+                    ]
+                  : null,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: CustomTextTheme.body,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: selected ? Colors.white : secondary,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.05)
+            : AppColors.lightSurfaceContainer,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : AppColors.lightDivider,
+        ),
+      ),
+      child: Row(
+        children: [
+          tab(
+            label: AppStrings.tr(ref, 'loginWithPassword'),
+            selected: _usePassword,
+            onTap: () => setState(() => _usePassword = true),
+          ),
+          const SizedBox(width: 4),
+          tab(
+            label: AppStrings.tr(ref, 'loginWithSms'),
+            selected: !_usePassword,
+            onTap: () => setState(() => _usePassword = false),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final selectedCountry = ref.watch(loginControllerProvider);
@@ -75,6 +157,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final subtitleColor =
         isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
 
     return Scaffold(
       appBar: livocalAppBar(context),
@@ -108,14 +192,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.5,
                     height: 1.2,
-                    color: isDark
-                        ? AppColors.darkTextPrimary
-                        : AppColors.lightTextPrimary,
+                    color: textPrimary,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Livocal will need to verify your phone number.',
+                  _usePassword
+                      ? AppStrings.tr(ref, 'passwordLoginSubtitle')
+                      : 'Livocal will need to verify your phone number.',
                   style: TextStyle(
                     fontFamily: CustomTextTheme.body,
                     fontSize: 14,
@@ -123,7 +207,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     color: subtitleColor,
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 20),
+                _modeToggle(isDark),
+                const SizedBox(height: 18),
                 LivocalCard(
                   elevated: true,
                   padding: const EdgeInsets.all(16),
@@ -163,9 +249,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                     fontFamily: CustomTextTheme.body,
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.w600,
-                                    color: isDark
-                                        ? AppColors.darkTextPrimary
-                                        : AppColors.lightTextPrimary,
+                                    color: textPrimary,
                                   ),
                                 ),
                               ),
@@ -193,9 +277,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                 fontFamily: CustomTextTheme.body,
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
-                                color: isDark
-                                    ? AppColors.darkTextPrimary
-                                    : AppColors.lightTextPrimary,
+                                color: textPrimary,
                               ),
                               controller: controller.phoneCodeController,
                               decoration: _fieldDecoration(
@@ -205,16 +287,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: TextField(
-                              autofocus: true,
+                              autofocus: !_usePassword,
                               keyboardType: TextInputType.phone,
                               cursorColor: AppColors.primary,
                               style: TextStyle(
                                 fontFamily: CustomTextTheme.body,
                                 fontSize: 15.5,
                                 letterSpacing: 0.6,
-                                color: isDark
-                                    ? AppColors.darkTextPrimary
-                                    : AppColors.lightTextPrimary,
+                                color: textPrimary,
                               ),
                               controller: controller.phoneNumberController,
                               decoration: _fieldDecoration(
@@ -225,35 +305,99 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.info_outline_rounded,
-                            size: 14,
-                            color: subtitleColor,
+                      if (_usePassword) ...[
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: controller.passwordController,
+                          obscureText: _obscurePassword,
+                          autofocus: true,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) =>
+                              controller.onPasswordLoginPressed(context),
+                          cursorColor: AppColors.primary,
+                          style: TextStyle(
+                            fontFamily: CustomTextTheme.body,
+                            fontSize: 15.5,
+                            color: textPrimary,
                           ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              AppStrings.tr(ref, 'carrierCharges'),
-                              style: TextStyle(
-                                fontFamily: CustomTextTheme.body,
-                                fontSize: 11.5,
-                                color: subtitleColor,
+                          decoration: _fieldDecoration(
+                            isDark: isDark,
+                            hint: AppStrings.tr(ref, 'passwordField'),
+                            suffix: IconButton(
+                              onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword),
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                                size: 20,
                               ),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: () =>
+                                controller.onForgotPasswordPressed(context),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 4, vertical: 6),
+                              minimumSize: const Size(0, 32),
+                            ),
+                            child: Text(
+                              AppStrings.tr(ref, 'forgotPassword'),
+                              style: TextStyle(
+                                fontFamily: CustomTextTheme.body,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ] else ...[
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 14,
+                              color: subtitleColor,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                AppStrings.tr(ref, 'carrierCharges'),
+                                style: TextStyle(
+                                  fontFamily: CustomTextTheme.body,
+                                  fontSize: 11.5,
+                                  color: subtitleColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
                 const SizedBox(height: 24),
                 PrimaryButton(
-                  label: AppStrings.tr(ref, 'next'),
-                  icon: Icons.arrow_forward_rounded,
-                  onPressed: () => controller.onNextBtnPressed(context),
+                  label: AppStrings.tr(
+                    ref,
+                    _usePassword ? 'loginBtn' : 'next',
+                  ),
+                  icon: _usePassword
+                      ? Icons.login_rounded
+                      : Icons.arrow_forward_rounded,
+                  onPressed: () {
+                    if (_usePassword) {
+                      controller.onPasswordLoginPressed(context);
+                    } else {
+                      controller.onNextBtnPressed(context);
+                    }
+                  },
                 ),
               ],
             ),
