@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   PASSWORD_MAX_ATTEMPTS,
   hashPassword,
@@ -42,5 +43,15 @@ assert.equal(below.lockedUntil, null);
 const atLimit = nextPasswordFailureState(PASSWORD_MAX_ATTEMPTS);
 assert.ok(atLimit.lockedUntil instanceof Date);
 assert.ok(atLimit.lockedUntil.getTime() > Date.now());
+
+// Password set must require a one-time OTP reset proof when a password exists.
+const serverSource = fs.readFileSync(
+  new URL('../server.js', import.meta.url),
+  'utf8'
+);
+assert.match(serverSource, /PASSWORD_RESETS/);
+assert.match(serverSource, /RESET_REQUIRED/);
+assert.match(serverSource, /INVALID_RESET_TOKEN/);
+assert.match(serverSource, /resetToken/);
 
 console.log('Password auth unit checks: PASS');

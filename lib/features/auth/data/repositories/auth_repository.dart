@@ -27,6 +27,7 @@ class FirebaseAuthRepository implements AuthenticationRepository {
   /// Set when the relay asks for a TOTP code instead of returning a token.
   static String? pendingTwoFactorChallengeId;
   static String? pendingTwoFactorPhone;
+  static String? pendingPasswordResetToken;
 
   FirebaseAuthRepository({
     required this.auth,
@@ -73,6 +74,7 @@ class FirebaseAuthRepository implements AuthenticationRepository {
       final data = _body(response);
       pendingTwoFactorChallengeId = null;
       pendingTwoFactorPhone = null;
+      pendingPasswordResetToken = null;
       if (response.statusCode == 200 &&
           data['twoFactorRequired'] == true &&
           data['challengeId'] is String) {
@@ -89,6 +91,9 @@ class FirebaseAuthRepository implements AuthenticationRepository {
         SharedPref.instance
             .setBool('otp_has_password', data['hasPassword'] == true);
         SharedPref.instance.setString('otp_phone_e164', phone);
+        final resetToken = data['resetToken'];
+        pendingPasswordResetToken =
+            resetToken is String && resetToken.isNotEmpty ? resetToken : null;
         debugPrint(
             '[AuthRepository] OTP verified via relay: uid=${cred.user?.uid}');
         AnalyticsService.log('login_success', {
@@ -230,13 +235,22 @@ class FirebaseAuthRepository implements AuthenticationRepository {
           .post(
             Uri.parse(AppConfig.passwordSetUrl),
             headers: headers,
-            body: jsonEncode({'password': password}),
+            body: jsonEncode({
+              'password': password,
+              if (pendingPasswordResetToken != null &&
+                  pendingPasswordResetToken!.isNotEmpty)
+                'resetToken': pendingPasswordResetToken,
+            }),
           )
           .timeout(const Duration(seconds: 20));
       final data = _body(response);
       if (response.statusCode == 200 && data['ok'] == true) {
         SharedPref.instance.setBool('otp_has_password', true);
+        pendingPasswordResetToken = null;
         return true;
+      }
+      if (data['error'] == 'INVALID_RESET_TOKEN') {
+        pendingPasswordResetToken = null;
       }
       debugPrint(
           '[AuthRepository] set password rejected: status=${response.statusCode} '

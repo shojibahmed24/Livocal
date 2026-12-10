@@ -1736,6 +1736,8 @@ app.post('/api/auth/otp/verify', otpVerifyLimiter, async (req, res) => {
       code,
     });
 
+    const hasExistingPassword = await hasPassword(result.uid);
+
     // Accounts with authenticator-app 2FA enabled never receive a custom token
     // from the OTP step. They must complete the TOTP challenge first.
     if (await isTwoFactorEnabled(result.uid)) {
@@ -1752,7 +1754,20 @@ app.post('/api/auth/otp/verify', otpVerifyLimiter, async (req, res) => {
         challengeId,
         uid: result.uid,
         isNewUser: result.isNewUser,
-        hasPassword: await hasPassword(result.uid),
+        hasPassword: hasExistingPassword,
+      });
+    }
+
+    // A verified OTP is the only proof that may reset an existing password.
+    // The token is one-time, short-lived and server-only.
+    let resetToken = null;
+    if (hasExistingPassword) {
+      resetToken = crypto.randomBytes(32).toString('hex');
+      await firestoreDb.collection(PASSWORD_RESETS).doc(resetToken).set({
+        uid: result.uid,
+        used: false,
+        expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 1000),
+        createdAt: new Date().toISOString(),
       });
     }
 
@@ -1761,7 +1776,8 @@ app.post('/api/auth/otp/verify', otpVerifyLimiter, async (req, res) => {
       token: result.token,
       uid: result.uid,
       isNewUser: result.isNewUser,
-      hasPassword: await hasPassword(result.uid),
+      hasPassword: hasExistingPassword,
+      resetToken,
     });
   } catch (err) {
     return sendOtpError(res, err);
@@ -1770,6 +1786,7 @@ app.post('/api/auth/otp/verify', otpVerifyLimiter, async (req, res) => {
 
 // ── Phone + password login (no SMS after registration) ─────────────────────
 const AUTH_PASSWORDS = 'auth_passwords';
+const PASSWORD_RESETS = 'password_resets';
 const passwordLoginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
@@ -1853,16 +1870,58 @@ app.post(
     }
 
     try {
+      const existing = await passwordDoc(uid).get();
+      const existingHash = existing.exists
+        ? existing.data()?.passwordHash
+        : null;
       const passwordHash = await hashPassword(req.body.password);
-      await passwordDoc(uid).set(
-        {
-          passwordHash,
-          failedAttempts: 0,
-          lockedUntil: null,
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      );
+
+      if (existingHash) {
+        const resetToken = String(req.body?.resetToken || '');
+        if (!resetToken) {
+          return res.status(409).json({ error: 'RESET_REQUIRED' });
+        }
+        let resetInvalid = false;
+        const resetRef = firestoreDb.collection(PASSWORD_RESETS).doc(resetToken);
+        await firestoreDb.runTransaction(async (t) => {
+          const resetSnap = await t.get(resetRef);
+          const resetData = resetSnap.exists ? resetSnap.data() : null;
+          const expiresAt = resetData?.expiresAt?.toMillis?.() || 0;
+          if (
+            !resetData ||
+            resetData.uid !== uid ||
+            resetData.used ||
+            expiresAt < Date.now()
+          ) {
+            resetInvalid = true;
+            return;
+          }
+          t.delete(resetRef);
+          t.set(
+            passwordDoc(uid),
+            {
+              passwordHash,
+              failedAttempts: 0,
+              lockedUntil: null,
+              updatedAt: new Date().toISOString(),
+            },
+            { merge: true }
+          );
+        });
+        if (resetInvalid) {
+          return res.status(401).json({ error: 'INVALID_RESET_TOKEN' });
+        }
+      } else {
+        await passwordDoc(uid).set(
+          {
+            passwordHash,
+            failedAttempts: 0,
+            lockedUntil: null,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        );
+      }
       return res.json({ ok: true });
     } catch (err) {
       console.error('[Password] set failed:', err.message);
