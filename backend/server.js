@@ -12155,6 +12155,9 @@ wss.on('connection', (clientWs, req) => {
   let isSetupInProgress = false;
   let isSetupComplete = false;
   let isVerifiedParticipant = false;
+  // Latency instrumentation: time from first mic chunk to first translated PCM.
+  let firstAudioChunkAt = 0;
+  let firstTranslatedAt = 0;
 
   // Pre-auth Handshake Timeout: Stalled unauthenticated connections killed after 15 seconds
   const preAuthTimeout = setTimeout(() => {
@@ -12703,6 +12706,7 @@ wss.on('connection', (clientWs, req) => {
         }
 
         if (geminiWs && geminiWs.readyState === WebSocket.OPEN && isGeminiReady) {
+          if (!firstAudioChunkAt) firstAudioChunkAt = Date.now();
           const base64Audio = Buffer.from(data).toString('base64');
           const realtimeFrame = {
             realtimeInput: {
@@ -12738,6 +12742,7 @@ wss.on('connection', (clientWs, req) => {
         }
 
         if (geminiWs && geminiWs.readyState === WebSocket.OPEN && isGeminiReady && msg.data) {
+          if (!firstAudioChunkAt) firstAudioChunkAt = Date.now();
           const realtimeFrame = {
             realtimeInput: {
               audio: {
@@ -13293,6 +13298,23 @@ wss.on('connection', (clientWs, req) => {
       return;
     }
 
+    const targetCode = geminiLanguageCode(sessionConfig.langB.code);
+    if (!geminiLanguageCode(sessionConfig.langA.code) || !targetCode) {
+      console.warn(
+        `[${clientId}] Gemini Live has no target for ${sessionConfig.langA.code} -> ${sessionConfig.langB.code}; using direct voice`
+      );
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(
+          JSON.stringify({
+            type: 'error',
+            code: 'LANG_UNSUPPORTED',
+            message: `Translation is not available for ${sessionConfig.langA.englishName} ⇄ ${sessionConfig.langB.englishName}. Call continues with direct voice.`,
+          })
+        );
+      }
+      return;
+    }
+
     if (azureSession) {
       try {
         azureSession.stop();
@@ -13324,6 +13346,7 @@ wss.on('connection', (clientWs, req) => {
 
     try {
       geminiWs = new WebSocket(geminiUrl, geminiSocketOptions());
+      const geminiConnectStartedAt = Date.now();
 
       geminiWs.on('open', () => {
         console.log(`[${clientId}] Connected to Gemini Live upstream! Sending setup handshake...`);
@@ -13339,7 +13362,7 @@ wss.on('connection', (clientWs, req) => {
               // carries one speaker, so the target is always the peer's
               // language: the translated audio is forwarded to that peer.
               translationConfig: {
-                targetLanguageCode: geminiLanguageCode(sessionConfig.langB.code),
+                targetLanguageCode: targetCode,
                 echoTargetLanguage: true,
               },
             },
@@ -13362,6 +13385,9 @@ wss.on('connection', (clientWs, req) => {
           // Setup complete confirmation
           if (resp.setupComplete) {
             isGeminiReady = true;
+            console.log(
+              `[${clientId}] Gemini setupComplete in ${Date.now() - geminiConnectStartedAt}ms`
+            );
             handleUpstreamReady();
             return;
           }
@@ -13399,6 +13425,12 @@ wss.on('connection', (clientWs, req) => {
               for (const part of sc.modelTurn.parts) {
                 // Translated Audio output (24kHz PCM16)
                 if (part.inlineData && part.inlineData.mimeType?.startsWith('audio/pcm')) {
+                  if (!firstTranslatedAt && firstAudioChunkAt) {
+                    firstTranslatedAt = Date.now();
+                    console.log(
+                      `[${clientId}] First translated audio after ${firstTranslatedAt - firstAudioChunkAt}ms`
+                    );
+                  }
                   sendTranslationFrame({
                     type: 'audio_out',
                     mimeType: part.inlineData.mimeType,

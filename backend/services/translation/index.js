@@ -42,7 +42,9 @@ export function geminiConfigured() {
  */
 export function providerForPair(fromCode, toCode) {
   if (azureEnabled() && azurePairSupported(fromCode, toCode)) return 'azure';
-  return geminiConfigured() ? 'gemini' : null;
+  if (!geminiConfigured()) return null;
+  if (!geminiLanguageCode(fromCode) || !geminiLanguageCode(toCode)) return null;
+  return 'gemini';
 }
 
 export function providerStatus() {

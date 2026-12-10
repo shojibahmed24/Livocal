@@ -717,6 +717,43 @@ class CallLanguageRegistry {
       region: 'Africa',
       speechStyleHint: 'natural conversational Afrikaans',
     ),
+    // --- Additional Gemini Live Translate languages ---
+    CallLanguage(
+      code: 'jv',
+      bcp47: 'jv-ID',
+      englishName: 'Javanese',
+      nativeName: 'Basa Jawa',
+      flagEmoji: '🇮🇩',
+      region: 'Southeast Asia',
+      speechStyleHint: 'natural conversational Javanese',
+    ),
+    CallLanguage(
+      code: 'su',
+      bcp47: 'su-ID',
+      englishName: 'Sundanese',
+      nativeName: 'Basa Sunda',
+      flagEmoji: '🇮🇩',
+      region: 'Southeast Asia',
+      speechStyleHint: 'natural conversational Sundanese',
+    ),
+    CallLanguage(
+      code: 'sd',
+      bcp47: 'sd-PK',
+      englishName: 'Sindhi',
+      nativeName: 'سنڌي',
+      flagEmoji: '🇵🇰',
+      region: 'South Asia',
+      speechStyleHint: 'natural conversational Sindhi',
+    ),
+    CallLanguage(
+      code: 'rw',
+      bcp47: 'rw-RW',
+      englishName: 'Kinyarwanda',
+      nativeName: 'Ikinyarwanda',
+      flagEmoji: '🇷🇼',
+      region: 'Africa',
+      speechStyleHint: 'natural conversational Kinyarwanda',
+    ),
   ];
 
   static List<CallLanguage> get popularLanguages =>

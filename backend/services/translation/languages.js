@@ -45,35 +45,66 @@ export function normaliseCode(code) {
 }
 
 /**
- * Maps the app's language registry codes to the BCP-47 codes Gemini Live
- * expects. Regional variants are folded to their base language because Gemini
- * translates by language, not by locale. A few app codes use a non-ISO alias
- * (`tl`, `no`), so map those explicitly.
+ * Official target languages for Gemini 4 Live Translate: 78 languages, 79
+ * BCP-47 codes (`no` and `nb` are both accepted for Norwegian). Source: the
+ * Live Translate "Supported languages" table.
+ */
+export const GEMINI_TRANSLATE_LANGUAGES = new Set([
+  'af', 'ak', 'sq', 'am', 'ar', 'hy', 'az', 'eu', 'be', 'bn', 'bg', 'my',
+  'ca', 'zh-Hans', 'zh-Hant', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fil',
+  'fi', 'fr', 'gl', 'ka', 'de', 'el', 'gu', 'ha', 'he', 'hi', 'hu', 'is',
+  'id', 'it', 'ja', 'jv', 'kn', 'kk', 'km', 'rw', 'ko', 'lo', 'lv', 'lt',
+  'mk', 'ms', 'ml', 'mr', 'mn', 'ne', 'no', 'nb', 'fa', 'pl', 'pt-BR',
+  'pt-PT', 'pa', 'ro', 'ru', 'sr', 'sd', 'si', 'sk', 'sl', 'es', 'su',
+  'sw', 'sv', 'ta', 'te', 'th', 'tr', 'uk', 'ur', 'uz', 'vi', 'zu',
+]);
+
+const GEMINI_CANONICAL_BY_LOWER = new Map(
+  [...GEMINI_TRANSLATE_LANGUAGES].map((code) => [code.toLowerCase(), code])
+);
+
+/**
+ * Maps the app's language registry codes to the exact BCP-47 codes Gemini Live
+ * expects. Chinese and Portuguese need script/region variants; ISO aliases
+ * (`tl`, `no`) and regional variants fold to their canonical target.
  */
 const GEMINI_CODE_ALIASES = {
-  bn: 'bn',
   'bn-in': 'bn',
-  en: 'en',
+  'bn-bd': 'bn',
   'en-gb': 'en',
-  es: 'es',
+  'en-us': 'en',
+  'en-in': 'en',
   'es-mx': 'es',
-  zh: 'zh',
-  'zh-tw': 'zh',
-  pt: 'pt',
-  'pt-pt': 'pt',
+  zh: 'zh-Hans',
+  'zh-cn': 'zh-Hans',
+  'zh-sg': 'zh-Hans',
+  'zh-hans': 'zh-Hans',
+  'zh-tw': 'zh-Hant',
+  'zh-hk': 'zh-Hant',
+  'zh-hant': 'zh-Hant',
+  pt: 'pt-BR',
+  'pt-br': 'pt-BR',
+  'pt-pt': 'pt-PT',
   tl: 'fil',
   fil: 'fil',
-  no: 'nb',
+  no: 'no',
+  nb: 'nb',
   he: 'he',
   iw: 'he',
 };
 
+/** Returns the documented Gemini target code, or '' when unsupported. */
 export function geminiLanguageCode(code) {
   const raw = String(code || '').trim().toLowerCase();
   if (!raw) return '';
-  if (GEMINI_CODE_ALIASES[raw]) return GEMINI_CODE_ALIASES[raw];
   const base = raw.split('-')[0];
-  return GEMINI_CODE_ALIASES[base] || base;
+  const candidate =
+    GEMINI_CODE_ALIASES[raw] || GEMINI_CODE_ALIASES[base] || raw;
+  return (
+    GEMINI_CANONICAL_BY_LOWER.get(candidate.toLowerCase()) ||
+    GEMINI_CANONICAL_BY_LOWER.get(base) ||
+    ''
+  );
 }
 
 
