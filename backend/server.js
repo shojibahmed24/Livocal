@@ -59,6 +59,7 @@ import {
   PASSWORD_RESETS_COLLECTION,
   issuePasswordResetProof,
 } from './services/password/reset.js';
+import { verifyAccountReauth } from './services/password/reauth.js';
 import {
   ADMIN_CSRF_COOKIE,
   ADMIN_SESSION_CONFIGURED,
@@ -1814,6 +1815,24 @@ const passwordSetLimiter = rateLimit({
 
 function passwordDoc(uid) {
   return firestoreDb.collection(AUTH_PASSWORDS).doc(uid);
+}
+
+/**
+ * High-risk account actions must prove possession of a password or TOTP code,
+ * not just a Firebase session. Legacy OTP-only accounts are tagged and allowed.
+ */
+async function requireAccountReauth(uid, body) {
+  const snap = await passwordDoc(uid).get();
+  const passwordData = snap.exists ? snap.data() : null;
+  return verifyAccountReauth({
+    uid,
+    passwordData,
+    twoFactorEnabled: await isTwoFactorEnabled(uid),
+    currentPassword: body?.currentPassword,
+    totpCode: body?.totpCode,
+    verifyPasswordFn: verifyPassword,
+    verifySecondFactorFn: verifySecondFactor,
+  });
 }
 
 async function hasPassword(uid) {
@@ -6378,6 +6397,10 @@ app.post(
     if (!uid) return res.status(401).json({ error: 'Unauthorized' });
     if (!firestoreDb || !authService) {
       return res.status(503).json({ error: 'unavailable' });
+    }
+    const reauth = await requireAccountReauth(uid, req.body);
+    if (!reauth.ok) {
+      return res.status(reauth.status || 401).json({ error: reauth.error });
     }
     const newPhone = normalizePhone(req.body?.newPhone);
     const code = String(req.body?.code || '').trim();
@@ -11586,6 +11609,11 @@ app.post(
     // Explicit confirmation guards against accidental destructive calls.
     if (req.body?.confirm !== 'DELETE') {
       return res.status(400).json({ error: 'CONFIRMATION_REQUIRED' });
+    }
+
+    const reauth = await requireAccountReauth(uid, req.body);
+    if (!reauth.ok) {
+      return res.status(reauth.status || 401).json({ error: reauth.error });
     }
 
     if (!firestoreDb || !authService) {

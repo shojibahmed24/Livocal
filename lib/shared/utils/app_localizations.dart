@@ -9989,6 +9989,45 @@ class AppStrings {
     },
   };
 
+  /// Re-authentication copy for high-risk account actions.
+  static const Map<String, Map<String, String>> _reauthValues = {
+    'en': {
+      'currentPassword': "Current password",
+      'reauthRequired': "Enter your current password to continue.",
+      'reauthInvalid': "That password is not correct.",
+    },
+    'bn': {
+      'currentPassword': "বর্তমান পাসওয়ার্ড",
+      'reauthRequired': "চালিয়ে যেতে আপনার বর্তমান পাসওয়ার্ড দিন।",
+      'reauthInvalid': "পাসওয়ার্ডটি সঠিক নয়।",
+    },
+    'hi': {
+      'currentPassword': "वर्तमान पासवर्ड",
+      'reauthRequired': "जारी रखने के लिए अपना वर्तमान पासवर्ड डालें।",
+      'reauthInvalid': "वह पासवर्ड सही नहीं है।",
+    },
+    'ar': {
+      'currentPassword': "كلمة المرور الحالية",
+      'reauthRequired': "أدخل كلمة المرور الحالية للمتابعة.",
+      'reauthInvalid': "كلمة المرور غير صحيحة.",
+    },
+    'es': {
+      'currentPassword': "Contraseña actual",
+      'reauthRequired': "Introduce tu contraseña actual para continuar.",
+      'reauthInvalid': "Esa contraseña no es correcta.",
+    },
+    'fr': {
+      'currentPassword': "Mot de passe actuel",
+      'reauthRequired': "Saisissez votre mot de passe actuel pour continuer.",
+      'reauthInvalid': "Ce mot de passe est incorrect.",
+    },
+    'de': {
+      'currentPassword': "Aktuelles Passwort",
+      'reauthRequired': "Gib dein aktuelles Passwort ein, um fortzufahren.",
+      'reauthInvalid': "Dieses Passwort ist nicht korrekt.",
+    },
+  };
+
   /// Base maps merged with [_extraValues] and [_playValues] so every locale
   /// exposes the same keys.
   static final Map<String, Map<String, String>> _mergedValues = {
@@ -10000,6 +10039,7 @@ class AppStrings {
         ...?_phase2Values[entry.key],
         ..._uiDefaults,
         ...?_uiValues[entry.key],
+        ...?_reauthValues[entry.key],
       },
   };
 

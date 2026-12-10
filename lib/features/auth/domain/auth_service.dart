@@ -17,6 +17,7 @@ import 'package:livocal/shared/repositories/firebase_firestore.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 import 'package:livocal/shared/services/image_upload_service.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/services/profile_privacy.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:livocal/shared/utils/secure_pin_service.dart';
@@ -219,6 +220,7 @@ class AuthController {
     required BuildContext context,
     required WidgetRef ref,
     required String userId,
+    String currentPassword = '',
   }) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
@@ -241,7 +243,11 @@ class AuthController {
               'Content-Type': 'application/json',
               'Authorization': 'Bearer $idToken',
             },
-            body: jsonEncode({'confirm': 'DELETE'}),
+            body: jsonEncode({
+              'confirm': 'DELETE',
+              if (currentPassword.isNotEmpty)
+                'currentPassword': currentPassword,
+            }),
           )
           .timeout(const Duration(seconds: 60));
 
@@ -250,12 +256,30 @@ class AuthController {
           '[AuthController] deleteAccount failed (${response.statusCode}): ${response.body}',
         );
         if (context.mounted) {
-          showSnackBar(
-            context: context,
-            content:
-                'Account deletion could not be completed. Please check your connection and retry.',
-            type: SnacBarType.error,
-          );
+          if (response.statusCode == 401) {
+            String code = 'REAUTH_REQUIRED';
+            try {
+              final data = jsonDecode(response.body) as Map<String, dynamic>;
+              code = (data['error'] as String?) ?? code;
+            } catch (_) {}
+            showSnackBar(
+              context: context,
+              content: AppStrings.tr(
+                ref,
+                code == 'INVALID_REAUTH'
+                    ? 'reauthInvalid'
+                    : 'reauthRequired',
+              ),
+              type: SnacBarType.error,
+            );
+          } else {
+            showSnackBar(
+              context: context,
+              content:
+                  'Account deletion could not be completed. Please check your connection and retry.',
+              type: SnacBarType.error,
+            );
+          }
         }
         return false;
       }

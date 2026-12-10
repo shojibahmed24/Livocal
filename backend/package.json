@@ -17,6 +17,7 @@
     "test:rules": "node scripts/test_firestore_rules_static.js",
     "test:reset": "node scripts/test_password_reset_proof.js",
     "test:reconcile": "node scripts/test_call_reconciliation.js",
+    "test:reauth": "node scripts/test_account_reauth.js",
     "test:cloudflare": "node scripts/test_cloudflare_ips.js",
     "test:errors": "node scripts/test_error_pages.js",
     "test:ws": "node scripts/test_ws_router.js",

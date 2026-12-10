@@ -35,6 +35,13 @@ class AccountSettingsScreen extends ConsumerStatefulWidget {
 
 class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
   bool _twoStepEnabled = false;
+  final _deletePassword = TextEditingController();
+
+  @override
+  void dispose() {
+    _deletePassword.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -234,6 +241,15 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
           Text(AppStrings.tr(ref, 'deleteAccountBullet1')),
           Text(AppStrings.tr(ref, 'deleteAccountBullet2')),
           Text(AppStrings.tr(ref, 'deleteAccountBullet3')),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _deletePassword,
+            obscureText: true,
+            decoration: InputDecoration(
+              labelText: AppStrings.tr(ref, 'currentPassword'),
+              border: const OutlineInputBorder(),
+            ),
+          ),
         ],
       ),
       actions: [
@@ -250,6 +266,7 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
               context: context,
               ref: ref,
               userId: widget.user.id,
+              currentPassword: _deletePassword.text,
             );
           },
         ),

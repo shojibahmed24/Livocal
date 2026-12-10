@@ -26,6 +26,7 @@ class ChangeNumberScreen extends ConsumerStatefulWidget {
 class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
   final _phone = TextEditingController();
   final _code = TextEditingController();
+  final _password = TextEditingController();
   bool _codeSent = false;
   bool _busy = false;
   String? _error;
@@ -35,6 +36,7 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
   void dispose() {
     _phone.dispose();
     _code.dispose();
+    _password.dispose();
     super.dispose();
   }
 
@@ -89,8 +91,13 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
   Future<void> _changeNumber() async {
     final phone = _e164 ?? _parsePhone();
     final code = _code.text.trim();
+    final password = _password.text;
     if (phone == null || code.length != 6) {
       setState(() => _error = AppStrings.tr(ref, 'invalidCode'));
+      return;
+    }
+    if (password.isEmpty) {
+      setState(() => _error = AppStrings.tr(ref, 'reauthRequired'));
       return;
     }
     setState(() {
@@ -107,11 +114,25 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
               'Content-Type': 'application/json',
               'Authorization': 'Bearer $token',
             }),
-            body: jsonEncode({'newPhone': phone, 'code': code}),
+            body: jsonEncode({
+              'newPhone': phone,
+              'code': code,
+              'currentPassword': password,
+            }),
           )
           .timeout(const Duration(seconds: 30));
       if (response.statusCode == 409) {
         throw StateError('phone_in_use');
+      }
+      if (response.statusCode == 401) {
+        String code = 'REAUTH_REQUIRED';
+        try {
+          final data = jsonDecode(response.body) as Map<String, dynamic>;
+          code = (data['error'] as String?) ?? code;
+        } catch (_) {}
+        throw StateError(code == 'INVALID_REAUTH'
+            ? 'reauth_invalid'
+            : 'reauth_required');
       }
       if (response.statusCode != 200) {
         throw StateError('change_${response.statusCode}');
@@ -131,10 +152,17 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
     } catch (e) {
+      final text = e.toString();
       setState(() {
-        _error = e.toString().contains('phone_in_use')
-            ? AppStrings.tr(ref, 'phoneInUse')
-            : AppStrings.tr(ref, 'changeNumberFailed');
+        if (text.contains('phone_in_use')) {
+          _error = AppStrings.tr(ref, 'phoneInUse');
+        } else if (text.contains('reauth_invalid')) {
+          _error = AppStrings.tr(ref, 'reauthInvalid');
+        } else if (text.contains('reauth_required')) {
+          _error = AppStrings.tr(ref, 'reauthRequired');
+        } else {
+          _error = AppStrings.tr(ref, 'changeNumberFailed');
+        }
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -176,6 +204,16 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
                 labelText: AppStrings.tr(ref, 'enter6DigitCode'),
                 border: const OutlineInputBorder(),
                 counterText: '',
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _password,
+              enabled: !_busy,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: AppStrings.tr(ref, 'currentPassword'),
+                border: const OutlineInputBorder(),
               ),
             ),
           ],
