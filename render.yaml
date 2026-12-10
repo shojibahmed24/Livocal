@@ -21,6 +21,10 @@ services:
         sync: false
       - key: GEMINI_LIVE_MODEL
         value: models/gemini-4-live-translate
+      # One-shot handshake probe on boot (no audio). Runs by default; set
+      # GEMINI_BOOT_PROBE=false to disable. Result: /health.geminiProbe.
+      - key: GEMINI_BOOT_PROBE
+        value: "true"
       - key: GEMINI_TEXT_MODEL
         value: gemini-3.5-flash
       # Gemini 4 Live Translate is the product default for every language.

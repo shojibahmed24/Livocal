@@ -30,6 +30,8 @@ import {
   waitlistEmail,
 } from './services/email/index.js';
 import { activeProvider, AzureTranslationSession, azurePairSupported, geminiLanguageCode } from './services/translation/index.js';
+import { geminiSocketOptions, preferIpv4Egress } from './services/translation/transport.js';
+import { buildProbeSetup, probeCloseState } from './services/translation/probe.js';
 import {
   deleteCloudinaryUrls,
   deleteMediaUrl,
@@ -182,6 +184,10 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, '.env') });
 dotenv.config();
 
+// Gemini Live can misclassify hosting IPv6 ranges as unsupported (close 1007).
+// Keep every outbound lookup on IPv4 and pin the live socket in initGeminiSession().
+preferIpv4Egress();
+
 let firebaseApp = null;
 let messagingService = null;
 let firestoreDb = null;
@@ -243,6 +249,8 @@ const TRANSLATION_PROVIDER = activeProvider();
 // model changes; the app's model preset mirrors it.
 const DEFAULT_MODEL = 'models/gemini-4-live-translate';
 const DEFAULT_VOICE = process.env.DEFAULT_VOICE?.trim() || 'Aoede';
+// Last boot smoke-test result for Gemini Live (gated by GEMINI_BOOT_PROBE).
+let geminiProbe = { state: 'disabled' };
 // Text translation model (chat messages, call summaries, demos).
 // Google retires older Flash models for new keys, so a stale env value is
 // ignored instead of silently breaking every text feature.
@@ -1661,6 +1669,8 @@ app.get('/health', (req, res) => {
     status: 'ok',
     service: 'Livocal Live Relay Gateway',
     uptime: Math.round(process.uptime()),
+    commit: process.env.RENDER_GIT_COMMIT?.slice(0, 8) || null,
+    geminiProbe,
     timestamp: new Date().toISOString(),
   });
 });
@@ -13299,7 +13309,7 @@ wss.on('connection', (clientWs, req) => {
     );
 
     try {
-      geminiWs = new WebSocket(geminiUrl);
+      geminiWs = new WebSocket(geminiUrl, geminiSocketOptions());
 
       geminiWs.on('open', () => {
         console.log(`[${clientId}] Connected to Gemini Live upstream! Sending setup handshake...`);
@@ -13586,6 +13596,58 @@ async function runBookingReminderJob() {
   }
 }
 
+function runGeminiBootProbe() {
+  if (process.env.GEMINI_BOOT_PROBE === 'false') return;
+  if (!GEMINI_API_KEY) {
+    geminiProbe = { state: 'no_key', at: new Date().toISOString() };
+    return;
+  }
+
+  geminiProbe = { state: 'running', at: new Date().toISOString() };
+  const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${GEMINI_API_KEY}`;
+  const ws = new WebSocket(url, geminiSocketOptions());
+  let settled = false;
+
+  const finish = (next) => {
+    if (settled) return;
+    settled = true;
+    geminiProbe = { ...next, at: new Date().toISOString() };
+    try {
+      ws.close();
+    } catch (_) {}
+  };
+
+  const timer = setTimeout(() => finish({ state: 'timeout' }), 15000);
+  timer.unref?.();
+
+  ws.on('open', () => {
+    ws.send(JSON.stringify(buildProbeSetup(DEFAULT_MODEL)));
+  });
+
+  ws.on('message', (raw) => {
+    try {
+      const resp = JSON.parse(raw.toString('utf8'));
+      if (resp.setupComplete) finish({ state: 'ready' });
+    } catch (_) {}
+  });
+
+  ws.on('close', (code, reason) => {
+    clearTimeout(timer);
+    if (settled) return;
+    settled = true;
+    geminiProbe = {
+      ...probeCloseState(code, reason?.toString()),
+      at: new Date().toISOString(),
+    };
+  });
+
+  ws.on('error', () => {
+    clearTimeout(timer);
+    // Never surface raw socket errors: they can contain the upstream URL/key.
+    finish({ state: 'error' });
+  });
+}
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log('===============================================================');
   console.log(`🚀 Livocal Gemini Live Relay Gateway running on port ${PORT}`);
@@ -13595,6 +13657,9 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`🎙️ Default Voice Profile: ${DEFAULT_VOICE}`);
   console.log(`🧠 Default Model: ${DEFAULT_MODEL}`);
   console.log('===============================================================');
+
+  // Phase 1 smoke test: prove the Gemini Live handshake works from this host.
+  setTimeout(() => { void runGeminiBootProbe(); }, 3000).unref?.();
 
   // Trigger one-time legacy user payment PII scrub and isolation
   autoRunPaymentPiiMigrationOnBoot();
