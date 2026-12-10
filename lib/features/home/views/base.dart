@@ -77,6 +77,22 @@ class _HomePageState extends ConsumerState<HomePage>
   final TextEditingController _searchController = TextEditingController();
   bool _isFirstChatStreamEmission = true;
 
+  Future<void> _ensureHomeLanguage() async {
+    // A reinstall can clear SharedPreferences while the Firestore profile still
+    // has the explicit spoken language. Hydrate it before showing the gate.
+    if (widget.user.hasExplicitSpokenLanguage &&
+        !CallRepository.hasExplicitLanguage()) {
+      await CallRepository.setMyLanguageCode(
+        widget.user.spokenLanguage,
+        isExplicit: true,
+      );
+    }
+    if (!mounted) return;
+    if (CallRepository.needsSpokenLanguageSetup()) {
+      await ensureSpokenLanguage(context);
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) async {
     switch (state) {
@@ -348,13 +364,11 @@ class _HomePageState extends ConsumerState<HomePage>
       );
     });
 
-    if (CallRepository.needsSpokenLanguageSetup()) {
-      Future<void>.delayed(const Duration(seconds: 1), () {
-        if (mounted) {
-          ensureSpokenLanguage(context);
-        }
-      });
-    }
+    Future<void>.delayed(const Duration(seconds: 1), () {
+      if (mounted) {
+        _ensureHomeLanguage();
+      }
+    });
 
     super.initState();
   }

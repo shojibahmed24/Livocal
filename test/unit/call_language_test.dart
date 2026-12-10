@@ -89,5 +89,31 @@ void main() {
       await CallRepository.setMyLanguageCode('bn', isExplicit: true);
       expect(CallRepository.needsSpokenLanguageSetup(), isFalse);
     });
+
+    test('Gemini target codes follow the documented mapping', () {
+      expect(CallLanguageRegistry.fromCode('zh').geminiCode, 'zh-Hans');
+      expect(CallLanguageRegistry.fromCode('zh-TW').geminiCode, 'zh-Hant');
+      expect(CallLanguageRegistry.fromCode('pt').geminiCode, 'pt-BR');
+      expect(CallLanguageRegistry.fromCode('pt-PT').geminiCode, 'pt-PT');
+      expect(CallLanguageRegistry.fromCode('tl').geminiCode, 'fil');
+      expect(CallLanguageRegistry.fromCode('no').geminiCode, 'no');
+      expect(CallLanguageRegistry.fromCode('bn-IN').geminiCode, 'bn');
+      expect(CallLanguageRegistry.fromCode('as').geminiCode, '');
+      expect(CallLanguageRegistry.fromCode('yo').geminiCode, '');
+    });
+
+    test('Device/legacy aliases resolve to canonical app codes', () {
+      expect(CallLanguageRegistry.normalizeCode('fil'), 'tl');
+      expect(CallLanguageRegistry.normalizeCode('nb'), 'no');
+      expect(CallLanguageRegistry.normalizeCode('iw'), 'he');
+      expect(CallLanguageRegistry.normalizeCode('in'), 'id');
+      expect(CallLanguageRegistry.fromCode('fil').code, 'tl');
+      expect(CallLanguageRegistry.fromCode('nb').code, 'no');
+      expect(CallLanguageRegistry.fromCode('iw').code, 'he');
+      expect(CallLanguageRegistry.fromCode('in').code, 'id');
+      expect(CallLanguageRegistry.fromCode('zh-Hant').code, 'zh-TW');
+      expect(CallLanguageRegistry.fromCode('pt-BR').code, 'pt');
+      expect(CallLanguageRegistry.fromCode('bn-BD').code, 'bn');
+    });
   });
 }

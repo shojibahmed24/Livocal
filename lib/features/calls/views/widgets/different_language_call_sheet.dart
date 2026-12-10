@@ -52,6 +52,9 @@ Future<void> initiateSmartCall(
         CallLanguageRegistry.inferLanguageFromPhone(callee.phone);
   }
 
+  callerLangCode = CallLanguageRegistry.normalizeCode(callerLangCode);
+  calleeLangCode = CallLanguageRegistry.normalizeCode(calleeLangCode);
+
   final canTranslate =
       CallRepository.isTranslatableLanguage(callerLangCode) &&
           CallRepository.isTranslatableLanguage(calleeLangCode);

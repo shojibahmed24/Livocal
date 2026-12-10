@@ -46,15 +46,17 @@ class CallRepository {
   static String getMyLanguageCode() {
     final saved = SharedPref.instance.getString(prefMyLang);
     if (saved != null && saved.isNotEmpty) {
-      return saved;
+      return CallLanguageRegistry.normalizeCode(saved);
     }
     // Dynamic system locale resolution instead of hardcoded 'bn' trap
-    return CallLanguageRegistry.getDeviceLocaleCode();
+    return CallLanguageRegistry.normalizeCode(
+      CallLanguageRegistry.getDeviceLocaleCode(),
+    );
   }
 
   /// True when the code has a Gemini Live Translate target.
   static bool isTranslatableLanguage(String code) {
-    final normalized = code.trim().toLowerCase();
+    final normalized = CallLanguageRegistry.normalizeCode(code).toLowerCase();
     if (normalized.isEmpty) return false;
     final base = normalized.split('-').first;
     return CallLanguageRegistry.translatableLanguages.any(
@@ -74,7 +76,9 @@ class CallRepository {
 
   static Future<bool> setMyLanguageCode(String code,
       {bool isExplicit = true}) async {
-    await SharedPref.instance.setString(prefMyLang, code);
+    final canonical = CallLanguageRegistry.normalizeCode(code);
+    if (canonical.isEmpty) return false;
+    await SharedPref.instance.setString(prefMyLang, canonical);
     await SharedPref.instance.setBool(prefHasExplicitLang, isExplicit);
     try {
       final currentUid = fb.FirebaseAuth.instance.currentUser?.uid;
@@ -83,7 +87,7 @@ class CallRepository {
             .collection('users')
             .doc(currentUid)
             .set({
-          'spokenLanguage': code,
+          'spokenLanguage': canonical,
           'hasExplicitSpokenLanguage': isExplicit,
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true)).timeout(const Duration(seconds: 4));
@@ -214,8 +218,8 @@ class CallRepository {
   /// A missing language falls back to translation rather than silently
   /// disabling it.
   static bool resolveCallTranslation(String myLang, String peerLang) {
-    final mine = myLang.trim();
-    final peer = peerLang.trim();
+    final mine = CallLanguageRegistry.normalizeCode(myLang);
+    final peer = CallLanguageRegistry.normalizeCode(peerLang);
     if (mine.isEmpty || peer.isEmpty) return true;
     return !CallLanguageRegistry.isSameLanguageFamily(mine, peer);
   }
@@ -271,6 +275,8 @@ class CallRepository {
     }
 
     // If both speak the same language family, translation is NOT needed.
+    resolvedMy = CallLanguageRegistry.normalizeCode(resolvedMy);
+    resolvedPeer = CallLanguageRegistry.normalizeCode(resolvedPeer);
     if (CallLanguageRegistry.isSameLanguageFamily(resolvedMy, resolvedPeer)) {
       resolvedEnabled = false;
     } else {

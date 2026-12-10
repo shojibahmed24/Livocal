@@ -301,6 +301,13 @@ CRITICAL OPERATING RULES:
     _langA = langA;
     _langB = langB;
     _bidirectionalMode = bidirectional;
+    if (_langB.geminiCode.isEmpty) {
+      debugPrint(
+          '[GeminiLiveTranslator] No Gemini target for ${_langB.code}; '
+          'translation unavailable.');
+      _stateController.add(GeminiLiveState.error);
+      return false;
+    }
     if (callId != null && callId.isNotEmpty) {
       _callId = callId;
     }
@@ -485,7 +492,10 @@ CRITICAL OPERATING RULES:
           'model': modelId,
           'generationConfig': {
             'responseModalities': ['AUDIO'],
-            'temperature': 0.2,
+            'translationConfig': {
+              'targetLanguageCode': _langB.geminiCode,
+              'echoTargetLanguage': true,
+            },
             'speechConfig': {
               'voiceConfig': {
                 'prebuiltVoiceConfig': {
@@ -506,15 +516,6 @@ CRITICAL OPERATING RULES:
                 ),
               },
             ],
-          },
-          'realtimeInputConfig': {
-            'automaticActivityDetection': {
-              'disabled': false,
-              'startOfSpeechSensitivity': 'START_SENSITIVITY_HIGH',
-              'endOfSpeechSensitivity': 'END_SENSITIVITY_HIGH',
-              'prefixPaddingMs': 40,
-              'silenceDurationMs': 450,
-            },
           },
           'inputAudioTranscription': {},
           'outputAudioTranscription': {},
@@ -641,12 +642,10 @@ CRITICAL OPERATING RULES:
       } else {
         final frame = {
           'realtimeInput': {
-            'mediaChunks': [
-              {
-                'mimeType': 'audio/pcm;rate=16000',
-                'data': base64Encode(pcm16kBytes),
-              },
-            ],
+            'audio': {
+              'mimeType': 'audio/pcm;rate=16000',
+              'data': base64Encode(pcm16kBytes),
+            },
           },
         };
         _ws!.add(jsonEncode(frame));

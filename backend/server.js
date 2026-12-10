@@ -13467,6 +13467,13 @@ wss.on('connection', (clientWs, req) => {
             model: sessionConfig.model,
             generationConfig: {
               responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: {
+                    voiceName: sessionConfig.voice,
+                  },
+                },
+              },
               // Required by gemini-4-live-translate. Each session
               // carries one speaker, so the target is always the peer's
               // language: the translated audio is forwarded to that peer.

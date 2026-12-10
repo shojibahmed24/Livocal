@@ -24,6 +24,45 @@ class CallLanguage {
   String get shortBadge => '$flagEmoji $nativeName';
   String get codeUpper => code.toUpperCase();
 
+  /// Exact BCP-47 target Gemini 4 Live Translate expects, or '' when the
+  /// language has no translation target (direct-voice only).
+  String get geminiCode {
+    final lower = code.toLowerCase();
+    if (CallLanguageRegistry.directVoiceOnlyCodes.contains(lower)) {
+      return '';
+    }
+    switch (lower) {
+      case 'zh':
+      case 'zh-hans':
+      case 'zh-cn':
+      case 'zh-sg':
+        return 'zh-Hans';
+      case 'zh-tw':
+      case 'zh-hant':
+      case 'zh-hk':
+        return 'zh-Hant';
+      case 'pt':
+      case 'pt-br':
+        return 'pt-BR';
+      case 'pt-pt':
+        return 'pt-PT';
+      case 'tl':
+      case 'fil':
+        return 'fil';
+      case 'no':
+      case 'nb':
+        return 'no';
+      case 'he':
+      case 'iw':
+        return 'he';
+    }
+    final base = lower.split('-').first;
+    if (base == 'bn') return 'bn';
+    if (base == 'en') return 'en';
+    if (base == 'es') return 'es';
+    return base;
+  }
+
   Map<String, dynamic> toMap() => {
         'code': code,
         'bcp47': bcp47,
@@ -764,20 +803,51 @@ class CallLanguageRegistry {
   /// call languages.
   static const Set<String> directVoiceOnlyCodes = {'as', 'or', 'ps', 'yo'};
 
+  /// Device/legacy aliases -> the registry's canonical app code.
+  static const Map<String, String> _codeAliases = {
+    'fil': 'tl',
+    'nb': 'no',
+    'iw': 'he',
+    'in': 'id',
+    'zh-hans': 'zh',
+    'zh-cn': 'zh',
+    'zh-sg': 'zh',
+    'zh-hant': 'zh-TW',
+    'zh-hk': 'zh-TW',
+    'pt-br': 'pt',
+    'pt-pt': 'pt-PT',
+    'bn-bd': 'bn',
+    'bn-in': 'bn-IN',
+    'en-us': 'en',
+    'en-gb': 'en-GB',
+    'es-es': 'es',
+    'es-mx': 'es-MX',
+  };
+
+  static String normalizeCode(String? code) {
+    final raw = (code ?? '').trim();
+    if (raw.isEmpty) return '';
+    final lower = raw.toLowerCase();
+    return _codeAliases[lower] ??
+        _codeAliases[lower.split('-').first] ??
+        raw;
+  }
+
   /// The 72 languages that can be used for automatic AI translation.
   static List<CallLanguage> get translatableLanguages => allLanguages
       .where((language) => !directVoiceOnlyCodes.contains(language.code))
       .toList();
 
   static CallLanguage fromCode(String? code) {
-    if (code == null || code.isEmpty) return allLanguages.first;
-    final normalized = code.trim().toLowerCase();
+    final normalized = normalizeCode(code);
+    if (normalized.isEmpty) return allLanguages.first;
+    final lower = normalized.toLowerCase();
     return allLanguages.firstWhere(
       (l) =>
-          l.code.toLowerCase() == normalized ||
-          l.bcp47.toLowerCase() == normalized,
+          l.code.toLowerCase() == lower ||
+          l.bcp47.toLowerCase() == lower,
       orElse: () => allLanguages.firstWhere(
-        (l) => l.code.toLowerCase().startsWith(normalized.split('-').first),
+        (l) => l.code.toLowerCase().startsWith(lower.split('-').first),
         orElse: () => allLanguages.first,
       ),
     );
@@ -813,8 +883,20 @@ class CallLanguageRegistry {
   /// (e.g. 'bn' and 'bn-BD' are the same Bengali family; 'en-US' and 'en-GB' are English).
   static bool isSameLanguageFamily(String? codeA, String? codeB) {
     if (codeA == null || codeB == null) return false;
-    final cleanA = codeA.toLowerCase().split('-').first.split('_').first.trim();
-    final cleanB = codeB.toLowerCase().split('-').first.split('_').first.trim();
+    final cleanA = normalizeCode(codeA)
+        .toLowerCase()
+        .split('-')
+        .first
+        .split('_')
+        .first
+        .trim();
+    final cleanB = normalizeCode(codeB)
+        .toLowerCase()
+        .split('-')
+        .first
+        .split('_')
+        .first
+        .trim();
     if (cleanA.isEmpty || cleanB.isEmpty) return false;
     return cleanA == cleanB;
   }
@@ -822,7 +904,8 @@ class CallLanguageRegistry {
   /// Returns true if the language code or its base language family is registered.
   static bool isSupportedLanguage(String? code) {
     if (code == null || code.trim().isEmpty) return false;
-    final normalized = code.trim().toLowerCase();
+    final normalized = normalizeCode(code).toLowerCase();
+    if (normalized.isEmpty) return false;
     final base = normalized.split('-').first.split('_').first;
     return allLanguages.any((l) =>
         l.code.toLowerCase() == normalized ||
@@ -834,13 +917,13 @@ class CallLanguageRegistry {
   static String getDeviceLocaleCode() {
     try {
       final loc = ui.PlatformDispatcher.instance.locale;
-      final lang = loc.languageCode.toLowerCase().trim();
-      if (lang == 'en') {
-        if (loc.countryCode?.toUpperCase() == 'GB') return 'en-GB';
-        return 'en';
+      var lang = loc.languageCode.toLowerCase().trim();
+      if (lang == 'en' && loc.countryCode?.toUpperCase() == 'GB') {
+        lang = 'en-GB';
       }
-      if (lang.isNotEmpty && isSupportedLanguage(lang)) {
-        return lang;
+      final normalized = normalizeCode(lang);
+      if (normalized.isNotEmpty && isSupportedLanguage(normalized)) {
+        return normalized;
       }
       return lang.isNotEmpty ? lang : 'en';
     } catch (_) {

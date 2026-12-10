@@ -71,7 +71,7 @@ class User {
       avatarUrl: userData['avatarUrl'],
       phone: phone,
       activityStatus: UserActivityStatus.fromValue(userData['activityStatus']),
-      spokenLanguage: resolvedLang,
+      spokenLanguage: CallLanguageRegistry.normalizeCode(resolvedLang),
       hasExplicitSpokenLanguage: hasExplicit,
     );
   }
