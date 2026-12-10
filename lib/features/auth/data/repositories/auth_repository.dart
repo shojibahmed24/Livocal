@@ -29,6 +29,12 @@ class FirebaseAuthRepository implements AuthenticationRepository {
   static String? pendingTwoFactorPhone;
   static String? pendingPasswordResetToken;
 
+  /// Extracts the one-time proof that permits replacing an existing password.
+  static String? resetTokenFrom(Map<String, dynamic> data) {
+    final token = data['resetToken'];
+    return token is String && token.isNotEmpty ? token : null;
+  }
+
   FirebaseAuthRepository({
     required this.auth,
     required this.firestore,
@@ -91,9 +97,7 @@ class FirebaseAuthRepository implements AuthenticationRepository {
         SharedPref.instance
             .setBool('otp_has_password', data['hasPassword'] == true);
         SharedPref.instance.setString('otp_phone_e164', phone);
-        final resetToken = data['resetToken'];
-        pendingPasswordResetToken =
-            resetToken is String && resetToken.isNotEmpty ? resetToken : null;
+        pendingPasswordResetToken = resetTokenFrom(data);
         debugPrint(
             '[AuthRepository] OTP verified via relay: uid=${cred.user?.uid}');
         AnalyticsService.log('login_success', {
@@ -136,6 +140,7 @@ class FirebaseAuthRepository implements AuthenticationRepository {
           SharedPref.instance
               .setString('otp_phone_e164', pendingTwoFactorPhone!);
         }
+        pendingPasswordResetToken = resetTokenFrom(data);
         pendingTwoFactorChallengeId = null;
         pendingTwoFactorPhone = null;
         AnalyticsService.log('login_success', {

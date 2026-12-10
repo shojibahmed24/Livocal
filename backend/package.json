@@ -15,6 +15,7 @@
     "test:pricing": "node scripts/test_pricing_page.js",
     "test:packs": "node scripts/test_minute_packs.js",
     "test:rules": "node scripts/test_firestore_rules_static.js",
+    "test:reset": "node scripts/test_password_reset_proof.js",
     "test:cloudflare": "node scripts/test_cloudflare_ips.js",
     "test:errors": "node scripts/test_error_pages.js",
     "test:ws": "node scripts/test_ws_router.js",

@@ -87,3 +87,4 @@ jobs:
           node scripts/test_privacy_provider_copy.js
           node scripts/test_media_cleanup.js
           node scripts/test_password_auth.js
+          node scripts/test_password_reset_proof.js

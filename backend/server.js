@@ -56,6 +56,10 @@ import {
   verifyPassword,
 } from './services/password/index.js';
 import {
+  PASSWORD_RESETS_COLLECTION,
+  issuePasswordResetProof,
+} from './services/password/reset.js';
+import {
   ADMIN_CSRF_COOKIE,
   ADMIN_SESSION_CONFIGURED,
   ADMIN_SESSION_COOKIE,
@@ -1762,12 +1766,9 @@ app.post('/api/auth/otp/verify', otpVerifyLimiter, async (req, res) => {
     // The token is one-time, short-lived and server-only.
     let resetToken = null;
     if (hasExistingPassword) {
-      resetToken = crypto.randomBytes(32).toString('hex');
-      await firestoreDb.collection(PASSWORD_RESETS).doc(resetToken).set({
+      resetToken = await issuePasswordResetProof({
+        firestore: firestoreDb,
         uid: result.uid,
-        used: false,
-        expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 1000),
-        createdAt: new Date().toISOString(),
       });
     }
 
@@ -1786,7 +1787,6 @@ app.post('/api/auth/otp/verify', otpVerifyLimiter, async (req, res) => {
 
 // ── Phone + password login (no SMS after registration) ─────────────────────
 const AUTH_PASSWORDS = 'auth_passwords';
-const PASSWORD_RESETS = 'password_resets';
 const passwordLoginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
@@ -1882,7 +1882,9 @@ app.post(
           return res.status(409).json({ error: 'RESET_REQUIRED' });
         }
         let resetInvalid = false;
-        const resetRef = firestoreDb.collection(PASSWORD_RESETS).doc(resetToken);
+        const resetRef = firestoreDb
+          .collection(PASSWORD_RESETS_COLLECTION)
+          .doc(resetToken);
         await firestoreDb.runTransaction(async (t) => {
           const resetSnap = await t.get(resetRef);
           const resetData = resetSnap.exists ? resetSnap.data() : null;
@@ -6237,12 +6239,25 @@ app.post('/api/auth/2fa/verify', twoFactorLimiter, async (req, res) => {
     await authService.getUser(uid);
     const token = await authService.createCustomToken(uid);
     const userDoc = await firestoreDb.collection('users').doc(uid).get();
+    const hasExistingPassword = await hasPassword(uid);
+
+    // TOTP is a second proof of possession. A successful 2FA login may also
+    // replace a forgotten password, exactly like a verified OTP.
+    let resetToken = null;
+    if (hasExistingPassword) {
+      resetToken = await issuePasswordResetProof({
+        firestore: firestoreDb,
+        uid,
+      });
+    }
+
     return res.json({
       ok: true,
       token,
       uid,
       isNewUser: !userDoc.exists,
-      hasPassword: await hasPassword(uid),
+      hasPassword: hasExistingPassword,
+      resetToken,
     });
   } catch (err) {
     console.error('[2FA] login verify failed:', err.message);
