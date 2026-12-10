@@ -6,6 +6,9 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
+import 'package:livocal/features/calls/models/call_language.dart';
+import 'package:livocal/features/calls/repositories/call_repository.dart';
+import 'package:livocal/features/calls/views/widgets/language_picker_sheet.dart';
 import 'package:livocal/features/settings/views/change_number_screen.dart';
 import 'package:livocal/features/settings/views/change_password_screen.dart';
 import 'package:livocal/features/settings/views/two_factor_settings_screen.dart';
@@ -43,6 +46,36 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
     final enabled = await SecurePinService.isPinSet();
     if (mounted) {
       setState(() => _twoStepEnabled = enabled);
+    }
+  }
+
+  Future<void> _changeSpokenLanguage() async {
+    final picked = await showUniversalLanguagePicker(
+      context,
+      title: AppStrings.tr(ref, 'selectYourSpokenLanguage'),
+      selectedCode: CallRepository.getMyLanguageCode(),
+      languages: CallLanguageRegistry.translatableLanguages,
+    );
+    if (picked == null) return;
+    final synced = await CallRepository.setMyLanguageCode(
+      picked.code,
+      isExplicit: true,
+    );
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppStrings.tr(ref, 'spokenLanguageFutureOnly')),
+      ),
+    );
+    if (!synced) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppStrings.tr(ref, 'languagePreferenceSavedLocally'),
+          ),
+        ),
+      );
     }
   }
 
@@ -285,6 +318,19 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
                     ? AppStrings.tr(ref, 'twoStepEnabledSub')
                     : AppStrings.tr(ref, 'twoStepDisabledSub'),
                 onTap: _showTwoStepDialog,
+              ),
+            ],
+          ),
+          SettingsGroup(
+            title: AppStrings.tr(ref, 'languageAndCalls'),
+            rows: [
+              SettingsRow(
+                icon: Icons.translate_rounded,
+                title: AppStrings.tr(ref, 'spokenLanguage'),
+                subtitle: CallLanguageRegistry.fromCode(
+                  CallRepository.getMyLanguageCode(),
+                ).displayLabel,
+                onTap: _changeSpokenLanguage,
               ),
             ],
           ),

@@ -9136,6 +9136,8 @@ class AppStrings {
       'namePrompt': "Please provide your name and an optional profile photo",
       'typeYourName': "Type your name here",
       'yourSpokenLanguage': "Your spoken language",
+      'spokenLanguage': "Spoken language",
+      'languageAndCalls': "Language & calls",
       'spokenLanguageHint':
           "This is the language you speak on calls. You can change it later in Settings.",
       'spokenLanguageRequired': "Choose your spoken language to continue.",
@@ -9255,6 +9257,8 @@ class AppStrings {
       'namePrompt': "আপনার নাম এবং (ঐচ্ছিক) একটি প্রোফাইল ছবি দিন",
       'typeYourName': "এখানে আপনার নাম লিখুন",
       'yourSpokenLanguage': "আপনার কথ্য ভাষা",
+      'spokenLanguage': "কথ্য ভাষা",
+      'languageAndCalls': "ভাষা ও কল",
       'spokenLanguageHint':
           "এটি সেই ভাষা যা আপনি কলের সময় বলেন। পরে Settings থেকে বদলাতে পারবেন।",
       'spokenLanguageRequired': "চালিয়ে যেতে আপনার কথ্য ভাষা বেছে নিন।",
