@@ -40,5 +40,38 @@ void main() {
       final lang = CallRepository.inferPeerLanguageCode('user_456', 'John Doe');
       expect(lang, equals('en'));
     });
+
+    test('Translatable languages exclude direct-voice-only codes', () {
+      final codes =
+          CallLanguageRegistry.translatableLanguages.map((l) => l.code).toSet();
+      expect(codes.length, equals(72));
+      for (final code in const ['as', 'or', 'ps', 'yo']) {
+        expect(codes.contains(code), isFalse, reason: '$code is direct-only');
+      }
+      expect(
+        codes.length + CallLanguageRegistry.directVoiceOnlyCodes.length,
+        equals(CallLanguageRegistry.allLanguages.length),
+      );
+    });
+
+    test('Same language family is a direct call, different translates', () {
+      expect(CallRepository.resolveCallTranslation('bn', 'bn-IN'), isFalse);
+      expect(CallRepository.resolveCallTranslation('zh', 'zh-TW'), isFalse);
+      expect(CallRepository.resolveCallTranslation('pt', 'pt-PT'), isFalse);
+      expect(CallRepository.resolveCallTranslation('en', 'en'), isFalse);
+      expect(CallRepository.resolveCallTranslation('bn', 'en'), isTrue);
+      expect(CallRepository.resolveCallTranslation('hi', 'ar'), isTrue);
+    });
+
+    test('Peer settings do not translate across the same family', () {
+      final settings = CallRepository.getPeerTranslationSettings(
+        peerId: 'user_789',
+        peerName: 'Same Language',
+        explicitMyLang: 'bn',
+        explicitPeerLang: 'bn-IN',
+      );
+      expect(settings.isSameLanguage, isTrue);
+      expect(settings.isEffectivelyTranslated, isFalse);
+    });
   });
 }

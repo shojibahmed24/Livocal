@@ -188,6 +188,18 @@ class CallRepository {
     return null;
   }
 
+  /// Decides whether a call between two language codes needs AI translation.
+  ///
+  /// Same language family (bn/bn-IN, zh/zh-TW, pt/pt-PT) is a direct call.
+  /// A missing language falls back to translation rather than silently
+  /// disabling it.
+  static bool resolveCallTranslation(String myLang, String peerLang) {
+    final mine = myLang.trim();
+    final peer = peerLang.trim();
+    if (mine.isEmpty || peer.isEmpty) return true;
+    return !CallLanguageRegistry.isSameLanguageFamily(mine, peer);
+  }
+
   /// Fully resolves peer language, my language, and whether translation should be active
   static PeerTranslationSettings getPeerTranslationSettings({
     required String peerId,
@@ -238,8 +250,8 @@ class CallRepository {
           inferPeerLanguageCode(peerId, peerName, phone: peerPhone);
     }
 
-    // If both speak the same language, translation is NOT needed!
-    if (resolvedMy.toLowerCase().trim() == resolvedPeer.toLowerCase().trim()) {
+    // If both speak the same language family, translation is NOT needed.
+    if (CallLanguageRegistry.isSameLanguageFamily(resolvedMy, resolvedPeer)) {
       resolvedEnabled = false;
     } else {
       resolvedEnabled ??= true;

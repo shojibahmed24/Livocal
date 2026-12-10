@@ -759,6 +759,16 @@ class CallLanguageRegistry {
   static List<CallLanguage> get popularLanguages =>
       allLanguages.where((l) => l.isPopular).toList();
 
+  /// Languages Gemini 4 Live Translate cannot target yet. They remain
+  /// available for direct voice calls but must not be offered as translated
+  /// call languages.
+  static const Set<String> directVoiceOnlyCodes = {'as', 'or', 'ps', 'yo'};
+
+  /// The 72 languages that can be used for automatic AI translation.
+  static List<CallLanguage> get translatableLanguages => allLanguages
+      .where((language) => !directVoiceOnlyCodes.contains(language.code))
+      .toList();
+
   static CallLanguage fromCode(String? code) {
     if (code == null || code.isEmpty) return allLanguages.first;
     final normalized = code.trim().toLowerCase();
