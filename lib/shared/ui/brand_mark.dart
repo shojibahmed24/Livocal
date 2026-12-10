@@ -68,8 +68,8 @@ class _BrandMarkPainter extends CustomPainter {
 
     if (showDot) {
       canvas.drawCircle(
-        Offset(w * 0.6883, h * 0.6534),
-        w * 0.0683,
+        Offset(w * 0.69335, h * 0.68335),
+        w * 0.07335,
         paint,
       );
     }

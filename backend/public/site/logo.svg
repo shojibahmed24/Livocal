@@ -7,5 +7,5 @@
   </defs>
   <rect x="16" y="16" width="480" height="480" rx="125" fill="url(#lv-badge)"/>
   <path d="M132.8 145.6H203.2V294.4H299.2V364.8H132.8Z" fill="#FFFFFF"/>
-  <circle cx="346.4" cy="329.6" r="32.8" fill="#FFFFFF"/>
+  <circle cx="348.8" cy="344.0" r="35.2" fill="#FFFFFF"/>
 </svg>

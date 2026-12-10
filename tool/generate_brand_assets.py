@@ -23,7 +23,7 @@ SS = 4  # supersampling for smooth edges
 # Normalized geometry inside the tile.
 STEM = (0.2433, 0.2700, 0.3900, 0.7267)
 BAR = (0.2433, 0.5800, 0.5900, 0.7267)
-DOT = (0.6883, 0.6534, 0.0683)
+DOT = (0.69335, 0.68335, 0.07335)
 TILE_RADIUS = 0.26
 
 
