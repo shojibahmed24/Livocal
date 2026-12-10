@@ -1,7 +1,7 @@
 # Livocal - Google Play Data Safety & App Store Privacy Specification
 
-**Document Version:** 1.0.0  
-**Effective Date:** October 2026  
+**Document Version:** 1.2.0  
+**Effective Date:** December 2026  
 **Application Name:** Livocal  
 **Package ID (Android):** `com.livocal.app`  
 **Bundle ID (iOS):** `com.livocal.app`  
@@ -12,14 +12,14 @@
 
 ## 1. Executive Summary & Security Architecture
 
-Livocal is a secure cross-lingual communication platform offering realtime messaging, WebRTC peer-to-peer voice calling, and zero-retention AI speech translation powered by Microsoft Azure Speech with a Google Gemini Live fallback.
+Livocal is a secure cross-lingual communication platform offering realtime messaging, WebRTC peer-to-peer voice calling, and zero-retention AI speech translation powered by **Google Gemini 4 Live Translate**. Microsoft Azure Speech is dormant and opt-in only; it is not the default engine and is never used unless a deployment explicitly enables it for a specific language pair.
 
 ### Core Security Guarantees:
 * **Encryption in Transit:** All traffic between client applications and backend relays operates over **TLS 1.3** and **WSS**. Peer-to-peer voice media is secured using **DTLS-SRTP**.
-* **Zero-Retention Voice Translation:** During cross-lingual calls, microphone PCM16 audio chunks are streamed through an authenticated, volatile in-memory gateway to Microsoft Azure Speech Translation (Google Gemini Live is the fallback for pairs Azure cannot handle). **Audio frames are never written to disk, never logged, and never retained for AI model training.**
+* **Zero-Retention Voice Translation:** During cross-lingual calls, microphone PCM16 audio chunks are streamed through an authenticated, volatile in-memory gateway to **Google Gemini 4 Live Translate**. Microsoft Azure Speech is dormant and disabled by default; it is used only when explicitly enabled for a specific language pair. **Audio frames are never written to disk, never logged, and never retained for AI model training.** Text translation and call summaries use Google Gemini.
 * **Intelligent Same-Language Bypass:** When both participants share the same spoken language, the Gemini Live AI interpreter is automatically bypassed for 100% direct peer-to-peer WebRTC audio streaming.
 * **No Address-Book Harvesting:** The full device address book is never stored or sold. Friend discovery sends only normalized phone numbers to an authenticated backend endpoint for matching against registered accounts; the backend returns matched profiles without exposing other users' numbers.
-* **Hardware-Backed PIN Protection:** Two-Step Verification PINs are stored securely in hardware Keystore (Android) / Keychain (iOS) with exponential brute-force backoff and lockout protection.
+* **Authenticator-App 2FA (TOTP):** Two-step verification uses a standard authenticator app (RFC 6238 TOTP). The secret is stored server-side in a relay-only Firestore document, never in the client, and login attempts are rate-limited with lockout protection. There is no hardware PIN keystore for two-step verification.
 * **Full Data Erasure:** Users can permanently delete individual messages, clear chat histories, or execute complete account erasure via **Settings > Account > Delete my account**.
 
 ---

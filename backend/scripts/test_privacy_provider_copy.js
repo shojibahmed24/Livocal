@@ -32,3 +32,18 @@ assert.doesNotMatch(
 );
 
 console.log('OK: privacy policy names Gemini 4 Live Translate as the voice engine.');
+
+// The Play Data Safety spec must match the same engine and the real 2FA model.
+const dataSafety = fs.readFileSync(
+  new URL('../../docs/DATA_SAFETY.md', import.meta.url),
+  'utf8'
+);
+assert.match(dataSafety, /Gemini 4 Live Translate/);
+assert.match(dataSafety, /TOTP/);
+assert.doesNotMatch(
+  dataSafety,
+  /powered by Microsoft Azure Speech with a Google Gemini Live fallback/
+);
+assert.doesNotMatch(dataSafety, /Hardware-Backed PIN Protection/);
+
+console.log('OK: Data Safety spec matches the Gemini-first/TOTP implementation.');
