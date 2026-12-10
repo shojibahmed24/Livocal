@@ -1980,9 +1980,9 @@ app.post(
       const snap = await ref.get();
       const data = snap.exists ? snap.data() : null;
       if (!data?.passwordHash) {
-        // The account exists but has no password yet: the client must use SMS
-        // once, then set a password.
-        return res.status(409).json({ error: 'NO_PASSWORD' });
+        // Do not reveal whether this phone exists or has a password. The UI
+        // always offers the SMS path, which is the only way to set one.
+        return res.status(401).json({ error: 'INVALID_CREDENTIALS' });
       }
 
       const lockRemaining = passwordLockRemaining(data);

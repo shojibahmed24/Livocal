@@ -44,12 +44,20 @@ const atLimit = nextPasswordFailureState(PASSWORD_MAX_ATTEMPTS);
 assert.ok(atLimit.lockedUntil instanceof Date);
 assert.ok(atLimit.lockedUntil.getTime() > Date.now());
 
-// Password set must require a one-time OTP reset proof when a password exists.
+// A stolen Firebase token must not be able to overwrite an existing password.
 const serverSource = fs.readFileSync(
   new URL('../server.js', import.meta.url),
   'utf8'
 );
-assert.match(serverSource, /PASSWORD_RESETS/);
+
+// Password login must not reveal whether a phone is registered / has a password.
+const loginRoute = serverSource.lastIndexOf("'/api/auth/password/login'");
+assert.ok(loginRoute > 0);
+const loginBody = serverSource.slice(loginRoute, loginRoute + 3500);
+assert.doesNotMatch(loginBody, /NO_PASSWORD/);
+assert.match(loginBody, /INVALID_CREDENTIALS/);
+
+assert.match(serverSource, /PASSWORD_RESETS_COLLECTION/);
 assert.match(serverSource, /RESET_REQUIRED/);
 assert.match(serverSource, /INVALID_RESET_TOKEN/);
 assert.match(serverSource, /resetToken/);
