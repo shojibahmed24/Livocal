@@ -1583,7 +1583,7 @@ class _ChatStreamState extends ConsumerState<ChatStream> {
                               .sendMessageNoAttachments(
                                 Message(
                                   id: const Uuid().v4(),
-                                  content: 'Hello! 👋',
+                                  content: AppStrings.tr(ref, 'helloWave'),
                                   status: MessageStatus.pending,
                                   senderId: self.id,
                                   receiverId: other.id,

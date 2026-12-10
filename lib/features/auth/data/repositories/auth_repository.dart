@@ -10,6 +10,7 @@ import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/services/app_check_service.dart';
 import 'package:livocal/shared/services/analytics_service.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 
 final authRepositoryProvider = Provider((ref) {
@@ -335,7 +336,8 @@ class FirebaseAuthRepository implements AuthenticationRepository {
       }
 
       final message =
-          (data['message'] ?? 'Could not send the code.').toString();
+          (data['message'] ?? AppStrings.current('couldNotSendCode'))
+              .toString();
       debugPrint(
           '[AuthRepository] OTP send rejected: status=${response.statusCode} '
           'code=${data['error']}');
@@ -353,7 +355,7 @@ class FirebaseAuthRepository implements AuthenticationRepository {
         Navigator.pop(context);
         showSnackBar(
           context: context,
-          content: 'Failed to send SMS. Please try again.',
+          content: AppStrings.current('smsSendFailed'),
           type: SnacBarType.error,
         );
       }

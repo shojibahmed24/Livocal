@@ -207,7 +207,7 @@ class LoginController extends StateNotifier<Country> {
 
     String errorMsg = '';
     if (state.name == 'No such country') {
-      errorMsg = 'Invalid country code.';
+      errorMsg = _t('invalidCountryCode');
 
       if (isValidPhoneNumber) {
         isValidPhoneNumber = !isValidPhoneNumber;
@@ -221,14 +221,13 @@ class LoginController extends StateNotifier<Country> {
                 .phoneNumberController
                 .text
                 .isEmpty
-            ? 'Please enter your phone number.'
-            : 'The phone number your entered is invalid '
-                'for the country: ${state.name}';
+            ? _t('phoneRequired')
+            : _t('phoneInvalidForCountry', args: {'country': state.name});
       }
 
       return showAppDialog(
         context: context,
-        title: 'Invalid Phone Number',
+        title: _t('invalidPhoneTitle'),
         icon: Icons.error_outline_rounded,
         iconColor: Theme.of(context).colorScheme.error,
         contentText: errorMsg,
@@ -246,7 +245,7 @@ class LoginController extends StateNotifier<Country> {
     showAppDialog(
       context: context,
       barrierDismissible: false,
-      title: 'Confirm Phone Number',
+      title: _t('confirmPhoneTitle'),
       icon: Icons.phone_android_rounded,
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -352,7 +351,7 @@ class LoginController extends StateNotifier<Country> {
 
     showAppProgressDialog(
       context: context,
-      message: 'Logging in...',
+      message: _t('loggingIn'),
     );
 
     final outcome = await ref

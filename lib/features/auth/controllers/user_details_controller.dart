@@ -31,6 +31,9 @@ class UserDetailsController extends StateNotifier<File?> {
   final AutoDisposeStateNotifierProviderRef ref;
   late final TextEditingController _usernameController;
 
+  String _t(String key) =>
+      AppStrings.get(key, ref.read(appLocaleProvider).languageCode);
+
   void init() {
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
@@ -69,8 +72,8 @@ class UserDetailsController extends StateNotifier<File?> {
   Future<void> setImageFromGallery(BuildContext context) async {
     if (Platform.isAndroid) {
       final file = await Navigator.of(context).push(MaterialPageRoute(
-        builder: (context) => const Gallery(
-          title: 'Pick a photo',
+        builder: (context) => Gallery(
+          title: _t('pickPhotoTitle'),
           returnFiles: true,
         ),
         settings: const RouteSettings(name: "/gallery"),
@@ -111,7 +114,7 @@ class UserDetailsController extends StateNotifier<File?> {
     if (errorMsg.isNotEmpty) {
       return showAppDialog(
         context: context,
-        title: 'Network Error',
+        title: _t('networkErrorTitle'),
         icon: Icons.wifi_off_rounded,
         iconColor: Theme.of(context).colorScheme.error,
         contentText: errorMsg,
@@ -128,7 +131,7 @@ class UserDetailsController extends StateNotifier<File?> {
     if (!CallRepository.hasExplicitLanguage()) {
       return showAppDialog(
         context: context,
-        title: 'Language required',
+        title: _t('languageRequiredTitle'),
         icon: Icons.translate_rounded,
         iconColor: AppColors.primary,
         contentText: AppStrings.tr(ref, 'spokenLanguageRequired'),
@@ -198,7 +201,7 @@ class UserDetailsController extends StateNotifier<File?> {
               );
             });
           } else if (snapshot.hasError) {
-            text = 'Oops! An error occurred';
+            text = AppStrings.current('networkErrorTitle');
             widget = const Icon(
               Icons.cancel,
               color: Color(0xFFE53935),

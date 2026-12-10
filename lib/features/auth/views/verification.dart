@@ -58,7 +58,7 @@ class _VerificationPageState extends ConsumerState<VerificationPage> {
     ref.listen(verificationCodeProvider, (previous, next) {
       showSnackBar(
         context: context,
-        content: 'OTP sent!',
+        content: AppStrings.tr(ref, 'otpSent'),
         type: SnacBarType.info,
       );
 

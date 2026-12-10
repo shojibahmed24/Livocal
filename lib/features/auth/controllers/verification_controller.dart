@@ -10,6 +10,7 @@ import 'package:livocal/features/auth/views/create_password.dart';
 import 'package:livocal/features/auth/views/two_factor_challenge_screen.dart';
 import 'package:livocal/features/auth/views/user_details.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 
@@ -84,6 +85,14 @@ class VerificationController {
   ProviderRef ref;
   String _verificationCode = '';
 
+  String _t(String key, {Map<String, String>? args}) {
+    return AppStrings.get(
+      key,
+      ref.read(appLocaleProvider).languageCode,
+      args: args,
+    );
+  }
+
   void init(BuildContext context, String phoneNumber) async {
     ref.read(otpErrorProvider.notifier).state = null;
     final resendTime = SharedPref.instance.getInt('resendTime');
@@ -136,7 +145,7 @@ class VerificationController {
   ) async {
     showAppProgressDialog(
       context: context,
-      message: 'Requesting verification code...',
+      message: _t('requestingVerification'),
     );
 
     try {
@@ -153,7 +162,7 @@ class VerificationController {
         Navigator.of(context, rootNavigator: true).pop();
         showSnackBar(
           context: context,
-          content: 'Oops! An error occurred: $e',
+          content: _t('oopsError', args: {'error': '$e'}),
           type: SnacBarType.error,
         );
       }
@@ -173,7 +182,7 @@ class VerificationController {
           'Verification session not initialized. Please request a new code.';
       showSnackBar(
         context: context,
-        content: 'Verification session missing. Please tap Resend code.',
+        content: _t('verificationSessionMissing'),
         type: SnacBarType.error,
       );
       return;
@@ -181,7 +190,7 @@ class VerificationController {
 
     showAppProgressDialog(
       context: context,
-      message: 'Verifying OTP...',
+      message: _t('verifyingOtp'),
     );
 
     try {
@@ -275,12 +284,11 @@ class VerificationController {
           );
         }
       } else {
-        ref.read(otpErrorProvider.notifier).state =
-            'Invalid OTP! Please try again.';
+        ref.read(otpErrorProvider.notifier).state = _t('invalidOtp');
         if (context.mounted) {
           showSnackBar(
             context: context,
-            content: 'Invalid OTP! Please try again.',
+            content: _t('invalidOtp'),
             type: SnacBarType.error,
           );
         }
@@ -290,11 +298,11 @@ class VerificationController {
         Navigator.of(context, rootNavigator: true).pop();
       }
       ref.read(otpErrorProvider.notifier).state =
-          'Verification failed. Please try again.';
+          _t('verificationFailed', args: {'error': '$e'});
       if (context.mounted) {
         showSnackBar(
           context: context,
-          content: 'Verification failed: $e',
+          content: _t('verificationFailed', args: {'error': '$e'}),
           type: SnacBarType.error,
         );
       }

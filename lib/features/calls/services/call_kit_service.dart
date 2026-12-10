@@ -5,6 +5,7 @@ import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:livocal/shared/services/native_channel.dart';
 import 'package:livocal/shared/services/mute_service.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 
 class CallKitService {
   static final CallKitService _instance = CallKitService._internal();
@@ -148,10 +149,10 @@ class CallKitService {
       duration: 30000,
       textAccept: 'Accept',
       textDecline: 'Decline',
-      missedCallNotification: const NotificationParams(
+      missedCallNotification: NotificationParams(
         showNotification: false,
         isShowCallback: false,
-        subtitle: 'Missed Call',
+        subtitle: AppStrings.current('missedCall'),
         callbackText: 'Call back',
       ),
       extra: <String, dynamic>{
@@ -243,10 +244,10 @@ class CallKitService {
         'callerName': callerName,
         'callerPhone': callerPhone,
       },
-      missedCallNotification: const NotificationParams(
+      missedCallNotification: NotificationParams(
         showNotification: true,
         isShowCallback: true,
-        subtitle: 'Missed Call',
+        subtitle: AppStrings.current('missedCall'),
         callbackText: 'Call back',
       ),
       android: const AndroidParams(

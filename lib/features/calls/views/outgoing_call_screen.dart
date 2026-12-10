@@ -170,7 +170,7 @@ class _OutgoingCallScreenState extends ConsumerState<OutgoingCallScreen>
             const SizedBox(height: 16),
             ListTile(
               leading: const Icon(Icons.refresh_rounded),
-              title: const Text('Try again'),
+              title: Text(AppStrings.tr(ref, 'tryAgain')),
               onTap: () {
                 Navigator.pop(ctx);
                 Navigator.of(targetCtx).push(

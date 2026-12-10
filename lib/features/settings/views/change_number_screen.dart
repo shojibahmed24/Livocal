@@ -82,7 +82,7 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
         );
       }
     } catch (e) {
-      setState(() => _error = 'Could not send the code. Please try again.');
+      setState(() => _error = AppStrings.tr(ref, 'couldNotSendCode'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

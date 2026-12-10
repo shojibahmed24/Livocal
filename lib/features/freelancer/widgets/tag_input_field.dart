@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:livocal/theme/app_colors.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 
 /// Simple chip input: type a value, press enter (or the + button) to add it.
 class TagInputField extends StatefulWidget {
@@ -53,11 +54,11 @@ class _TagInputFieldState extends State<TagInputField> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
+            child: Text(AppStrings.current('cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(controller.text),
-            child: const Text('Add'),
+            child: Text(AppStrings.current('add')),
           ),
         ],
       ),

@@ -227,7 +227,7 @@ class AuthController {
       if (context.mounted) {
         showSnackBar(
           context: context,
-          content: 'You are not signed in. Please sign in and try again.',
+          content: AppStrings.current('notSignedIn'),
           type: SnacBarType.error,
         );
       }
@@ -276,7 +276,7 @@ class AuthController {
             showSnackBar(
               context: context,
               content:
-                  'Account deletion could not be completed. Please check your connection and retry.',
+                  AppStrings.current('accountDeletionFailed'),
               type: SnacBarType.error,
             );
           }
@@ -289,7 +289,7 @@ class AuthController {
         showSnackBar(
           context: context,
           content:
-              'Account deletion could not be completed. Please check your connection and retry.',
+              AppStrings.current('accountDeletionFailed'),
           type: SnacBarType.error,
         );
       }

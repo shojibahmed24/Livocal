@@ -69,7 +69,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       if (!launched && mounted) {
         showSnackBar(
           context: context,
-          content: 'Could not open link: $url',
+          content: AppStrings.current(
+            'couldNotOpenLink',
+            args: {'url': url},
+          ),
           type: SnacBarType.error,
         );
       }
@@ -78,7 +81,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       if (mounted) {
         showSnackBar(
           context: context,
-          content: 'Error opening browser: $e',
+          content: AppStrings.current(
+            'errorOpeningBrowser',
+            args: {'error': '$e'},
+          ),
           type: SnacBarType.error,
         );
       }
@@ -99,7 +105,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     bool isBnSelected = ref.read(appLocaleProvider).languageCode == 'bn';
     await showAppDialog(
       context: context,
-      title: 'Terms of Service',
+      title: AppStrings.current('termsOfService'),
       icon: Icons.description_outlined,
       iconColor: AppColors.primary,
       content: StatefulBuilder(

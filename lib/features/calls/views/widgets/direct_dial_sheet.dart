@@ -109,7 +109,7 @@ class _DirectDialSheetState extends ConsumerState<DirectDialSheet> {
     if (phone.isEmpty) {
       showSnackBar(
         context: context,
-        content: 'Please enter a valid phone number',
+        content: AppStrings.tr(ref, 'enterValidPhone'),
         type: SnacBarType.error,
       );
       return;
@@ -119,7 +119,7 @@ class _DirectDialSheetState extends ConsumerState<DirectDialSheet> {
     if (parts == null) {
       showSnackBar(
         context: context,
-        content: 'Please enter a valid phone number',
+        content: AppStrings.tr(ref, 'enterValidPhone'),
         type: SnacBarType.error,
       );
       return;
@@ -162,7 +162,7 @@ class _DirectDialSheetState extends ConsumerState<DirectDialSheet> {
     if (phone.isEmpty) {
       showSnackBar(
         context: context,
-        content: 'Please enter a valid phone number',
+        content: AppStrings.tr(ref, 'enterValidPhone'),
         type: SnacBarType.error,
       );
       return;
@@ -172,7 +172,7 @@ class _DirectDialSheetState extends ConsumerState<DirectDialSheet> {
     if (parts == null) {
       showSnackBar(
         context: context,
-        content: 'Please enter a valid phone number',
+        content: AppStrings.tr(ref, 'enterValidPhone'),
         type: SnacBarType.error,
       );
       return;

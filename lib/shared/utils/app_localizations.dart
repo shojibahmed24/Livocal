@@ -10028,6 +10028,226 @@ class AppStrings {
     },
   };
 
+  /// Critical auth/call flow copy that previously bypassed AppStrings.
+  static const Map<String, Map<String, String>> _flowValues = {
+    'en': {
+      'invalidPhoneTitle': "Invalid phone number",
+      'confirmPhoneTitle': "Confirm phone number",
+      'loggingIn': "Logging in...",
+      'phoneRequired': "Please enter your phone number.",
+      'phoneInvalidForCountry':
+          "The phone number is invalid for {country}.",
+      'invalidCountryCode': "Invalid country code.",
+      'pickPhotoTitle': "Pick a photo",
+      'networkErrorTitle': "Network error",
+      'languageRequiredTitle': "Language required",
+      'requestingVerification': "Requesting verification code...",
+      'oopsError': "Oops! An error occurred: {error}",
+      'verificationSessionMissing':
+          "Verification session missing. Please tap Resend code.",
+      'verifyingOtp': "Verifying OTP...",
+      'invalidOtp': "Invalid OTP. Please try again.",
+      'verificationFailed': "Verification failed: {error}",
+      'smsSendFailed': "Failed to send SMS. Please try again.",
+      'notSignedIn': "You are not signed in. Please sign in and try again.",
+      'searchCountry': "Search for a country",
+      'otpSent': "OTP sent!",
+      'couldNotOpenLink': "Could not open link: {url}",
+      'errorOpeningBrowser': "Error opening browser: {error}",
+      'tryAgain': "Try again",
+      'add': "Add",
+      'helloWave': "Hello! 👋",
+      'couldNotSendCode': "Could not send the code. Please try again.",
+      'accountDeletionFailed':
+          "Account deletion could not be completed. Please retry.",
+    },
+    'bn': {
+      'invalidPhoneTitle': "ভুল ফোন নম্বর",
+      'confirmPhoneTitle': "ফোন নম্বর নিশ্চিত করুন",
+      'loggingIn': "লগ ইন হচ্ছে...",
+      'phoneRequired': "আপনার ফোন নম্বর দিন।",
+      'phoneInvalidForCountry': "{country}-এর জন্য ফোন নম্বরটি সঠিক নয়।",
+      'invalidCountryCode': "দেশের কোড সঠিক নয়।",
+      'pickPhotoTitle': "ছবি বেছে নিন",
+      'networkErrorTitle': "নেটওয়ার্ক সমস্যা",
+      'languageRequiredTitle': "ভাষা প্রয়োজন",
+      'requestingVerification': "যাচাই কোড চাওয়া হচ্ছে...",
+      'oopsError': "দুঃখিত! একটি সমস্যা হয়েছে: {error}",
+      'verificationSessionMissing':
+          "যাচাই সেশন পাওয়া যায়নি। আবার কোড পাঠান চাপুন।",
+      'verifyingOtp': "OTP যাচাই হচ্ছে...",
+      'invalidOtp': "OTP সঠিক নয়। আবার চেষ্টা করুন।",
+      'verificationFailed': "যাচাই ব্যর্থ হয়েছে: {error}",
+      'smsSendFailed': "SMS পাঠানো যায়নি। আবার চেষ্টা করুন।",
+      'notSignedIn': "আপনি সাইন ইন করেননি। সাইন ইন করে আবার চেষ্টা করুন।",
+      'searchCountry': "দেশ খুঁজুন",
+      'otpSent': "OTP পাঠানো হয়েছে!",
+      'couldNotOpenLink': "লিংক খোলা যায়নি: {url}",
+      'errorOpeningBrowser': "ব্রাউজার খুলতে সমস্যা: {error}",
+      'tryAgain': "আবার চেষ্টা করুন",
+      'add': "যোগ করুন",
+      'helloWave': "হ্যালো! 👋",
+      'couldNotSendCode': "কোড পাঠানো যায়নি। আবার চেষ্টা করুন।",
+      'accountDeletionFailed':
+          "অ্যাকাউন্ট ডিলিট সম্পন্ন হয়নি। আবার চেষ্টা করুন।",
+    },
+    'hi': {
+      'invalidPhoneTitle': "अमान्य फ़ोन नंबर",
+      'confirmPhoneTitle': "फ़ोन नंबर की पुष्टि करें",
+      'loggingIn': "लॉग इन हो रहा है...",
+      'phoneRequired': "कृपया अपना फ़ोन नंबर दर्ज करें।",
+      'phoneInvalidForCountry': "{country} के लिए फ़ोन नंबर मान्य नहीं है।",
+      'invalidCountryCode': "देश कोड मान्य नहीं है।",
+      'pickPhotoTitle': "फ़ोटो चुनें",
+      'networkErrorTitle': "नेटवर्क समस्या",
+      'languageRequiredTitle': "भाषा आवश्यक है",
+      'requestingVerification': "सत्यापन कोड माँगा जा रहा है...",
+      'oopsError': "क्षमा करें! कोई समस्या हुई: {error}",
+      'verificationSessionMissing':
+          "सत्यापन सत्र नहीं मिला। फिर से कोड भेजें पर टैप करें।",
+      'verifyingOtp': "OTP सत्यापित हो रहा है...",
+      'invalidOtp': "OTP मान्य नहीं है। फिर से कोशिश करें।",
+      'verificationFailed': "सत्यापन विफल: {error}",
+      'smsSendFailed': "SMS नहीं भेजा जा सका। फिर से कोशिश करें।",
+      'notSignedIn': "आप साइन इन नहीं हैं। साइन इन करके फिर से कोशिश करें।",
+      'searchCountry': "देश खोजें",
+      'otpSent': "OTP भेजा गया!",
+      'couldNotOpenLink': "लिंक नहीं खुल सका: {url}",
+      'errorOpeningBrowser': "ब्राउज़र खोलने में समस्या: {error}",
+      'tryAgain': "फिर से कोशिश करें",
+      'add': "जोड़ें",
+      'helloWave': "नमस्ते! 👋",
+      'couldNotSendCode': "कोड नहीं भेजा जा सका। फिर से कोशिश करें।",
+      'accountDeletionFailed':
+          "अकाउंट डिलीट पूरा नहीं हुआ। फिर से कोशिश करें।",
+    },
+    'ar': {
+      'invalidPhoneTitle': "رقم هاتف غير صالح",
+      'confirmPhoneTitle': "تأكيد رقم الهاتف",
+      'loggingIn': "جارٍ تسجيل الدخول...",
+      'phoneRequired': "يرجى إدخال رقم هاتفك.",
+      'phoneInvalidForCountry': "رقم الهاتف غير صالح لـ {country}.",
+      'invalidCountryCode': "رمز الدولة غير صالح.",
+      'pickPhotoTitle': "اختر صورة",
+      'networkErrorTitle': "خطأ في الشبكة",
+      'languageRequiredTitle': "اللغة مطلوبة",
+      'requestingVerification': "جارٍ طلب رمز التحقق...",
+      'oopsError': "عذرًا! حدث خطأ: {error}",
+      'verificationSessionMissing':
+          "جلسة التحقق غير موجودة. اضغط إعادة إرسال الرمز.",
+      'verifyingOtp': "جارٍ التحقق من OTP...",
+      'invalidOtp': "رمز OTP غير صالح. حاول مرة أخرى.",
+      'verificationFailed': "فشل التحقق: {error}",
+      'smsSendFailed': "تعذّر إرسال SMS. حاول مرة أخرى.",
+      'notSignedIn': "أنت غير مسجل الدخول. سجّل الدخول وحاول مرة أخرى.",
+      'searchCountry': "ابحث عن دولة",
+      'otpSent': "تم إرسال OTP!",
+      'couldNotOpenLink': "تعذّر فتح الرابط: {url}",
+      'errorOpeningBrowser': "خطأ في فتح المتصفح: {error}",
+      'tryAgain': "حاول مرة أخرى",
+      'add': "إضافة",
+      'helloWave': "مرحبًا! 👋",
+      'couldNotSendCode': "تعذّر إرسال الرمز. حاول مرة أخرى.",
+      'accountDeletionFailed':
+          "لم يكتمل حذف الحساب. حاول مرة أخرى.",
+    },
+    'es': {
+      'invalidPhoneTitle': "Número de teléfono no válido",
+      'confirmPhoneTitle': "Confirmar número de teléfono",
+      'loggingIn': "Iniciando sesión...",
+      'phoneRequired': "Introduce tu número de teléfono.",
+      'phoneInvalidForCountry':
+          "El número de teléfono no es válido para {country}.",
+      'invalidCountryCode': "Código de país no válido.",
+      'pickPhotoTitle': "Elegir una foto",
+      'networkErrorTitle': "Error de red",
+      'languageRequiredTitle': "Idioma obligatorio",
+      'requestingVerification': "Solicitando código de verificación...",
+      'oopsError': "¡Vaya! Ha ocurrido un error: {error}",
+      'verificationSessionMissing':
+          "Falta la sesión de verificación. Pulsa Reenviar código.",
+      'verifyingOtp': "Verificando OTP...",
+      'invalidOtp': "OTP no válido. Inténtalo de nuevo.",
+      'verificationFailed': "La verificación falló: {error}",
+      'smsSendFailed': "No se pudo enviar el SMS. Inténtalo de nuevo.",
+      'notSignedIn': "No has iniciado sesión. Inicia sesión y reintenta.",
+      'searchCountry': "Buscar un país",
+      'otpSent': "¡OTP enviado!",
+      'couldNotOpenLink': "No se pudo abrir el enlace: {url}",
+      'errorOpeningBrowser': "Error al abrir el navegador: {error}",
+      'tryAgain': "Intentar de nuevo",
+      'add': "Añadir",
+      'helloWave': "¡Hola! 👋",
+      'couldNotSendCode': "No se pudo enviar el código. Inténtalo de nuevo.",
+      'accountDeletionFailed':
+          "No se pudo completar la eliminación. Inténtalo de nuevo.",
+    },
+    'fr': {
+      'invalidPhoneTitle': "Numéro de téléphone invalide",
+      'confirmPhoneTitle': "Confirmer le numéro de téléphone",
+      'loggingIn': "Connexion...",
+      'phoneRequired': "Saisissez votre numéro de téléphone.",
+      'phoneInvalidForCountry':
+          "Le numéro de téléphone n'est pas valide pour {country}.",
+      'invalidCountryCode': "Indicatif de pays invalide.",
+      'pickPhotoTitle': "Choisir une photo",
+      'networkErrorTitle': "Erreur réseau",
+      'languageRequiredTitle': "Langue requise",
+      'requestingVerification': "Demande du code de vérification...",
+      'oopsError': "Oups ! Une erreur est survenue : {error}",
+      'verificationSessionMissing':
+          "Session de vérification manquante. Appuyez sur Renvoyer le code.",
+      'verifyingOtp': "Vérification de l'OTP...",
+      'invalidOtp': "OTP invalide. Réessayez.",
+      'verificationFailed': "Échec de la vérification : {error}",
+      'smsSendFailed': "Impossible d'envoyer le SMS. Réessayez.",
+      'notSignedIn': "Vous n'êtes pas connecté. Connectez-vous et réessayez.",
+      'searchCountry': "Rechercher un pays",
+      'otpSent': "OTP envoyé !",
+      'couldNotOpenLink': "Impossible d'ouvrir le lien : {url}",
+      'errorOpeningBrowser': "Erreur d'ouverture du navigateur : {error}",
+      'tryAgain': "Réessayer",
+      'add': "Ajouter",
+      'helloWave': "Bonjour ! 👋",
+      'couldNotSendCode': "Impossible d'envoyer le code. Réessayez.",
+      'accountDeletionFailed':
+          "La suppression du compte n'a pas abouti. Réessayez.",
+    },
+    'de': {
+      'invalidPhoneTitle': "Ungültige Telefonnummer",
+      'confirmPhoneTitle': "Telefonnummer bestätigen",
+      'loggingIn': "Anmeldung läuft...",
+      'phoneRequired': "Bitte gib deine Telefonnummer ein.",
+      'phoneInvalidForCountry':
+          "Die Telefonnummer ist für {country} ungültig.",
+      'invalidCountryCode': "Ungültiger Ländercode.",
+      'pickPhotoTitle': "Foto auswählen",
+      'networkErrorTitle': "Netzwerkfehler",
+      'languageRequiredTitle': "Sprache erforderlich",
+      'requestingVerification': "Bestätigungscode wird angefordert...",
+      'oopsError': "Hoppla! Ein Fehler ist aufgetreten: {error}",
+      'verificationSessionMissing':
+          "Bestätigungssitzung fehlt. Tippe auf Code erneut senden.",
+      'verifyingOtp': "OTP wird geprüft...",
+      'invalidOtp': "Ungültige OTP. Bitte versuche es erneut.",
+      'verificationFailed': "Bestätigung fehlgeschlagen: {error}",
+      'smsSendFailed': "SMS konnte nicht gesendet werden. Versuche es erneut.",
+      'notSignedIn':
+          "Du bist nicht angemeldet. Melde dich an und versuche es erneut.",
+      'searchCountry': "Land suchen",
+      'otpSent': "OTP gesendet!",
+      'couldNotOpenLink': "Link konnte nicht geöffnet werden: {url}",
+      'errorOpeningBrowser': "Fehler beim Öffnen des Browsers: {error}",
+      'tryAgain': "Erneut versuchen",
+      'add': "Hinzufügen",
+      'helloWave': "Hallo! 👋",
+      'couldNotSendCode':
+          "Der Code konnte nicht gesendet werden. Versuche es erneut.",
+      'accountDeletionFailed':
+          "Die Kontolöschung konnte nicht abgeschlossen werden. Versuche es erneut.",
+    },
+  };
+
   /// Base maps merged with [_extraValues] and [_playValues] so every locale
   /// exposes the same keys.
   static final Map<String, Map<String, String>> _mergedValues = {
@@ -10040,6 +10260,7 @@ class AppStrings {
         ..._uiDefaults,
         ...?_uiValues[entry.key],
         ...?_reauthValues[entry.key],
+        ...?_flowValues[entry.key],
       },
   };
 
@@ -10052,6 +10273,15 @@ class AppStrings {
       });
     }
     return text;
+  }
+
+  /// Current app-language string for non-widget callers (controllers/services).
+  static String current(String key, {Map<String, String>? args}) {
+    String lang = 'en';
+    try {
+      lang = SharedPref.instance.getString('app_language') ?? 'en';
+    } catch (_) {}
+    return get(key, lang, args: args);
   }
 
   static String tr(WidgetRef ref, String key, {Map<String, String>? args}) {

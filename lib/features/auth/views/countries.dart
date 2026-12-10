@@ -31,7 +31,7 @@ class _CountryPageState extends ConsumerState<CountryPage> {
 
     return ScaffoldWithSearch(
       searchIconActionIndex: 0,
-      hintText: 'Search for a country',
+      hintText: AppStrings.tr(ref, 'searchCountry'),
       searchController:
           ref.read(countryPickerControllerProvider.notifier).searchController,
       onChanged: (value) => ref
