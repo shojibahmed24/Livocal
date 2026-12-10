@@ -252,7 +252,7 @@ class LoginController extends StateNotifier<Country> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'You entered the phone number:',
+            _t('youEnteredNumber'),
             style: TextStyle(
               fontSize: 14,
               color: isDark ? const Color(0xFF8A96B2) : Colors.black87,
@@ -269,7 +269,7 @@ class LoginController extends StateNotifier<Country> {
           ),
           const SizedBox(height: 12.0),
           Text(
-            'Is this OK, or would you like to edit the number?',
+            _t('isThisOk'),
             style: TextStyle(
               fontSize: 13.5,
               color: isDark ? const Color(0xFF8A96B2) : Colors.black54,
@@ -279,11 +279,11 @@ class LoginController extends StateNotifier<Country> {
       ),
       actions: [
         AppDialogAction(
-          label: 'EDIT',
+          label: _t('edit').toUpperCase(),
           onPressed: () => Navigator.of(context).pop(),
         ),
         AppDialogAction(
-          label: 'OK',
+          label: _t('ok').toUpperCase(),
           isPrimary: true,
           onPressed: () {
             Navigator.of(context).pop();

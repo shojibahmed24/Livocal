@@ -50,7 +50,7 @@ result = await verifyAccountReauth({
 assert.equal(result.ok, false);
 assert.equal(result.error, 'REAUTH_REQUIRED');
 
-// Legacy OTP-only accounts have no stronger factor to ask for.
+// Legacy OTP-only accounts must set a password before high-risk actions.
 result = await verifyAccountReauth({
   ...base,
   twoFactorEnabled: false,
@@ -58,8 +58,9 @@ result = await verifyAccountReauth({
   currentPassword: '',
   totpCode: '',
 });
-assert.equal(result.ok, true);
-assert.equal(result.legacy, true);
+assert.equal(result.ok, false);
+assert.equal(result.status, 403);
+assert.equal(result.error, 'SET_PASSWORD_REQUIRED');
 
 const serverSource = fs.readFileSync(
   new URL('../server.js', import.meta.url),

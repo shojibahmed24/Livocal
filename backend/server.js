@@ -166,6 +166,9 @@ import { verifyPlayPurchase } from './services/billing/verify.js';
 import {
   clampConnectedAtMs,
   expectedBilledMinutes,
+  finalBillingRecordId,
+  shouldReconcile,
+  sumBilledMinutes,
 } from './services/billing/reconcile.js';
 import { deployFirestoreRules } from './services/deploy_rules.js';
 import { deployStorageRules } from './services/deploy_storage_rules.js';
@@ -7001,6 +7004,7 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
   const cleanCallId = callId.trim();
 
   let callData = null;
+  let fromSummary = false;
   // Participant Authorization Guard (Strict Fail-Closed)
   try {
     const callSnap = await firestoreDb.collection('calls').doc(cleanCallId).get();
@@ -7018,6 +7022,7 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
           return res.status(403).json({ error: 'Forbidden: Cannot overwrite call summary of another user' });
         }
         callData = sumData;
+        fromSummary = true;
       } else {
         // Neither call session nor existing summary exists -> Reject arbitrary call ID creation!
         return res.status(404).json({ error: 'Call session not found' });
@@ -7026,6 +7031,16 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
   } catch (authErr) {
     console.error('[Call-End Auth] Participant verification error (fail-closed):', authErr.message);
     return res.status(500).json({ error: 'Internal error verifying call session' });
+  }
+
+  // A finalized summary is immutable. This also prevents a callee from
+  // rewriting duration/profit fields after the call document is gone.
+  if (fromSummary) {
+    return res.json({
+      success: true,
+      finalBilledMinutes: Number(callData?.totalMinutesBilled) || 0,
+      alreadyFinalized: true,
+    });
   }
 
   try {
@@ -7047,14 +7062,21 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
     const nowMs = Date.now();
     const createdAtMs = parseMs(callData?.createdAt);
     const connectedAtMs = clampConnectedAtMs({
-      connectedAtMs: parseMs(callData?.connectedAt),
+      // The relay writes translationStartedAt with a server timestamp. The
+      // client-written connectedAt is only a fallback for older calls.
+      connectedAtMs: parseMs(
+        callData?.translationStartedAt ?? callData?.connectedAt
+      ),
       createdAtMs,
       nowMs,
     });
-    const durationSeconds = Math.min(
-      24 * 60 * 60,
-      Math.max(0, Math.floor((nowMs - connectedAtMs) / 1000))
-    );
+    const durationSeconds =
+      connectedAtMs > 0
+        ? Math.min(
+            24 * 60 * 60,
+            Math.max(0, Math.floor((nowMs - connectedAtMs) / 1000))
+          )
+        : 0;
     const translatedCall =
       callData?.translationEnabled === true ||
       callData?.isTranslatedCall === true;
@@ -7065,12 +7087,23 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
       .collection('call_billing_records')
       .where('callId', '==', cleanCallId)
       .get();
-    const alreadyBilled = billedSnap.size;
+    // Count minutes, not rows: a final reconciliation row can hold several.
+    const alreadyBilled = sumBilledMinutes(
+      billedSnap.docs.map((doc) => doc.data() || {})
+    );
     let finalBilledMinutes = alreadyBilled;
 
-    // Strict reconciliation: charge only the minutes the server has not
-    // already metered. A callee cannot trigger a charge against the caller.
-    if (translatedCall && callerOwnsBilling) {
+    // Only reconcile a translated session that actually has a metered ledger
+    // row. Unanswered, declined and direct-voice fallback calls have none.
+    if (
+      shouldReconcile({
+        translatedCall,
+        callerOwnsBilling,
+        alreadyBilled,
+        connectedAtMs,
+        durationSeconds,
+      })
+    ) {
       const expectedMinutes = expectedBilledMinutes(durationSeconds);
       const unbilled = Math.max(0, expectedMinutes - alreadyBilled);
       if (unbilled > 0) {
@@ -7113,12 +7146,11 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
               updatedAt: now.toISOString(),
             });
 
-            // Ledger record. The heartbeat owns per-minute IDs; this is the
-            // final partial-minute reconciliation record.
+            // Deterministic final id: a concurrent retry cannot charge twice.
             const billingRef = firestoreDb
               .collection('call_billing_records')
-              .doc();
-            t.set(billingRef, {
+              .doc(finalBillingRecordId(cleanCallId));
+            t.create(billingRef, {
               recordId: billingRef.id,
               callId: cleanCallId,
               callerId: billCallerId,
@@ -7137,12 +7169,27 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
             );
           }
         } catch (recErr) {
-          console.error(
-            '[SaaS Billing] Error during call-end minute reconciliation:',
-            recErr.message
-          );
+          const alreadyFinalized =
+            recErr?.code === 6 ||
+            /ALREADY_EXISTS/.test(recErr?.message || '');
+          if (!alreadyFinalized) {
+            console.error(
+              '[SaaS Billing] Error during call-end minute reconciliation:',
+              recErr.message
+            );
+          }
         }
       }
+    }
+
+    // Only the caller (or the relay) may finalize the summary. A callee can
+    // observe the call but must not rewrite its billing fields.
+    if (!callerOwnsBilling) {
+      return res.json({
+        success: true,
+        finalBilledMinutes,
+        billedByPeer: true,
+      });
     }
 
     const geminiCostUsd = translatedCall ? finalBilledMinutes * 0.035 : 0;
@@ -13039,6 +13086,24 @@ wss.on('connection', (clientWs, req) => {
   async function handleUpstreamReady() {
   console.log(`[${clientId}] Gemini setup completed! Ready for bidirectional audio.`);
   isGeminiReady = true;
+
+  // Server-authoritative start of a billable translated session. Clients may
+  // write connectedAt for WebRTC, but only the relay writes this field.
+  if (activeCallId && firestoreDb) {
+    try {
+      await firestoreDb.collection('calls').doc(activeCallId).set(
+        {
+          translationStartedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } catch (markerErr) {
+      console.warn(
+        `[${clientId}] Could not record translationStartedAt for ${activeCallId}:`,
+        markerErr.message
+      );
+    }
+  }
 
   // CallId-keyed Session Metering:
   // Check if this call session already has an active billing session in callBillingSessions

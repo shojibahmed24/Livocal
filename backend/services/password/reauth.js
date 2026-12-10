@@ -35,5 +35,7 @@ export async function verifyAccountReauth({
     };
   }
 
-  return { ok: true, method: 'legacy', legacy: true };
+  // No password and no TOTP: force a password setup via the OTP reset flow
+  // before allowing a phone-number migration or account deletion.
+  return { ok: false, status: 403, error: 'SET_PASSWORD_REQUIRED' };
 }

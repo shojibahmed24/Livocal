@@ -9996,42 +9996,56 @@ class AppStrings {
       'passwordOrCode': "Password or authenticator code",
       'reauthRequired': "Enter your current password to continue.",
       'reauthInvalid': "That password is not correct.",
+      'setPasswordRequired':
+          "Set a password in Settings before changing your number or deleting your account.",
     },
     'bn': {
       'currentPassword': "বর্তমান পাসওয়ার্ড",
       'passwordOrCode': "পাসওয়ার্ড বা authenticator কোড",
       'reauthRequired': "চালিয়ে যেতে আপনার বর্তমান পাসওয়ার্ড দিন।",
       'reauthInvalid': "পাসওয়ার্ডটি সঠিক নয়।",
+      'setPasswordRequired':
+          "ফোন নম্বর বদলানো বা অ্যাকাউন্ট ডিলিট করার আগে Settings-এ একটি পাসওয়ার্ড সেট করুন।",
     },
     'hi': {
       'currentPassword': "वर्तमान पासवर्ड",
       'passwordOrCode': "पासवर्ड या authenticator कोड",
       'reauthRequired': "जारी रखने के लिए अपना वर्तमान पासवर्ड डालें।",
       'reauthInvalid': "वह पासवर्ड सही नहीं है।",
+      'setPasswordRequired':
+          "नंबर बदलने या अकाउंट डिलीट करने से पहले Settings में पासवर्ड सेट करें।",
     },
     'ar': {
       'currentPassword': "كلمة المرور الحالية",
       'passwordOrCode': "كلمة المرور أو رمز المصادقة",
       'reauthRequired': "أدخل كلمة المرور الحالية للمتابعة.",
       'reauthInvalid': "كلمة المرور غير صحيحة.",
+      'setPasswordRequired':
+          "عيّن كلمة مرور في الإعدادات قبل تغيير رقمك أو حذف حسابك.",
     },
     'es': {
       'currentPassword': "Contraseña actual",
       'passwordOrCode': "Contraseña o código de autenticador",
       'reauthRequired': "Introduce tu contraseña actual para continuar.",
       'reauthInvalid': "Esa contraseña no es correcta.",
+      'setPasswordRequired':
+          "Configura una contraseña en Ajustes antes de cambiar tu número o eliminar tu cuenta.",
     },
     'fr': {
       'currentPassword': "Mot de passe actuel",
       'passwordOrCode': "Mot de passe ou code d'authentification",
       'reauthRequired': "Saisissez votre mot de passe actuel pour continuer.",
       'reauthInvalid': "Ce mot de passe est incorrect.",
+      'setPasswordRequired':
+          "Définissez un mot de passe dans Paramètres avant de changer de numéro ou de supprimer votre compte.",
     },
     'de': {
       'currentPassword': "Aktuelles Passwort",
       'passwordOrCode': "Passwort oder Authenticator-Code",
       'reauthRequired': "Gib dein aktuelles Passwort ein, um fortzufahren.",
       'reauthInvalid': "Dieses Passwort ist nicht korrekt.",
+      'setPasswordRequired':
+          "Lege zuerst in den Einstellungen ein Passwort fest, bevor du deine Nummer änderst oder dein Konto löschst.",
     },
   };
 
@@ -10257,6 +10271,77 @@ class AppStrings {
 
   /// Base maps merged with [_extraValues] and [_playValues] so every locale
   /// exposes the same keys.
+  /// One-line secure footer for the chat list.
+  static const Map<String, Map<String, String>> _footerValues = {
+    'en': {'secureFooterNote': "Encrypted in transit · Stored securely"},
+    'bn': {'secureFooterNote': "ট্রানজিটে এনক্রিপ্টেড · নিরাপদে সংরক্ষিত"},
+    'hi': {'secureFooterNote': "ट्रांज़िट में एन्क्रिप्टेड · सुरक्षित"},
+    'ar': {'secureFooterNote': "مشفّر أثناء النقل · مخزّن بأمان"},
+    'es': {'secureFooterNote': "Cifrado en tránsito · Guardado seguro"},
+    'fr': {'secureFooterNote': "Chiffré en transit · Stocké en sécurité"},
+    'de': {'secureFooterNote': "Verschlüsselt · Sicher gespeichert"},
+  };
+
+  /// Confirm-phone and native call-action copy.
+  static const Map<String, Map<String, String>> _callUiValues = {
+    'en': {
+      'youEnteredNumber': "You entered the phone number:",
+      'isThisOk': "Is this OK?",
+      'phoneNumberLabel': "Phone number",
+      'acceptCall': "Accept",
+      'declineCall': "Decline",
+      'callBack': "Call back",
+    },
+    'bn': {
+      'youEnteredNumber': "আপনি এই ফোন নম্বরটি দিয়েছেন:",
+      'isThisOk': "এটি কি ঠিক?",
+      'phoneNumberLabel': "ফোন নম্বর",
+      'acceptCall': "গ্রহণ",
+      'declineCall': "প্রত্যাখ্যান",
+      'callBack': "কল ব্যাক",
+    },
+    'hi': {
+      'youEnteredNumber': "आपने यह फ़ोन नंबर दर्ज किया है:",
+      'isThisOk': "क्या यह सही है?",
+      'phoneNumberLabel': "फ़ोन नंबर",
+      'acceptCall': "स्वीकार करें",
+      'declineCall': "अस्वीकार करें",
+      'callBack': "वापस कॉल करें",
+    },
+    'ar': {
+      'youEnteredNumber': "أدخلت رقم الهاتف:",
+      'isThisOk': "هل هذا صحيح؟",
+      'phoneNumberLabel': "رقم الهاتف",
+      'acceptCall': "قبول",
+      'declineCall': "رفض",
+      'callBack': "معاودة الاتصال",
+    },
+    'es': {
+      'youEnteredNumber': "Has introducido el número:",
+      'isThisOk': "¿Es correcto?",
+      'phoneNumberLabel': "Número de teléfono",
+      'acceptCall': "Aceptar",
+      'declineCall': "Rechazar",
+      'callBack': "Devolver llamada",
+    },
+    'fr': {
+      'youEnteredNumber': "Vous avez saisi le numéro :",
+      'isThisOk': "Est-ce correct ?",
+      'phoneNumberLabel': "Numéro de téléphone",
+      'acceptCall': "Accepter",
+      'declineCall': "Refuser",
+      'callBack': "Rappeler",
+    },
+    'de': {
+      'youEnteredNumber': "Du hast diese Nummer eingegeben:",
+      'isThisOk': "Ist das richtig?",
+      'phoneNumberLabel': "Telefonnummer",
+      'acceptCall': "Annehmen",
+      'declineCall': "Ablehnen",
+      'callBack': "Zurückrufen",
+    },
+  };
+
   static final Map<String, Map<String, String>> _mergedValues = {
     for (final entry in _localizedValues.entries)
       entry.key: <String, String>{
@@ -10268,6 +10353,8 @@ class AppStrings {
         ...?_uiValues[entry.key],
         ...?_reauthValues[entry.key],
         ...?_flowValues[entry.key],
+        ...?_footerValues[entry.key],
+        ...?_callUiValues[entry.key],
       },
   };
 

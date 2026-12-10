@@ -255,6 +255,23 @@ service cloud.firestore {
                      'deletedForEveryone', 'content', 'attachment'
                    ])
               && (
+                !('deletedForEveryone' in request.resource.data)
+                || request.resource.data.deletedForEveryone != true
+                || (
+                  request.resource.data.content == '🚫 This message was deleted'
+                  && request.resource.data.attachment == null
+                  && (
+                    !('deletedForEveryone' in resource.data)
+                    || resource.data.deletedForEveryone != true
+                  )
+                )
+              )
+              && (
+                !('deletedForEveryone' in resource.data)
+                || resource.data.deletedForEveryone != true
+                || request.resource.data.deletedForEveryone == true
+              )
+              && (
                 !request.resource.data.diff(resource.data)
                    .affectedKeys().hasAny(['content', 'attachment'])
                 || (

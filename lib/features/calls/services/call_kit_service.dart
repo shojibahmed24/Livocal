@@ -147,13 +147,13 @@ class CallKitService {
       handle: callerPhone,
       type: 0, // 0: Audio Call, 1: Video Call
       duration: 30000,
-      textAccept: 'Accept',
-      textDecline: 'Decline',
+      textAccept: AppStrings.current('acceptCall'),
+      textDecline: AppStrings.current('declineCall'),
       missedCallNotification: NotificationParams(
         showNotification: false,
         isShowCallback: false,
         subtitle: AppStrings.current('missedCall'),
-        callbackText: 'Call back',
+        callbackText: AppStrings.current('callBack'),
       ),
       extra: <String, dynamic>{
         'callId': callId,
@@ -248,7 +248,7 @@ class CallKitService {
         showNotification: true,
         isShowCallback: true,
         subtitle: AppStrings.current('missedCall'),
-        callbackText: 'Call back',
+        callbackText: AppStrings.current('callBack'),
       ),
       android: const AndroidParams(
         isCustomNotification: true,

@@ -31,6 +31,17 @@ void main() {
     'helloWave',
     'couldNotSendCode',
     'accountDeletionFailed',
+    'reauthRequired',
+    'reauthInvalid',
+    'currentPassword',
+    'passwordOrCode',
+    'setPasswordRequired',
+    'youEnteredNumber',
+    'isThisOk',
+    'phoneNumberLabel',
+    'acceptCall',
+    'declineCall',
+    'callBack',
   ];
 
   test('auth/call flow keys exist in every locale', () {
@@ -67,6 +78,12 @@ void main() {
       'Hello! 👋',
       'Could not send the code',
       'Account deletion could not be completed',
+      'You entered the phone number:',
+      'Is this OK',
+      "textAccept: 'Accept'",
+      "textDecline: 'Decline'",
+      "callbackText: 'Call back'",
+      "hint: 'Phone number'",
     ];
     const files = [
       'lib/features/auth/controllers/login_controller.dart',
@@ -75,6 +92,7 @@ void main() {
       'lib/features/auth/views/countries.dart',
       'lib/features/auth/views/verification.dart',
       'lib/features/auth/views/welcome.dart',
+      'lib/features/auth/views/login.dart',
       'lib/features/auth/data/repositories/auth_repository.dart',
       'lib/features/auth/domain/auth_service.dart',
       'lib/features/calls/views/widgets/direct_dial_sheet.dart',

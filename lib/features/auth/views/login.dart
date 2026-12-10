@@ -216,7 +216,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               controller: controller.phoneNumberController,
                               decoration: _fieldDecoration(
                                 isDark: isDark,
-                                hint: 'Phone number',
+                                hint: AppStrings.tr(ref, 'phoneNumberLabel'),
                               ),
                             ),
                           ),

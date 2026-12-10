@@ -257,20 +257,20 @@ class AuthController {
           '[AuthController] deleteAccount failed (${response.statusCode}): ${response.body}',
         );
         if (context.mounted) {
-          if (response.statusCode == 401) {
+          if (response.statusCode == 401 || response.statusCode == 403) {
             String code = 'REAUTH_REQUIRED';
             try {
               final data = jsonDecode(response.body) as Map<String, dynamic>;
               code = (data['error'] as String?) ?? code;
             } catch (_) {}
+            final key = code == 'SET_PASSWORD_REQUIRED'
+                ? 'setPasswordRequired'
+                : code == 'INVALID_REAUTH'
+                    ? 'reauthInvalid'
+                    : 'reauthRequired';
             showSnackBar(
               context: context,
-              content: AppStrings.tr(
-                ref,
-                code == 'INVALID_REAUTH'
-                    ? 'reauthInvalid'
-                    : 'reauthRequired',
-              ),
+              content: AppStrings.current(key),
               type: SnacBarType.error,
             );
           } else {

@@ -179,7 +179,7 @@ class VerificationController {
 
     if (_verificationCode.isEmpty) {
       ref.read(otpErrorProvider.notifier).state =
-          'Verification session not initialized. Please request a new code.';
+          _t('verificationSessionMissing');
       showSnackBar(
         context: context,
         content: _t('verificationSessionMissing'),

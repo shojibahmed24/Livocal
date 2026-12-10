@@ -918,25 +918,16 @@ class _SecureFooter extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Flexible(
-            child: RichText(
+            child: Text(
+              AppStrings.current('secureFooterNote'),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              text: TextSpan(
-                style: TextStyle(
-                  fontSize: 11.0,
-                  color: isDark
-                      ? const Color(0xFF8A96B2)
-                      : const Color(0xFF5B6785),
-                ),
-                children: const [
-                  TextSpan(text: 'Your personal messages are '),
-                  TextSpan(
-                    text: 'encrypted in transit and stored securely',
-                    style: TextStyle(
-                      color: Color(0xFF00D4C8),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+              style: const TextStyle(
+                fontSize: 11.0,
+                color: Color(0xFF00D4C8),
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),

@@ -96,10 +96,6 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
       setState(() => _error = AppStrings.tr(ref, 'invalidCode'));
       return;
     }
-    if (password.isEmpty) {
-      setState(() => _error = AppStrings.tr(ref, 'reauthRequired'));
-      return;
-    }
     setState(() {
       _busy = true;
       _error = null;
@@ -135,6 +131,16 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
             ? 'reauth_invalid'
             : 'reauth_required');
       }
+      if (response.statusCode == 403) {
+        String code = 'SET_PASSWORD_REQUIRED';
+        try {
+          final data = jsonDecode(response.body) as Map<String, dynamic>;
+          code = (data['error'] as String?) ?? code;
+        } catch (_) {}
+        throw StateError(code == 'SET_PASSWORD_REQUIRED'
+            ? 'set_password_required'
+            : 'reauth_required');
+      }
       if (response.statusCode != 200) {
         throw StateError('change_${response.statusCode}');
       }
@@ -161,6 +167,8 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
           _error = AppStrings.tr(ref, 'reauthInvalid');
         } else if (text.contains('reauth_required')) {
           _error = AppStrings.tr(ref, 'reauthRequired');
+        } else if (text.contains('set_password_required')) {
+          _error = AppStrings.tr(ref, 'setPasswordRequired');
         } else {
           _error = AppStrings.tr(ref, 'changeNumberFailed');
         }

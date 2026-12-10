@@ -73,5 +73,13 @@ assert.ok(
     rules.includes('resource.data.deletedForEveryone != true'),
   'a message tombstone cannot be edited again'
 );
+assert.ok(
+  rules.includes("!('deletedForEveryone' in request.resource.data)"),
+  'a flag-only tombstone update must still satisfy the canonical shape'
+);
+assert.ok(
+  rules.includes('|| request.resource.data.deletedForEveryone == true'),
+  'a tombstoned message cannot be un-deleted'
+);
 
 console.log('firestore rules static checks passed');
