@@ -59,4 +59,18 @@ assert.ok(
   'profiles must freeze server-managed rating aggregates'
 );
 
+// Tombstoning may not be used to rewrite chat history.
+assert.ok(
+  rules.includes("request.resource.data.content == '🚫 This message was deleted'"),
+  'deletedForEveryone must force the canonical tombstone content'
+);
+assert.ok(
+  rules.includes('request.resource.data.attachment == null'),
+  'deletedForEveryone must clear the attachment'
+);
+assert.ok(
+  rules.includes("resource.data.get('deletedForEveryone', false) != true"),
+  'a message tombstone cannot be edited again'
+);
+
 console.log('firestore rules static checks passed');

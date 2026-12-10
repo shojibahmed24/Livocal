@@ -257,7 +257,12 @@ service cloud.firestore {
               && (
                 !request.resource.data.diff(resource.data)
                    .affectedKeys().hasAny(['content', 'attachment'])
-                || request.resource.data.deletedForEveryone == true
+                || (
+                  request.resource.data.deletedForEveryone == true
+                  && request.resource.data.content == '🚫 This message was deleted'
+                  && request.resource.data.attachment == null
+                  && resource.data.get('deletedForEveryone', false) != true
+                )
               )
             )
           );
