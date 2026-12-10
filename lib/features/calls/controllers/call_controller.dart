@@ -2070,16 +2070,10 @@ class CallController extends StateNotifier<CallControllerState> {
         // the background for call history / other devices.
         unawaited(repo.updateCallStatus(current.callId, definitiveStatus));
 
-        // Finalize call billing record if caller in translated call
+        // Finalize call billing record if caller in translated call.
         if (!current.isIncoming && current.isTranslatedCall) {
-          final totalMinutesBilled = (duration + 59) ~/ 60;
           final wRepo = walletRepo ?? ref?.read(walletRepositoryProvider);
-          wRepo?.finalizeCallBilling(
-            callId: current.callId,
-            totalDurationSeconds: duration,
-            totalMinutesBilled: totalMinutesBilled,
-            isTranslatedCall: true,
-          );
+          wRepo?.finalizeCallBilling(callId: current.callId);
         }
 
         if (isMissed && current.isIncoming) {

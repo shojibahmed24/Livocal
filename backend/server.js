@@ -162,6 +162,10 @@ import {
   playBillingEnabled,
 } from './services/billing/play.js';
 import { verifyPlayPurchase } from './services/billing/verify.js';
+import {
+  clampConnectedAtMs,
+  expectedBilledMinutes,
+} from './services/billing/reconcile.js';
 import { deployFirestoreRules } from './services/deploy_rules.js';
 import { deployStorageRules } from './services/deploy_storage_rules.js';
 import { attachWsUpgradeRouter } from './services/ws_upgrade_router.js';
@@ -6960,7 +6964,7 @@ app.post('/api/wallet/deduct-minute', authenticateRequest, async (req, res) => {
 // Finalize call billing record on hang-up with strict reconciliation
 app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
   const callerUid = req.user.uid;
-  const { callId, totalDurationSeconds, totalMinutesBilled, isTranslatedCall } = req.body || {};
+  const { callId } = req.body || {};
 
   if (!firestoreDb) {
     return res.status(503).json({ error: 'Firestore service unavailable' });
@@ -6990,6 +6994,7 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
         if (sumData.callerId !== callerUid && sumData.calleeId !== callerUid) {
           return res.status(403).json({ error: 'Forbidden: Cannot overwrite call summary of another user' });
         }
+        callData = sumData;
       } else {
         // Neither call session nor existing summary exists -> Reject arbitrary call ID creation!
         return res.status(404).json({ error: 'Call session not found' });
@@ -7002,50 +7007,65 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
 
   try {
     const summaryRef = firestoreDb.collection('call_summaries').doc(cleanCallId);
-    const clientMinutes = Math.min(
-      24 * 60,
-      Math.max(0, Number(totalMinutesBilled) || 0)
-    );
-    const clientDuration = Math.min(
+
+    // Server truth only. The client may report a duration but it must never be
+    // able to invent a longer call or a different billed-minute count.
+    const parseMs = (value) => {
+      if (value == null) return 0;
+      if (typeof value?.toMillis === 'function') return value.toMillis();
+      if (typeof value === 'string') {
+        const parsed = Date.parse(value);
+        return Number.isFinite(parsed) ? parsed : 0;
+      }
+      const asNumber = Number(value);
+      return Number.isFinite(asNumber) ? asNumber : 0;
+    };
+
+    const nowMs = Date.now();
+    const createdAtMs = parseMs(callData?.createdAt);
+    const connectedAtMs = clampConnectedAtMs({
+      connectedAtMs: parseMs(callData?.connectedAt),
+      createdAtMs,
+      nowMs,
+    });
+    const durationSeconds = Math.min(
       24 * 60 * 60,
-      Math.max(0, Number(totalDurationSeconds) || 0)
+      Math.max(0, Math.floor((nowMs - connectedAtMs) / 1000))
     );
-    // Server truth: duration comes from connectedAt, and the translation flag
-    // comes from the call document, never from the request body.
-    const rawConnectedAt = callData?.connectedAt;
-    const connectedAtMs =
-      typeof rawConnectedAt?.toMillis === 'function'
-        ? rawConnectedAt.toMillis()
-        : Number(rawConnectedAt) || 0;
-    const serverDuration =
-      connectedAtMs > 0
-        ? Math.min(
-            24 * 60 * 60,
-            Math.max(0, Math.floor((Date.now() - connectedAtMs) / 1000))
-          )
-        : 0;
-    const durationSeconds = Math.max(clientDuration, serverDuration);
     const translatedCall =
-      callData != null
-        ? callData.translationEnabled === true ||
-          callData.isTranslatedCall === true
-        : !!isTranslatedCall;
-    let finalBilledMinutes = clientMinutes;
+      callData?.translationEnabled === true ||
+      callData?.isTranslatedCall === true;
+    const billCallerId = String(callData?.callerId || callerUid);
+    const callerOwnsBilling = String(callData?.callerId || '') === callerUid;
 
-    // Strict Reconciliation: Charge remaining unbilled seconds rounded up
-    if (translatedCall && durationSeconds > 0) {
-      const expectedMinutes = Math.ceil(durationSeconds / 60);
-      if (finalBilledMinutes < expectedMinutes) {
-        const unbilled = expectedMinutes - finalBilledMinutes;
-        const walletRef = firestoreDb.collection('users').doc(callerUid).collection('wallet').doc('current');
+    const billedSnap = await firestoreDb
+      .collection('call_billing_records')
+      .where('callId', '==', cleanCallId)
+      .get();
+    const alreadyBilled = billedSnap.size;
+    let finalBilledMinutes = alreadyBilled;
 
+    // Strict reconciliation: charge only the minutes the server has not
+    // already metered. A callee cannot trigger a charge against the caller.
+    if (translatedCall && callerOwnsBilling) {
+      const expectedMinutes = expectedBilledMinutes(durationSeconds);
+      const unbilled = Math.max(0, expectedMinutes - alreadyBilled);
+      if (unbilled > 0) {
+        const walletRef = firestoreDb
+          .collection('users')
+          .doc(billCallerId)
+          .collection('wallet')
+          .doc('current');
         try {
-          await firestoreDb.runTransaction(async (t) => {
+          const billedNow = await firestoreDb.runTransaction(async (t) => {
             const snap = await t.get(walletRef);
-            if (!snap.exists) return;
+            if (!snap.exists) return 0;
             const data = snap.data() || {};
             const now = new Date();
-            const trialActive = data.trialActive && (!data.trialExpiresAt || new Date(data.trialExpiresAt) > now);
+            const trialActive =
+              data.trialActive &&
+              (!data.trialExpiresAt ||
+                new Date(data.trialExpiresAt) > now);
             let newTrial = data.trialMinutes || 0;
             let newBalance = data.balanceMinutes || 0;
 
@@ -7060,31 +7080,44 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
               newBalance -= fromBal;
               toDeduct -= fromBal;
             }
+            const deducted = unbilled - toDeduct;
+            if (deducted <= 0) return 0;
 
             t.update(walletRef, {
               trialMinutes: newTrial,
               balanceMinutes: newBalance,
-              totalMinutesUsed: (data.totalMinutesUsed || 0) + (unbilled - toDeduct),
+              totalMinutesUsed: (data.totalMinutesUsed || 0) + deducted,
               updatedAt: now.toISOString(),
             });
 
-            // Ledger record
-            const billingRef = firestoreDb.collection('call_billing_records').doc();
+            // Ledger record. The heartbeat owns per-minute IDs; this is the
+            // final partial-minute reconciliation record.
+            const billingRef = firestoreDb
+              .collection('call_billing_records')
+              .doc();
             t.set(billingRef, {
               recordId: billingRef.id,
-              callId: callId || 'unknown',
-              callerId: callerUid,
+              callId: cleanCallId,
+              callerId: billCallerId,
               isTranslatedCall: true,
               durationSeconds,
-              minuteIndex: (data.totalMinutesUsed || 0) + (unbilled - toDeduct),
-              deductedAtEnd: unbilled,
+              minuteIndex: alreadyBilled + 1,
+              deductedAtEnd: deducted,
               timestamp: now.toISOString(),
             });
+            return deducted;
           });
-          finalBilledMinutes = expectedMinutes;
-          console.log(`[SaaS Billing] Reconciled and deducted ${unbilled} remaining minute(s) at call-end for ${callerUid}`);
+          finalBilledMinutes = alreadyBilled + billedNow;
+          if (billedNow > 0) {
+            console.log(
+              `[SaaS Billing] Reconciled and deducted ${billedNow} remaining minute(s) at call-end for ${billCallerId}`
+            );
+          }
         } catch (recErr) {
-          console.error('[SaaS Billing] Error during call-end minute reconciliation:', recErr.message);
+          console.error(
+            '[SaaS Billing] Error during call-end minute reconciliation:',
+            recErr.message
+          );
         }
       }
     }
@@ -7094,8 +7127,9 @@ app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
     const netProfitBdt = translatedCall ? retailBdt - (geminiCostUsd * 120.0) : 0;
 
     await summaryRef.set({
-      callId,
-      callerId: callerUid,
+      callId: cleanCallId,
+      callerId: billCallerId,
+      calleeId: callData?.calleeId || '',
       totalDurationSeconds: durationSeconds,
       totalMinutesBilled: finalBilledMinutes,
       isTranslatedCall: translatedCall,

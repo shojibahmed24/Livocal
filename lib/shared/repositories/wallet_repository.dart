@@ -253,12 +253,10 @@ class WalletRepository {
     );
   }
 
-  /// Finalizes call billing record on hang up.
+  /// Finalizes the server-side call billing record on hang-up. The relay owns
+  /// the billed-minute count; the client only identifies the call.
   Future<void> finalizeCallBilling({
     required String callId,
-    required int totalDurationSeconds,
-    required int totalMinutesBilled,
-    required bool isTranslatedCall,
   }) async {
     try {
       final currentUser = fb.FirebaseAuth.instance.currentUser;
@@ -275,9 +273,6 @@ class WalletRepository {
               },
               body: jsonEncode({
                 'callId': callId,
-                'totalDurationSeconds': totalDurationSeconds,
-                'totalMinutesBilled': totalMinutesBilled,
-                'isTranslatedCall': isTranslatedCall,
               }),
             )
             .timeout(const Duration(seconds: 8));

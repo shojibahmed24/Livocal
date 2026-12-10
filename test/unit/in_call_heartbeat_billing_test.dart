@@ -95,9 +95,6 @@ class MockWalletRepo extends WalletRepository {
   @override
   Future<void> finalizeCallBilling({
     required String callId,
-    required int totalDurationSeconds,
-    required int totalMinutesBilled,
-    required bool isTranslatedCall,
   }) async {
     lastFinalized = true;
   }
