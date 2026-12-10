@@ -227,6 +227,7 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
   }
 
   void _showDeleteAccountDialog() {
+    _deletePassword.clear();
     showAppDialog(
       context: context,
       title: AppStrings.tr(ref, 'deleteAccountTitle'),
@@ -246,7 +247,7 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
             controller: _deletePassword,
             obscureText: true,
             decoration: InputDecoration(
-              labelText: AppStrings.tr(ref, 'currentPassword'),
+              labelText: AppStrings.tr(ref, 'passwordOrCode'),
               border: const OutlineInputBorder(),
             ),
           ),

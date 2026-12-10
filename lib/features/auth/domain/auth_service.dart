@@ -247,6 +247,7 @@ class AuthController {
               'confirm': 'DELETE',
               if (currentPassword.isNotEmpty)
                 'currentPassword': currentPassword,
+              if (currentPassword.isNotEmpty) 'totpCode': currentPassword,
             }),
           )
           .timeout(const Duration(seconds: 60));

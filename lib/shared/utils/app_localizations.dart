@@ -9993,36 +9993,43 @@ class AppStrings {
   static const Map<String, Map<String, String>> _reauthValues = {
     'en': {
       'currentPassword': "Current password",
+      'passwordOrCode': "Password or authenticator code",
       'reauthRequired': "Enter your current password to continue.",
       'reauthInvalid': "That password is not correct.",
     },
     'bn': {
       'currentPassword': "বর্তমান পাসওয়ার্ড",
+      'passwordOrCode': "পাসওয়ার্ড বা authenticator কোড",
       'reauthRequired': "চালিয়ে যেতে আপনার বর্তমান পাসওয়ার্ড দিন।",
       'reauthInvalid': "পাসওয়ার্ডটি সঠিক নয়।",
     },
     'hi': {
       'currentPassword': "वर्तमान पासवर्ड",
+      'passwordOrCode': "पासवर्ड या authenticator कोड",
       'reauthRequired': "जारी रखने के लिए अपना वर्तमान पासवर्ड डालें।",
       'reauthInvalid': "वह पासवर्ड सही नहीं है।",
     },
     'ar': {
       'currentPassword': "كلمة المرور الحالية",
+      'passwordOrCode': "كلمة المرور أو رمز المصادقة",
       'reauthRequired': "أدخل كلمة المرور الحالية للمتابعة.",
       'reauthInvalid': "كلمة المرور غير صحيحة.",
     },
     'es': {
       'currentPassword': "Contraseña actual",
+      'passwordOrCode': "Contraseña o código de autenticador",
       'reauthRequired': "Introduce tu contraseña actual para continuar.",
       'reauthInvalid': "Esa contraseña no es correcta.",
     },
     'fr': {
       'currentPassword': "Mot de passe actuel",
+      'passwordOrCode': "Mot de passe ou code d'authentification",
       'reauthRequired': "Saisissez votre mot de passe actuel pour continuer.",
       'reauthInvalid': "Ce mot de passe est incorrect.",
     },
     'de': {
       'currentPassword': "Aktuelles Passwort",
+      'passwordOrCode': "Passwort oder Authenticator-Code",
       'reauthRequired': "Gib dein aktuelles Passwort ein, um fortzufahren.",
       'reauthInvalid': "Dieses Passwort ist nicht korrekt.",
     },

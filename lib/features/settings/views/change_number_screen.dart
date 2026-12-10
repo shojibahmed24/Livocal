@@ -118,6 +118,7 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
               'newPhone': phone,
               'code': code,
               'currentPassword': password,
+              'totpCode': password,
             }),
           )
           .timeout(const Duration(seconds: 30));
@@ -212,7 +213,7 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
               enabled: !_busy,
               obscureText: true,
               decoration: InputDecoration(
-                labelText: AppStrings.tr(ref, 'currentPassword'),
+                labelText: AppStrings.tr(ref, 'passwordOrCode'),
                 border: const OutlineInputBorder(),
               ),
             ),
