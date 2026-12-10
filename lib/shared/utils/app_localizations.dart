@@ -10273,12 +10273,12 @@ class AppStrings {
   /// exposes the same keys.
   /// One-line secure footer for the chat list.
   static const Map<String, Map<String, String>> _footerValues = {
-    'en': {'secureFooterNote': "Encrypted in transit · Stored securely"},
-    'bn': {'secureFooterNote': "ট্রানজিটে এনক্রিপ্টেড · নিরাপদে সংরক্ষিত"},
-    'hi': {'secureFooterNote': "ट्रांज़िट में एन्क्रिप्टेड · सुरक्षित"},
-    'ar': {'secureFooterNote': "مشفّر أثناء النقل · مخزّن بأمان"},
-    'es': {'secureFooterNote': "Cifrado en tránsito · Guardado seguro"},
-    'fr': {'secureFooterNote': "Chiffré en transit · Stocké en sécurité"},
+    'en': {'secureFooterNote': "Encrypted · Stored securely"},
+    'bn': {'secureFooterNote': "এনক্রিপ্টেড · নিরাপদে সংরক্ষিত"},
+    'hi': {'secureFooterNote': "एन्क्रिप्टेड · सुरक्षित संग्रहित"},
+    'ar': {'secureFooterNote': "مشفّر · مخزّن بأمان"},
+    'es': {'secureFooterNote': "Cifrado · Guardado seguro"},
+    'fr': {'secureFooterNote': "Chiffré · Stocké en sécurité"},
     'de': {'secureFooterNote': "Verschlüsselt · Sicher gespeichert"},
   };
 
