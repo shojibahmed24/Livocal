@@ -104,7 +104,7 @@ class _DirectDialSheetState extends ConsumerState<DirectDialSheet> {
     });
   }
 
-  void _startCall({required bool withAiTranslation}) async {
+  void _startCall() async {
     final phone = _phoneController.text.trim();
     if (phone.isEmpty) {
       showSnackBar(
@@ -154,7 +154,6 @@ class _DirectDialSheetState extends ConsumerState<DirectDialSheet> {
       caller: widget.currentUser,
       callee: targetUser,
       calleeDisplayName: calleeName,
-      forceTranslation: withAiTranslation ? true : null,
     );
   }
 
@@ -570,7 +569,7 @@ class _DirectDialSheetState extends ConsumerState<DirectDialSheet> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    onPressed: () => _startCall(withAiTranslation: true),
+                    onPressed: _startCall,
                   ),
                 ),
                 const SizedBox(width: 12),
