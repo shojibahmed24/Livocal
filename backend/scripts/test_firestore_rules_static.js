@@ -69,7 +69,8 @@ assert.ok(
   'deletedForEveryone must clear the attachment'
 );
 assert.ok(
-  rules.includes("resource.data.get('deletedForEveryone', false) != true"),
+  rules.includes("!('deletedForEveryone' in resource.data)") &&
+    rules.includes('resource.data.deletedForEveryone != true'),
   'a message tombstone cannot be edited again'
 );
 
