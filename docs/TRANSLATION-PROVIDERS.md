@@ -48,6 +48,17 @@ direct-voice only, and that 70+ languages translate.
 The only case that falls back to direct voice is when the pair has no
 supported Gemini target or the provider is not configured.
 
+## Spoken language (call routing)
+
+Each user chooses one spoken language at registration; they can change it in
+Settings and the change applies to future calls only. Calls use both profiles:
+same language family (bn/bn-IN, zh/zh-TW, pt/pt-PT) dials as a free direct
+voice call, while different languages dial with automatic Gemini translation.
+There is no in-call language picker or translation toggle. The four app
+languages without a Gemini target (`as`, `or`, `ps`, `yo`) are not offered as
+translation languages; existing users with those codes are prompted to choose
+a supported language and fall back to direct voice until they do.
+
 ## Azure specifics
 
 - One `TranslationRecognizer` per speaker direction (Azure allows a single

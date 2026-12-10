@@ -563,7 +563,7 @@ class _DirectDialSheetState extends ConsumerState<DirectDialSheet> {
                     ),
                     icon: const Icon(Icons.call_rounded, size: 20),
                     label: Text(
-                      AppStrings.tr(ref, 'voiceCallAi'),
+                      AppStrings.tr(ref, 'voiceCall'),
                       style: const TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.bold,

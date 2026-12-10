@@ -9377,6 +9377,19 @@ class AppStrings {
       'namePrompt': "कृपया अपना नाम और एक वैकल्पिक प्रोफ़ाइल फ़ोटो दें",
       'typeYourName': "अपना नाम यहाँ लिखें",
       'yourSpokenLanguage': "आपकी बोली जाने वाली भाषा",
+      'spokenLanguage': "बोली जाने वाली भाषा",
+      'languageAndCalls': "भाषा और कॉल",
+      'spokenLanguageHint':
+          "यह वह भाषा है जिसमें आप कॉल पर बोलते हैं। इसे बाद में Settings में बदल सकते हैं।",
+      'spokenLanguageRequired': "जारी रखने के लिए अपनी बोली जाने वाली भाषा चुनें।",
+      'changeSpokenLanguage': "बोली जाने वाली भाषा बदलें",
+      'spokenLanguageFutureOnly':
+          "आगे की कॉल पर लागू होगा। चालू कॉल अपरिवर्तित रहेगी।",
+      'sameLanguageFreeCall': "सीधी कॉल · मुफ़्त",
+      'autoTranslationOn': "ऑटो अनुवाद चालू",
+      'translationNotSupportedForLanguage':
+          "इस भाषा के लिए अभी AI अनुवाद उपलब्ध नहीं है। कॉल सीधे वॉइस पर चलेगी।",
+      'languageSetInProfile': "भाषा आपकी प्रोफ़ाइल में सेट है।",
       'howUseLivocal': "आप Livocal का उपयोग कैसे करेंगे?",
       'iOfferServices': "मैं सेवाएँ देता/देती हूँ",
       'iHireFreelancers': "मैं फ्रीलांसर नियुक्त करता/करती हूँ",
@@ -9482,6 +9495,19 @@ class AppStrings {
       'namePrompt': "يرجى إدخال اسمك وصورة ملف شخصي اختيارية",
       'typeYourName': "اكتب اسمك هنا",
       'yourSpokenLanguage': "لغتك المنطوقة",
+      'spokenLanguage': "اللغة المنطوقة",
+      'languageAndCalls': "اللغة والمكالمات",
+      'spokenLanguageHint':
+          "هذه هي اللغة التي تتحدث بها في المكالمات. يمكنك تغييرها لاحقًا من الإعدادات.",
+      'spokenLanguageRequired': "اختر لغتك المنطوقة للمتابعة.",
+      'changeSpokenLanguage': "تغيير اللغة المنطوقة",
+      'spokenLanguageFutureOnly':
+          "سيُطبق على المكالمات القادمة. المكالمة الحالية لن تتغير.",
+      'sameLanguageFreeCall': "مكالمة مباشرة · مجانية",
+      'autoTranslationOn': "الترجمة التلقائية مفعّلة",
+      'translationNotSupportedForLanguage':
+          "الترجمة بالذكاء الاصطناعي غير متاحة لهذه اللغة بعد. ستستخدم المكالمة الصوت المباشر.",
+      'languageSetInProfile': "اللغة مضبوطة في ملفك الشخصي.",
       'howUseLivocal': "كيف ستستخدم Livocal؟",
       'iOfferServices': "أقدم خدمات",
       'iHireFreelancers': "أوظف مستقلين",
@@ -9588,6 +9614,19 @@ class AppStrings {
       'namePrompt': "Proporciona tu nombre y una foto de perfil opcional",
       'typeYourName': "Escribe tu nombre aquí",
       'yourSpokenLanguage': "Tu idioma hablado",
+      'spokenLanguage': "Idioma hablado",
+      'languageAndCalls': "Idioma y llamadas",
+      'spokenLanguageHint':
+          "Este es el idioma que hablas en las llamadas. Puedes cambiarlo más tarde en Ajustes.",
+      'spokenLanguageRequired': "Elige tu idioma hablado para continuar.",
+      'changeSpokenLanguage': "Cambiar idioma hablado",
+      'spokenLanguageFutureOnly':
+          "Se aplica a futuras llamadas. La llamada actual no cambia.",
+      'sameLanguageFreeCall': "Llamada directa · Gratis",
+      'autoTranslationOn': "Traducción automática activada",
+      'translationNotSupportedForLanguage':
+          "La traducción con IA aún no está disponible para este idioma. La llamada usará voz directa.",
+      'languageSetInProfile': "El idioma está configurado en tu perfil.",
       'howUseLivocal': "¿Cómo usarás Livocal?",
       'iOfferServices': "Ofrezco servicios",
       'iHireFreelancers': "Contrato freelancers",
@@ -9701,6 +9740,19 @@ class AppStrings {
       'namePrompt': "Indiquez votre nom et une photo de profil facultative",
       'typeYourName': "Saisissez votre nom ici",
       'yourSpokenLanguage': "Votre langue parlée",
+      'spokenLanguage': "Langue parlée",
+      'languageAndCalls': "Langue et appels",
+      'spokenLanguageHint':
+          "C'est la langue que vous parlez pendant les appels. Vous pourrez la modifier plus tard dans les Réglages.",
+      'spokenLanguageRequired': "Choisissez votre langue parlée pour continuer.",
+      'changeSpokenLanguage': "Changer la langue parlée",
+      'spokenLanguageFutureOnly':
+          "S'applique aux futurs appels. L'appel en cours ne change pas.",
+      'sameLanguageFreeCall': "Appel direct · Gratuit",
+      'autoTranslationOn': "Traduction automatique activée",
+      'translationNotSupportedForLanguage':
+          "La traduction IA n'est pas encore disponible pour cette langue. L'appel utilisera la voix directe.",
+      'languageSetInProfile': "La langue est définie dans votre profil.",
       'howUseLivocal': "Comment allez-vous utiliser Livocal ?",
       'iOfferServices': "Je propose des services",
       'iHireFreelancers': "Je recrute des freelances",
@@ -9813,6 +9865,19 @@ class AppStrings {
       'namePrompt': "Bitte gib deinen Namen und optional ein Profilfoto an",
       'typeYourName': "Gib hier deinen Namen ein",
       'yourSpokenLanguage': "Deine gesprochene Sprache",
+      'spokenLanguage': "Gesprochene Sprache",
+      'languageAndCalls': "Sprache & Anrufe",
+      'spokenLanguageHint':
+          "Das ist die Sprache, die du in Anrufen sprichst. Du kannst sie später in den Einstellungen ändern.",
+      'spokenLanguageRequired': "Wähle deine gesprochene Sprache, um fortzufahren.",
+      'changeSpokenLanguage': "Gesprochene Sprache ändern",
+      'spokenLanguageFutureOnly':
+          "Gilt für zukünftige Anrufe. Der aktuelle Anruf bleibt unverändert.",
+      'sameLanguageFreeCall': "Direktanruf · Kostenlos",
+      'autoTranslationOn': "Automatische Übersetzung an",
+      'translationNotSupportedForLanguage':
+          "KI-Übersetzung ist für diese Sprache noch nicht verfügbar. Der Anruf verwendet direkte Sprache.",
+      'languageSetInProfile': "Die Sprache ist in deinem Profil festgelegt.",
       'howUseLivocal': "Wie wirst du Livocal nutzen?",
       'iOfferServices': "Ich biete Dienstleistungen an",
       'iHireFreelancers': "Ich stelle Freelancer ein",
