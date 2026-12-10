@@ -32,6 +32,7 @@ import {
 import { activeProvider, AzureTranslationSession, azurePairSupported, geminiLanguageCode } from './services/translation/index.js';
 import { geminiSocketOptions, preferIpv4Egress } from './services/translation/transport.js';
 import { buildProbeSetup, probeCloseState } from './services/translation/probe.js';
+import { selectTranslationTarget } from './services/translation/routing.js';
 import {
   deleteCloudinaryUrls,
   deleteMediaUrl,
@@ -13150,6 +13151,25 @@ wss.on('connection', (clientWs, req) => {
    * One recogniser per speaker direction; the translated voice comes back
    * through the SDK's `synthesizing` event as 24 kHz PCM.
    */
+  /** Sends playback frames to the listener, never back to the speaker. */
+  function sendTranslationFrame(payload) {
+    const session = sessionKey ? callBillingSessions.get(sessionKey) : null;
+    const target = selectTranslationTarget({
+      session,
+      clientWs,
+      activeCallId,
+      isOpen: (ws) => ws.readyState === WebSocket.OPEN,
+    });
+    if (!target) return false;
+    try {
+      target.send(JSON.stringify(payload));
+      return true;
+    } catch (err) {
+      console.warn(`[${clientId}] translation peer send error:`, err.message);
+      return false;
+    }
+  }
+
   async function initAzureSession() {
     if (azureSession) {
       try {
@@ -13191,24 +13211,18 @@ wss.on('connection', (clientWs, req) => {
         handleUpstreamReady();
       },
       onAudio: (buffer) => {
-        if (clientWs.readyState !== WebSocket.OPEN) return;
-        clientWs.send(
-          JSON.stringify({
-            type: 'audio_out',
-            mimeType: 'audio/pcm;rate=24000',
-            data: buffer.toString('base64'),
-          })
-        );
+        sendTranslationFrame({
+          type: 'audio_out',
+          mimeType: 'audio/pcm;rate=24000',
+          data: buffer.toString('base64'),
+        });
       },
       onTranscript: (text) => {
-        if (clientWs.readyState !== WebSocket.OPEN) return;
-        clientWs.send(
-          JSON.stringify({
-            type: 'transcript',
-            speaker: 'ai_translated',
-            text,
-          })
-        );
+        sendTranslationFrame({
+          type: 'transcript',
+          speaker: 'ai_translated',
+          text,
+        });
       },
       onPartial: () => {},
       onError: (err) => {
@@ -13357,13 +13371,14 @@ wss.on('connection', (clientWs, req) => {
             const sc = resp.serverContent;
 
             if (sc.interrupted) {
-              clientWs.send(JSON.stringify({ type: 'interrupted' }));
+              sendTranslationFrame({ type: 'interrupted' });
             }
 
             // Live Translate returns transcripts on serverContent, not on
-            // modelTurn parts. Forward both so the call screen shows the
-            // spoken line and its translation.
-            if (sc.inputTranscription?.text) {
+            // modelTurn parts. Two-phone calls only forward the translated
+            // line to the listener; the speaker's own input transcript stays
+            // local to standalone demos so the listener sees one bubble.
+            if (sc.inputTranscription?.text && !activeCallId) {
               clientWs.send(
                 JSON.stringify({
                   type: 'transcript',
@@ -13373,37 +13388,31 @@ wss.on('connection', (clientWs, req) => {
               );
             }
             if (sc.outputTranscription?.text) {
-              clientWs.send(
-                JSON.stringify({
-                  type: 'transcript',
-                  speaker: 'ai_translated',
-                  text: sc.outputTranscription.text,
-                })
-              );
+              sendTranslationFrame({
+                type: 'transcript',
+                speaker: 'ai_translated',
+                text: sc.outputTranscription.text,
+              });
             }
 
             if (sc.modelTurn && sc.modelTurn.parts) {
               for (const part of sc.modelTurn.parts) {
                 // Translated Audio output (24kHz PCM16)
                 if (part.inlineData && part.inlineData.mimeType?.startsWith('audio/pcm')) {
-                  clientWs.send(
-                    JSON.stringify({
-                      type: 'audio_out',
-                      mimeType: part.inlineData.mimeType,
-                      data: part.inlineData.data, // base64
-                    })
-                  );
+                  sendTranslationFrame({
+                    type: 'audio_out',
+                    mimeType: part.inlineData.mimeType,
+                    data: part.inlineData.data, // base64
+                  });
                 }
 
                 // Subtitle transcripts (what AI translated or transcribed)
                 if (part.text) {
-                  clientWs.send(
-                    JSON.stringify({
-                      type: 'transcript',
-                      speaker: 'ai_translated',
-                      text: part.text,
-                    })
-                  );
+                  sendTranslationFrame({
+                    type: 'transcript',
+                    speaker: 'ai_translated',
+                    text: part.text,
+                  });
                 }
               }
             }
