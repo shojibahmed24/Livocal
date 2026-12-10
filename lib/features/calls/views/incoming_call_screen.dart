@@ -147,10 +147,9 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
   }
 
   Future<void> _openSetupSheet() async {
-    final isBrowserRoom = ref.read(callControllerProvider).isBrowserRoom;
     await showCallSetupSheet(
       context,
-      interactive: !isBrowserRoom,
+      interactive: false,
       initialTranslationEnabled: _answerWithTranslation,
       onTranslationChanged: (value) {
         if (!mounted) return;
