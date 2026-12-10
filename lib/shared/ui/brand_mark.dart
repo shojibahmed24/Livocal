@@ -50,15 +50,15 @@ class _BrandMarkPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    // Normalized from the official 600px tile inside the splash artwork.
+    // Normalized from the official mark: L + a separated side voice dot.
     final stem = Rect.fromLTWH(
-      w * 0.3250,
+      w * 0.2433,
       h * 0.2700,
       w * 0.1467,
       h * 0.4567,
     );
     final bar = Rect.fromLTWH(
-      w * 0.3250,
+      w * 0.2433,
       h * 0.5800,
       w * 0.3467,
       h * 0.1467,
@@ -68,7 +68,7 @@ class _BrandMarkPainter extends CustomPainter {
 
     if (showDot) {
       canvas.drawCircle(
-        Offset(w * 0.7283, h * 0.6683),
+        Offset(w * 0.6883, h * 0.6534),
         w * 0.0683,
         paint,
       );
