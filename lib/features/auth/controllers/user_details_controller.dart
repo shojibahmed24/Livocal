@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
 import 'package:livocal/features/auth/views/create_password.dart';
+import 'package:livocal/features/calls/repositories/call_repository.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/utils/abc.dart';
@@ -113,6 +115,23 @@ class UserDetailsController extends StateNotifier<File?> {
         icon: Icons.wifi_off_rounded,
         iconColor: Theme.of(context).colorScheme.error,
         contentText: errorMsg,
+        actions: [
+          AppDialogAction(
+            label: 'OK',
+            isPrimary: true,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      );
+    }
+
+    if (!CallRepository.hasExplicitLanguage()) {
+      return showAppDialog(
+        context: context,
+        title: 'Language required',
+        icon: Icons.translate_rounded,
+        iconColor: AppColors.primary,
+        contentText: AppStrings.tr(ref, 'spokenLanguageRequired'),
         actions: [
           AppDialogAction(
             label: 'OK',

@@ -9,6 +9,7 @@ Future<CallLanguage?> showUniversalLanguagePicker(
   BuildContext context, {
   required String title,
   required String selectedCode,
+  List<CallLanguage>? languages,
 }) {
   return showModalBottomSheet<CallLanguage>(
     context: context,
@@ -17,6 +18,7 @@ Future<CallLanguage?> showUniversalLanguagePicker(
     builder: (ctx) => _UniversalLanguagePickerSheet(
       title: title,
       selectedCode: selectedCode,
+      languages: languages,
     ),
   );
 }
@@ -24,10 +26,12 @@ Future<CallLanguage?> showUniversalLanguagePicker(
 class _UniversalLanguagePickerSheet extends StatefulWidget {
   final String title;
   final String selectedCode;
+  final List<CallLanguage>? languages;
 
   const _UniversalLanguagePickerSheet({
     required this.title,
     required this.selectedCode,
+    this.languages,
   });
 
   @override
@@ -50,8 +54,9 @@ class _UniversalLanguagePickerSheetState
   Widget build(BuildContext context) {
     final colorTheme = Theme.of(context).custom.colorTheme;
     final langCode = Localizations.localeOf(context).languageCode;
-    final filtered = CallLanguageRegistry.search(_query);
-    final popular = CallLanguageRegistry.popularLanguages;
+    final source = widget.languages ?? CallLanguageRegistry.allLanguages;
+    final filtered = CallLanguageRegistry.searchIn(source, _query);
+    final popular = source.where((l) => l.isPopular).toList();
 
     return DraggableScrollableSheet(
       initialChildSize: 0.82,

@@ -73,5 +73,11 @@ void main() {
       expect(settings.isSameLanguage, isTrue);
       expect(settings.isEffectivelyTranslated, isFalse);
     });
+
+    test('Explicit spoken language persists locally', () async {
+      await CallRepository.setMyLanguageCode('bn', isExplicit: true);
+      expect(CallRepository.hasExplicitLanguage(), isTrue);
+      expect(CallRepository.getMyLanguageCode(), 'bn');
+    });
   });
 }

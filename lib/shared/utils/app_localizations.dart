@@ -9136,6 +9136,17 @@ class AppStrings {
       'namePrompt': "Please provide your name and an optional profile photo",
       'typeYourName': "Type your name here",
       'yourSpokenLanguage': "Your spoken language",
+      'spokenLanguageHint':
+          "This is the language you speak on calls. You can change it later in Settings.",
+      'spokenLanguageRequired': "Choose your spoken language to continue.",
+      'changeSpokenLanguage': "Change spoken language",
+      'spokenLanguageFutureOnly':
+          "Applies to future calls. The current call is unchanged.",
+      'sameLanguageFreeCall': "Direct call · Free",
+      'autoTranslationOn': "Auto translation on",
+      'translationNotSupportedForLanguage':
+          "AI translation is not available for this language yet. The call will use direct voice.",
+      'languageSetInProfile': "Language is set in your profile.",
       'howUseLivocal': "How will you use Livocal?",
       'iOfferServices': "I offer services",
       'iHireFreelancers': "I hire freelancers",
@@ -9244,6 +9255,17 @@ class AppStrings {
       'namePrompt': "আপনার নাম এবং (ঐচ্ছিক) একটি প্রোফাইল ছবি দিন",
       'typeYourName': "এখানে আপনার নাম লিখুন",
       'yourSpokenLanguage': "আপনার কথ্য ভাষা",
+      'spokenLanguageHint':
+          "এটি সেই ভাষা যা আপনি কলের সময় বলেন। পরে Settings থেকে বদলাতে পারবেন।",
+      'spokenLanguageRequired': "চালিয়ে যেতে আপনার কথ্য ভাষা বেছে নিন।",
+      'changeSpokenLanguage': "কথ্য ভাষা পরিবর্তন করুন",
+      'spokenLanguageFutureOnly':
+          "পরের কল থেকে প্রযোজ্য হবে। চলমান কল অপরিবর্তিত থাকবে।",
+      'sameLanguageFreeCall': "সরাসরি কল · ফ্রি",
+      'autoTranslationOn': "অটো অনুবাদ চালু",
+      'translationNotSupportedForLanguage':
+          "এই ভাষায় এখনো এআই অনুবাদ নেই। কলটি সরাসরি ভয়েসে চলবে।",
+      'languageSetInProfile': "ভাষা আপনার প্রোফাইলে সেট করা আছে।",
       'howUseLivocal': "আপনি কীভাবে Livocal ব্যবহার করবেন?",
       'iOfferServices': "আমি সেবা দিই",
       'iHireFreelancers': "আমি ফ্রিল্যান্সার নিয়োগ করি",

@@ -45,6 +45,34 @@ class _UserProfileCreationPageState
   final _focusNode = FocusNode();
   String _accountType = 'freelancer';
   bool _ageConfirmed = false;
+  bool _languageConfirmed = CallRepository.hasExplicitLanguage();
+
+  Future<void> _openSpokenLanguagePicker() async {
+    final currentCode = CallRepository.getMyLanguageCode();
+    final picked = await showUniversalLanguagePicker(
+      context,
+      title: AppStrings.tr(ref, 'selectYourSpokenLanguage'),
+      selectedCode: currentCode,
+      languages: CallLanguageRegistry.translatableLanguages,
+    );
+    if (picked == null) return;
+    final synced = await CallRepository.setMyLanguageCode(
+      picked.code,
+      isExplicit: true,
+    );
+    if (!mounted) return;
+    setState(() => _languageConfirmed = true);
+    if (!synced) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppStrings.tr(ref, 'languagePreferenceSavedLocally'),
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -375,36 +403,7 @@ class _UserProfileCreationPageState
                   padding: const EdgeInsets.symmetric(horizontal: 24.0),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(12),
-                    onTap: () async {
-                      final currentCode = CallRepository.getMyLanguageCode();
-                      final picked = await showUniversalLanguagePicker(
-                        context,
-                        title: AppStrings.tr(
-                          ref,
-                          'selectYourSpokenLanguage',
-                        ),
-                        selectedCode: currentCode,
-                      );
-                      if (picked != null) {
-                        final synced = await CallRepository.setMyLanguageCode(
-                            picked.code,
-                            isExplicit: true);
-                        if (!synced && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                AppStrings.tr(
-                                  ref,
-                                  'languagePreferenceSavedLocally',
-                                ),
-                              ),
-                              duration: const Duration(seconds: 3),
-                            ),
-                          );
-                        }
-                        if (mounted) setState(() {});
-                      }
-                    },
+                    onTap: _openSpokenLanguagePicker,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 12),
@@ -439,6 +438,14 @@ class _UserProfileCreationPageState
                                   style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13.5),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  AppStrings.tr(ref, 'spokenLanguageHint'),
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: Colors.grey,
+                                  ),
                                 ),
                               ],
                             ),
@@ -505,10 +512,21 @@ class _UserProfileCreationPageState
                     vertical: 20,
                   ),
                   child: Opacity(
-                    opacity: _ageConfirmed ? 1 : 0.5,
+                    opacity: (_ageConfirmed && _languageConfirmed) ? 1 : 0.5,
                     child: GreenElevatedButton(
                       onPressed: () {
                         if (!_ageConfirmed) return;
+                        if (!_languageConfirmed) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                AppStrings.tr(ref, 'spokenLanguageRequired'),
+                              ),
+                            ),
+                          );
+                          _openSpokenLanguagePicker();
+                          return;
+                        }
                         ref
                             .read(userDetailsControllerProvider.notifier)
                             .onNextBtnPressed(

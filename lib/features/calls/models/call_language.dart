@@ -783,10 +783,13 @@ class CallLanguageRegistry {
     );
   }
 
-  static List<CallLanguage> search(String query) {
+  static List<CallLanguage> search(String query) =>
+      searchIn(allLanguages, query);
+
+  static List<CallLanguage> searchIn(List<CallLanguage> source, String query) {
     final q = query.trim().toLowerCase();
-    if (q.isEmpty) return allLanguages;
-    return allLanguages.where((lang) {
+    if (q.isEmpty) return source;
+    return source.where((lang) {
       return lang.englishName.toLowerCase().contains(q) ||
           lang.nativeName.toLowerCase().contains(q) ||
           lang.code.toLowerCase().contains(q) ||
