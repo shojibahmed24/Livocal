@@ -12,6 +12,7 @@ import 'package:livocal/features/calls/repositories/call_repository.dart';
 import 'package:livocal/features/calls/views/calls_tab.dart';
 import 'package:livocal/features/calls/views/dialer_tab.dart';
 import 'package:livocal/features/calls/views/incoming_call_screen.dart';
+import 'package:livocal/features/calls/views/widgets/spoken_language_gate.dart';
 import 'package:livocal/features/calls/services/call_kit_service.dart';
 import 'package:livocal/features/calls/services/ringtone_manager.dart';
 import 'package:livocal/features/chat/models/attachement.dart';
@@ -346,6 +347,14 @@ class _HomePageState extends ConsumerState<HomePage>
         ),
       );
     });
+
+    if (CallRepository.needsSpokenLanguageSetup()) {
+      Future<void>.delayed(const Duration(seconds: 1), () {
+        if (mounted) {
+          ensureSpokenLanguage(context);
+        }
+      });
+    }
 
     super.initState();
   }

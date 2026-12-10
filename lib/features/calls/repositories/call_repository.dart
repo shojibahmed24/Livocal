@@ -52,6 +52,26 @@ class CallRepository {
     return CallLanguageRegistry.getDeviceLocaleCode();
   }
 
+  /// True when the code has a Gemini Live Translate target.
+  static bool isTranslatableLanguage(String code) {
+    final normalized = code.trim().toLowerCase();
+    if (normalized.isEmpty) return false;
+    final base = normalized.split('-').first;
+    return CallLanguageRegistry.translatableLanguages.any(
+      (language) =>
+          language.code.toLowerCase() == normalized ||
+          language.bcp47.toLowerCase() == normalized ||
+          language.code.toLowerCase() == base ||
+          language.bcp47.toLowerCase() == base,
+    );
+  }
+
+  /// Existing users must confirm a supported spoken language before a call.
+  static bool needsSpokenLanguageSetup() {
+    if (!hasExplicitLanguage()) return true;
+    return !isTranslatableLanguage(getMyLanguageCode());
+  }
+
   static Future<bool> setMyLanguageCode(String code,
       {bool isExplicit = true}) async {
     await SharedPref.instance.setString(prefMyLang, code);

@@ -79,5 +79,15 @@ void main() {
       expect(CallRepository.hasExplicitLanguage(), isTrue);
       expect(CallRepository.getMyLanguageCode(), 'bn');
     });
+
+    test('Unsupported saved languages require setup', () async {
+      await CallRepository.setMyLanguageCode('as', isExplicit: true);
+      expect(CallRepository.needsSpokenLanguageSetup(), isTrue);
+      expect(CallRepository.isTranslatableLanguage('as'), isFalse);
+      expect(CallRepository.isTranslatableLanguage('bn-IN'), isTrue);
+
+      await CallRepository.setMyLanguageCode('bn', isExplicit: true);
+      expect(CallRepository.needsSpokenLanguageSetup(), isFalse);
+    });
   });
 }

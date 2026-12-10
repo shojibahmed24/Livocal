@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/calls/models/call_language.dart';
 import 'package:livocal/features/calls/repositories/call_repository.dart';
 import 'package:livocal/features/calls/views/outgoing_call_screen.dart';
+import 'package:livocal/features/calls/views/widgets/spoken_language_gate.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/repositories/firebase_firestore.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 
 /// Smart routing entry point for all outgoing calls.
 ///
@@ -18,10 +20,10 @@ Future<void> initiateSmartCall(
   required User callee,
   required String calleeDisplayName,
 }) async {
-  var callerLangCode = caller.spokenLanguage.trim();
-  if (callerLangCode.isEmpty) {
-    callerLangCode = CallRepository.getMyLanguageCode();
-  }
+  final confirmedMyLang = await ensureSpokenLanguage(context);
+  if (!context.mounted || confirmedMyLang == null) return;
+
+  var callerLangCode = confirmedMyLang;
   if (callerLangCode.isEmpty) {
     callerLangCode = 'bn';
   }
@@ -50,10 +52,24 @@ Future<void> initiateSmartCall(
         CallLanguageRegistry.inferLanguageFromPhone(callee.phone);
   }
 
-  final translate = CallRepository.resolveCallTranslation(
-    callerLangCode,
-    calleeLangCode,
-  );
+  final canTranslate =
+      CallRepository.isTranslatableLanguage(callerLangCode) &&
+          CallRepository.isTranslatableLanguage(calleeLangCode);
+  final translate = canTranslate &&
+      CallRepository.resolveCallTranslation(
+        callerLangCode,
+        calleeLangCode,
+      );
+
+  if (!canTranslate && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          AppStrings.ctx(context, 'translationNotSupportedForLanguage'),
+        ),
+      ),
+    );
+  }
 
   if (!context.mounted) return;
   Navigator.of(context).push(
