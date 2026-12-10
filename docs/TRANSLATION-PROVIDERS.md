@@ -1,11 +1,15 @@
 # Translation providers (voice-to-voice)
 
-The relay can run on two engines. Switching is an environment change, not a
-code change.
+Gemini 4 Live Translate is the product engine. Azure is dormant and opt-in
+only, so a stale `TRANSLATION_PROVIDER=azure` from an old deployment does not
+switch calls back to Microsoft.
 
 ```
-TRANSLATION_PROVIDER=azure   # default
-TRANSLATION_PROVIDER=gemini  # the previous Gemini Live path
+TRANSLATION_PROVIDER=gemini   # default
+
+# Azure only when explicitly enabled:
+TRANSLATION_PROVIDER=azure
+AZURE_TRANSLATION_ENABLED=true
 ```
 
 Both implementations live in the repo at the same time:
@@ -13,8 +17,11 @@ Both implementations live in the repo at the same time:
 ```
 backend/services/translation/
   index.js      provider switch + status
-  languages.js  app language code -> Azure locale + neural voice
-  azure.js      Azure Speech Translation session (voice in -> voice out)
+  languages.js  app language code -> Gemini target + Azure locale
+  azure.js      Azure Speech Translation session (dormant)
+  transport.js  IPv4-first Gemini socket (1007 workaround)
+  routing.js    translated audio -> peer socket
+  probe.js      one-shot Gemini handshake smoke test
 backend/server.js  /ws/live-call  (protocol identical for both providers)
 ```
 
@@ -30,15 +37,16 @@ backend/server.js  /ws/live-call  (protocol identical for both providers)
 
 ## Any two languages
 
-The app registry has 72 languages. Azure covers 25 of them directly; for
-every other pair the relay automatically starts a **Gemini Live** session
-instead of dropping to direct voice (`services/translation/index.js →
-providerForPair`). Gemini target codes are normalised (e.g. `bn-IN → bn`,
-`zh-TW → zh`, `tl → fil`, `no → nb`). Run `npm run test:languages` to verify
-that every app language still has a target and that the sample pairs resolve.
+The app registry has 76 languages. 72 resolve to a documented Gemini 4 Live
+Translate target; the remaining four (`as`, `or`, `ps`, `yo`) are direct-voice
+only because Gemini has no target for them. Gemini codes are exact:
+`bn-IN → bn`, `zh → zh-Hans`, `zh-TW → zh-Hant`, `pt → pt-BR`,
+`pt-PT → pt-PT`, `tl → fil`, `no → no`. Run `npm run test:languages` to verify
+that every app language is either mapped to a supported target or explicitly
+direct-voice only, and that 70+ languages translate.
 
-The only case that still falls back to direct voice is when neither Azure nor
-Gemini is configured for that pair.
+The only case that falls back to direct voice is when the pair has no
+supported Gemini target or the provider is not configured.
 
 ## Azure specifics
 

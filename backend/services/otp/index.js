@@ -197,8 +197,6 @@ export async function sendOtp({ firestore, phone: rawPhone }) {
     );
   });
 
-  consumeGlobalQuota();
-
   const text = `Livocal verification code: ${code}. Valid 5 minutes. Never share it.`;
   try {
     await deliver(provider, phone, text);
@@ -258,35 +256,51 @@ export async function consumeOtp({ firestore, phone: rawPhone, code }) {
 
   const ref = firestore.collection(OTP_COLLECTION).doc(phoneDocId(phone));
   const now = Date.now();
+  let outcome = 'ok';
 
   await firestore.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) {
-      throw otpError('OTP_EXPIRED', 400, 'Invalid or expired code.');
+      outcome = 'missing';
+      return;
     }
     const data = snap.data() || {};
     const expiresAt = data.expiresAt?.toMillis?.() || 0;
     if (!expiresAt || expiresAt < now) {
       tx.delete(ref);
-      throw otpError('OTP_EXPIRED', 400, 'Invalid or expired code.');
+      outcome = 'expired';
+      return;
     }
     const attempts = Number(data.attempts || 0);
     if (attempts >= OTP_MAX_ATTEMPTS) {
-      throw otpError(
-        'OTP_LOCKED',
-        429,
-        'Too many attempts. Request a new code.'
-      );
+      outcome = 'locked';
+      return;
     }
     if (!safeEqualHex(data.codeHash, hashCode(phone, cleanCode))) {
       tx.update(ref, {
         attempts: attempts + 1,
         updatedAt: Timestamp.fromMillis(now),
       });
-      throw otpError('OTP_INVALID', 400, 'Invalid or expired code.');
+      outcome = 'invalid';
+      return;
     }
     tx.delete(ref);
+    outcome = 'ok';
   });
+
+  if (outcome === 'missing' || outcome === 'expired') {
+    throw otpError('OTP_EXPIRED', 400, 'Invalid or expired code.');
+  }
+  if (outcome === 'locked') {
+    throw otpError(
+      'OTP_LOCKED',
+      429,
+      'Too many attempts. Request a new code.'
+    );
+  }
+  if (outcome === 'invalid') {
+    throw otpError('OTP_INVALID', 400, 'Invalid or expired code.');
+  }
 
   return phone;
 }

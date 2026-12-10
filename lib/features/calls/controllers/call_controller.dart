@@ -2222,7 +2222,7 @@ class CallController extends StateNotifier<CallControllerState> {
 
     _geminiTranslator.sendCallEnded();
     await _webrtcClient.endCall();
-    await _geminiTranslator.disconnect();
+    await _geminiTranslator.disconnect(endCall: true);
     await _audioPipeline.dispose();
     _isAudioEngineRunning = false;
     _currentRunningCallId = null;

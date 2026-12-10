@@ -1911,12 +1911,18 @@ app.post(
 
       const valid = await verifyPassword(password, data.passwordHash);
       if (!valid) {
-        const attempts = Number(data.failedAttempts || 0) + 1;
-        const next = nextPasswordFailureState(attempts);
-        await ref.set(
-          { ...next, updatedAt: new Date().toISOString() },
-          { merge: true }
-        );
+        const next = await firestoreDb.runTransaction(async (t) => {
+          const latestSnap = await t.get(ref);
+          const latest = latestSnap.exists ? latestSnap.data() : {};
+          const attempts = Number(latest.failedAttempts || 0) + 1;
+          const state = nextPasswordFailureState(attempts);
+          t.set(
+            ref,
+            { ...state, updatedAt: new Date().toISOString() },
+            { merge: true }
+          );
+          return state;
+        });
         if (next.lockedUntil) {
           return res.status(429).json({
             error: 'PASSWORD_LOCKED',
@@ -12015,10 +12021,17 @@ const callBillingSessions = new Map();
 // Callees can finish Gemini setup before the caller's async billing session is
 // registered. Hold their socket until the caller's persistent session exists.
 const pendingCalleeSockets = new Map();
+// A callee that is already linked to a live session. Kept separately so a
+// caller reconnect can re-adopt the still-connected callee.
+const linkedCalleeSockets = new Map();
 
 function finalizeBillingSession(key) {
   if (!key) return;
   pendingCalleeSockets.delete(key);
+  const linked = linkedCalleeSockets.get(key);
+  if (!linked || linked.readyState !== WebSocket.OPEN) {
+    linkedCalleeSockets.delete(key);
+  }
   const session = callBillingSessions.get(key);
   if (session) {
     if (session.disconnectTimer) {
@@ -12082,7 +12095,7 @@ function sanitizeLanguage(lang, fallback) {
       ? rawEnglish
       : fallback.englishName;
     const rawNative = typeof lang.nativeName === 'string' ? lang.nativeName.replace(/[\r\n\t]/g, ' ').trim() : '';
-    const nativeName = (rawNative.length > 0 && rawNative.length <= 40)
+    const nativeName = (rawNative.length > 0 && rawNative.length <= 40 && !/[{}[\]<>]/.test(rawNative))
       ? rawNative
       : fallback.nativeName;
     const rawHint = typeof lang.speechStyleHint === 'string' ? lang.speechStyleHint.replace(/[\r\n\t]/g, ' ').trim() : '';
@@ -12112,7 +12125,7 @@ Translate every utterance you hear into ${target.englishName} (${target.nativeNa
 }
 
 wss.on('connection', (clientWs, req) => {
-  const clientIp = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+  const clientIp = requestClientIp(req) || req.socket.remoteAddress || 'unknown';
 
   // Per-IP Connection Limiting (Pre-auth socket flood protection)
   const currentIpCount = ipWsConnections.get(clientIp) || 0;
@@ -12236,6 +12249,15 @@ wss.on('connection', (clientWs, req) => {
         if (session) {
           if (session.clientWs === clientWs) {
             session.clientWs = null;
+            if (session.calleeWs && session.calleeWs.readyState === WebSocket.OPEN) {
+              session.calleeWs.send(
+                JSON.stringify({
+                  type: 'error',
+                  code: 'PEER_TRANSLATION_PAUSED',
+                  message: 'The other participant paused live translation. Call continues with direct voice.',
+                })
+              );
+            }
             if (!session.disconnectTimer) {
               console.log(`[${clientId}] Caller disconnected mid-call for ${sessionKey}. Starting 45s reconnect grace timer.`);
               session.disconnectTimer = setTimeout(() => {
@@ -12245,12 +12267,24 @@ wss.on('connection', (clientWs, req) => {
             }
           } else if (session.calleeWs === clientWs) {
             session.calleeWs = null;
+            if (session.clientWs && session.clientWs.readyState === WebSocket.OPEN) {
+              session.clientWs.send(
+                JSON.stringify({
+                  type: 'error',
+                  code: 'PEER_DISCONNECTED',
+                  message: 'The other participant disconnected. Call continues with direct voice.',
+                })
+              );
+            }
             console.log(`[${clientId}] Callee disconnected for ${sessionKey}. Caller billing session unaffected.`);
           }
         }
       }
       if (pendingCalleeSockets.get(sessionKey) === clientWs) {
         pendingCalleeSockets.delete(sessionKey);
+      }
+      if (linkedCalleeSockets.get(sessionKey) === clientWs) {
+        linkedCalleeSockets.delete(sessionKey);
       }
     }
 
@@ -12353,7 +12387,11 @@ wss.on('connection', (clientWs, req) => {
         isSetupInProgress = true;
 
         // REDACT TOKEN IN LOGS (Prevents credential leakage in server console)
-        const sanitizedMsg = { ...msg, token: msg.token ? '[REDACTED]' : undefined };
+        const sanitizedMsg = {
+          ...msg,
+          token: msg.token ? '[REDACTED]' : undefined,
+          appCheckToken: msg.appCheckToken ? '[REDACTED]' : undefined,
+        };
         console.log(`[${clientId}] Received setup handshake:`, sanitizedMsg);
 
         // Authenticate strictly via Firebase ID Token (Bearer header or msg.token)
@@ -12515,6 +12553,25 @@ wss.on('connection', (clientWs, req) => {
         const candidateCallId = typeof msg.callId === 'string' && msg.callId.trim().length > 0 ? msg.callId.trim() : null;
         let localIsCallee = false;
         let localIsCaller = true;
+
+        // `standalone_` keys are server-generated for interpreter demos. A
+        // client must never be able to create a call document with that prefix
+        // and hijack a standalone session.
+        if (candidateCallId && candidateCallId.startsWith('standalone_')) {
+          console.warn(`[${clientId}] Rejected reserved callId prefix from user ${authenticatedUid}`);
+          if (clientWs.readyState === WebSocket.OPEN) {
+            clientWs.send(
+              JSON.stringify({
+                type: 'error',
+                code: 'INVALID_CALL_ID',
+                message: 'No active call session found for the provided callId.',
+              })
+            );
+            clientWs.close(4404, 'INVALID_CALL_ID');
+          }
+          isSetupInProgress = false;
+          return;
+        }
 
         if (candidateCallId) {
           if (!firestoreDb) {
@@ -12806,6 +12863,9 @@ wss.on('connection', (clientWs, req) => {
         }
         finalizeBillingSession(sessionKey);
         cleanup(1000);
+        try {
+          clientWs.close(1000, 'Call ended');
+        } catch (_) {}
         return;
       }
     } catch (e) {
@@ -12856,6 +12916,7 @@ wss.on('connection', (clientWs, req) => {
       // INITIAL CALL CONNECTION PATH:
       // Immediately deduct minute 1 upfront for CALLER only (Standard Telecom model: 0s-59s billed on connect)
       (async () => {
+        let persistentSession = null;
         try {
           const walletRef = firestoreDb.collection('users').doc(authenticatedUid).collection('wallet').doc('current');
           const billingRates = billingRatesFromPacks(await getBillingPacks());
@@ -12930,7 +12991,7 @@ wss.on('connection', (clientWs, req) => {
           console.log(`[${clientId}] [SaaS Relay Metering] Upfront minute 1 deducted from caller ${authenticatedUid}. Remaining: ${deductionResult.remainingMinutes}`);
 
           // Initialize persistent billing session
-          const persistentSession = {
+          persistentSession = {
             callId: activeCallId,
             sessionKey,
             callerUid: authenticatedUid,
@@ -12948,6 +13009,13 @@ wss.on('connection', (clientWs, req) => {
           // Server-Side 60s Minute Metering Interval anchored to callId
           persistentSession.meteringInterval = setInterval(async () => {
             try {
+              if (!persistentSession.clientWs ||
+                  persistentSession.clientWs.readyState !== WebSocket.OPEN) {
+                console.log(
+                  `[${persistentSession.sessionKey}] Skipping metering: caller socket not connected`
+                );
+                return;
+              }
               const walletDocRef = firestoreDb.collection('users').doc(authenticatedUid).collection('wallet').doc('current');
               const rates = persistentSession.rates || billingRatesFromPacks(await getBillingPacks());
               const result = await firestoreDb.runTransaction(async (t) => {
@@ -13090,6 +13158,17 @@ wss.on('connection', (clientWs, req) => {
             console.log(`[${clientId}] Linked waiting callee to billing session ${sessionKey}`);
           }
           pendingCalleeSockets.delete(sessionKey);
+          const linkedCallee = linkedCalleeSockets.get(sessionKey);
+          if (linkedCallee && linkedCallee.readyState === WebSocket.OPEN) {
+            persistentSession.calleeWs = linkedCallee;
+          }
+          if (persistentSession.clientWs.readyState !== WebSocket.OPEN) {
+            console.warn(
+              `[${clientId}] Caller closed during billing init; finalizing ${sessionKey}`
+            );
+            finalizeBillingSession(sessionKey);
+            return;
+          }
 
           if (clientWs.readyState === WebSocket.OPEN) {
             clientWs.send(
@@ -13140,15 +13219,16 @@ wss.on('connection', (clientWs, req) => {
             );
             clientWs.close(4402, 'METERING_ERROR');
           }
-          if (persistentSession.calleeWs && persistentSession.calleeWs.readyState === WebSocket.OPEN) {
-            persistentSession.calleeWs.send(
+          const failedCallee = persistentSession?.calleeWs;
+          if (failedCallee && failedCallee.readyState === WebSocket.OPEN) {
+            failedCallee.send(
               JSON.stringify({
                 type: 'error',
                 code: 'METERING_ERROR',
                 message: 'Caller billing verification failed. Session ended.',
               })
             );
-            persistentSession.calleeWs.close(4402, 'METERING_ERROR');
+            failedCallee.close(4402, 'METERING_ERROR');
           }
           finalizeBillingSession(sessionKey);
           cleanup();
@@ -13157,6 +13237,7 @@ wss.on('connection', (clientWs, req) => {
       })();
     }
   } else if (isCallee) {
+    linkedCalleeSockets.set(sessionKey, clientWs);
     if (existingBillingSession) {
       existingBillingSession.calleeWs = clientWs;
       console.log(`[${clientId}] [SaaS Relay Metering] Callee ${authenticatedUid} linked to active call session ${sessionKey}.`);
@@ -13507,7 +13588,7 @@ wss.on('connection', (clientWs, req) => {
                 message: `Gemini upstream closed (${code}: ${reasonText})`,
               })
             );
-            clientWs.close(1000, 'Upstream closed');
+            clientWs.close(1011, 'Upstream closed');
           } catch (e) {}
         }
         cleanup();

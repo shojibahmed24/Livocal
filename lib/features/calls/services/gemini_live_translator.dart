@@ -384,7 +384,12 @@ CRITICAL OPERATING RULES:
                       callId: _callId);
                   return;
                 }
-              } else if (code == 1000) {
+              } else if (code == 1000 ||
+                  code == 4408 ||
+                  code == 4409 ||
+                  code == 4429) {
+                // Clean end, duration cap, multi-device eviction or global
+                // session cap: reconnect would bypass the limit.
                 _stateController.add(GeminiLiveState.disconnected);
               } else {
                 _triggerReconnect();
@@ -942,7 +947,7 @@ CRITICAL OPERATING RULES:
     } catch (_) {}
   }
 
-  Future<void> disconnect() async {
+  Future<void> disconnect({bool endCall = false}) async {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
     _relayTranscriptTimer?.cancel();
@@ -959,7 +964,10 @@ CRITICAL OPERATING RULES:
     _wsSubscription = null;
     try {
       if (_ws != null) {
-        await _ws?.close(1000, 'Call Ended');
+        await _ws?.close(
+          endCall ? 1000 : 4001,
+          endCall ? 'Call Ended' : 'Translation Paused',
+        );
       }
     } catch (e, st) {
       debugPrint('[GeminiLiveTranslator] _ws.close error: $e\n$st');
