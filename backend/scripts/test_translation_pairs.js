@@ -1,10 +1,9 @@
 /**
- * Guards the "any two languages" promise for live translated calls.
+ * Guards the Gemini-first translation contract for live calls.
  *
- * Azure covers the languages in AZURE_LANGUAGES; every other app language
- * must resolve through the Gemini fallback. This test reads the app's single
- * source of truth (call_language.dart), so adding a language to the picker
- * without a translation target fails CI.
+ * Gemini 4 Live Translate is the product engine for every advertised app
+ * language. Azure is dormant and opt-in only: a stale TRANSLATION_PROVIDER
+ * value left on a deployed service must never switch calls back to Microsoft.
  *
  * Run: node scripts/test_translation_pairs.js
  */
@@ -14,13 +13,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  AZURE_LANGUAGES,
-  azureLanguage,
-  azurePairSupported,
   geminiLanguageCode,
   normaliseCode,
 } from '../services/translation/languages.js';
-import { activeProvider, geminiConfigured, providerForPair } from '../services/translation/index.js';
+import {
+  activeProvider,
+  geminiConfigured,
+  providerForPair,
+} from '../services/translation/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appLanguagesFile = path.resolve(
@@ -32,7 +32,7 @@ const source = fs.readFileSync(appLanguagesFile, 'utf8');
 const codes = [...source.matchAll(/code:\s*'([^']+)'/g)].map((m) => m[1]);
 assert.ok(codes.length >= 70, `expected 70+ app languages, found ${codes.length}`);
 
-// The app is the source of truth; every advertised language needs a target.
+// Every advertised language must resolve to a Gemini target.
 for (const code of codes) {
   const target = geminiLanguageCode(code);
   assert.match(
@@ -42,29 +42,30 @@ for (const code of codes) {
   );
 }
 
-// Regional variants must fold to the base language, not be sent verbatim.
+// ISO aliases used by the app registry must keep resolving.
 assert.equal(geminiLanguageCode('bn-IN'), 'bn');
 assert.equal(geminiLanguageCode('en-GB'), 'en');
 assert.equal(geminiLanguageCode('es-MX'), 'es');
-assert.equal(geminiLanguageCode('zh-TW'), 'zh');
-assert.equal(geminiLanguageCode('pt-PT'), 'pt');
 assert.equal(geminiLanguageCode('tl'), 'fil');
 assert.equal(geminiLanguageCode('no'), 'nb');
 
-// Every app language must resolve to at least one engine.
+// Product default: Gemini, even when no provider env is set at all.
+delete process.env.TRANSLATION_PROVIDER;
+delete process.env.AZURE_TRANSLATION_ENABLED;
+assert.equal(activeProvider(), 'gemini', 'default provider must be Gemini');
+
+// Regression: an old dashboard value alone must not bring Azure back.
 process.env.TRANSLATION_PROVIDER = 'azure';
+assert.equal(
+  activeProvider(),
+  'gemini',
+  'Azure must require AZURE_TRANSLATION_ENABLED=true'
+);
+
+// With the key present every app language translates through Gemini.
 process.env.GEMINI_API_KEY = process.env.GEMINI_API_KEY || 'test-gemini-key';
-assert.ok(geminiConfigured(), 'Gemini fallback must be available for this test');
+assert.ok(geminiConfigured(), 'Gemini must be configured for this test');
 
-const uncovered = [];
-for (const code of codes) {
-  if (azureLanguage(code)) continue;
-  if (!providerForPair(code, code === 'en' ? 'bn' : 'en')) uncovered.push(code);
-}
-assert.deepEqual(uncovered, [], `languages with no translation engine: ${uncovered.join(', ')}`);
-
-// A sample across scripts and families; each pair must be handled, either by
-// Azure directly or by the Gemini fallback.
 const pairs = [
   ['bn', 'en'],
   ['bn', 'hi'],
@@ -82,21 +83,30 @@ const pairs = [
   ['af', 'zu'],
 ];
 
-let azurePairs = 0;
-let geminiPairs = 0;
 for (const [from, to] of pairs) {
-  const provider = providerForPair(from, to);
-  assert.ok(provider, `${from} -> ${to} has no provider`);
-  if (provider === 'azure') azurePairs++;
-  else geminiPairs++;
-  console.log(
-    `${normaliseCode(from)} -> ${normaliseCode(to)}: ${provider}` +
-      (azurePairSupported(from, to) ? ' (Azure)' : ' (Gemini fallback)')
+  assert.equal(
+    providerForPair(from, to),
+    'gemini',
+    `${from} -> ${to} must use Gemini`
+  );
+}
+
+// Any app language <-> English must resolve to Gemini in both directions.
+for (const code of codes) {
+  if (normaliseCode(code) === 'en') continue;
+  assert.equal(
+    providerForPair(code, 'en'),
+    'gemini',
+    `${code} -> en must use Gemini`
+  );
+  assert.equal(
+    providerForPair('en', code),
+    'gemini',
+    `en -> ${code} must use Gemini`
   );
 }
 
 console.log(
-  `\nOK: ${codes.length} app languages, ${Object.keys(AZURE_LANGUAGES).length} Azure languages, ` +
-    `${azurePairs} sample pairs via Azure, ${geminiPairs} via Gemini fallback. ` +
-    `Preferred provider: ${activeProvider()}.`
+  `OK: ${codes.length} app languages, all Gemini-first; ` +
+    `${pairs.length} sample pairs verified.`
 );

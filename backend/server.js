@@ -1614,12 +1614,13 @@ async function buildHealthDetail() {
     turnProvider: METERED_API_KEY ? 'metered' : 'static',
     liveModel: DEFAULT_MODEL,
     translationProvider: TRANSLATION_PROVIDER,
+    azureTranslationEnabled: TRANSLATION_PROVIDER === 'azure',
     azureConfigured: Boolean(
       process.env.AZURE_SPEECH_KEY?.trim() &&
         process.env.AZURE_SPEECH_REGION?.trim()
     ),
     geminiConfigured: Boolean(GEMINI_API_KEY),
-    translationFallback: 'gemini',
+    translationFallback: TRANSLATION_PROVIDER === 'azure' ? 'gemini' : null,
     textModel: TEXT_MODEL,
     proposalProvider: OPENROUTER_API_KEY
       ? 'openrouter'
@@ -13243,26 +13244,19 @@ wss.on('connection', (clientWs, req) => {
   }
 
   async function initGeminiSession() {
-    // Azure is preferred when it can handle the pair. For the languages it
-    // cannot recognise/speak, fall through to Gemini Live instead of dropping
-    // the call to direct voice. If Gemini is not configured either, let
-    // initAzureSession() send the existing LANG_UNSUPPORTED error.
+    // Gemini 4 Live Translate is the product default for every pair. Azure is
+    // dormant and only reachable when AZURE_TRANSLATION_ENABLED=true; in that
+    // case activeProvider() already returned 'azure' for this process.
     if (TRANSLATION_PROVIDER === 'azure') {
       if (azurePairSupported(sessionConfig.langA.code, sessionConfig.langB.code)) {
         return initAzureSession();
       }
-      if (!GEMINI_API_KEY) {
-        return initAzureSession();
-      }
       console.log(
-        `[${clientId}] Azure pair unsupported (${sessionConfig.langA.code} -> ${sessionConfig.langB.code}); falling back to Gemini Live`
+        `[${clientId}] Azure pair unsupported (${sessionConfig.langA.code} -> ${sessionConfig.langB.code}); using Gemini Live`
       );
     }
 
     if (!GEMINI_API_KEY) {
-      if (azurePairSupported(sessionConfig.langA.code, sessionConfig.langB.code)) {
-        return initAzureSession();
-      }
       if (clientWs.readyState === WebSocket.OPEN) {
         clientWs.send(
           JSON.stringify({

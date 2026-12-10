@@ -23,12 +23,11 @@ services:
         value: models/gemini-4-live-translate
       - key: GEMINI_TEXT_MODEL
         value: gemini-3.5-flash
+      # Gemini 4 Live Translate is the product default for every language.
+      # Azure is dormant and opt-in only: to use it, also set
+      # AZURE_TRANSLATION_ENABLED=true plus AZURE_SPEECH_KEY/REGION.
       - key: TRANSLATION_PROVIDER
-        value: azure
-      - key: AZURE_SPEECH_KEY
-        sync: false
-      - key: AZURE_SPEECH_REGION
-        value: eastus
+        value: gemini
       - key: DEFAULT_VOICE
         value: Aoede
       - key: FIREBASE_SERVICE_ACCOUNT

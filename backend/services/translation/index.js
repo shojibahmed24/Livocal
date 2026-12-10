@@ -5,12 +5,28 @@ import {
   geminiLanguageCode,
 } from './languages.js';
 
-export const PROVIDERS = ['azure', 'gemini'];
+export const PROVIDERS = ['gemini', 'azure'];
+
+/**
+ * Azure is dormant and opt-in only.
+ *
+ * It is selected only when the deployment explicitly asks for it AND turns on
+ * AZURE_TRANSLATION_ENABLED. A stale TRANSLATION_PROVIDER=azure left on an old
+ * deployment must never switch live calls back to Microsoft.
+ */
+export function azureEnabled() {
+  const requested =
+    (process.env.TRANSLATION_PROVIDER || '').trim().toLowerCase() === 'azure';
+  return (
+    requested &&
+    process.env.AZURE_TRANSLATION_ENABLED === 'true' &&
+    azureConfigured()
+  );
+}
 
 /** Which translation engine the relay should use for new calls. */
 export function activeProvider() {
-  const raw = (process.env.TRANSLATION_PROVIDER || 'azure').trim().toLowerCase();
-  return PROVIDERS.includes(raw) ? raw : 'azure';
+  return azureEnabled() ? 'azure' : 'gemini';
 }
 
 export function geminiConfigured() {
@@ -20,26 +36,21 @@ export function geminiConfigured() {
 /**
  * Picks the engine for one language pair.
  *
- * Azure is preferred where it has both a recogniser and a neural voice. When
- * it does not (many of the 70+ app languages), Gemini Live is used instead so
- * a call is not silently downgraded to direct voice. Returns null when no
- * engine can translate the pair.
+ * Gemini 4 Live Translate is the product default for every app language.
+ * Azure is only used when it is explicitly enabled and supports both sides of
+ * the pair. Returns null when no engine can translate the pair.
  */
 export function providerForPair(fromCode, toCode) {
-  const preferred = activeProvider();
-  if (preferred === 'gemini') {
-    return geminiConfigured() ? 'gemini' : null;
-  }
-  if (azurePairSupported(fromCode, toCode)) return 'azure';
+  if (azureEnabled() && azurePairSupported(fromCode, toCode)) return 'azure';
   return geminiConfigured() ? 'gemini' : null;
 }
 
 export function providerStatus() {
   return {
     provider: activeProvider(),
-    azure: azureStatus(),
+    azure: { ...azureStatus(), enabled: azureEnabled() },
     geminiConfigured: geminiConfigured(),
-    fallback: 'gemini',
+    fallback: azureEnabled() ? 'gemini' : null,
   };
 }
 
