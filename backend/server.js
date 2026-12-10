@@ -2056,11 +2056,36 @@ app.post(
       if (!data?.passwordHash) {
         return res.status(409).json({ error: 'NO_PASSWORD' });
       }
+      const lockRemaining = passwordLockRemaining(data);
+      if (lockRemaining > 0) {
+        return res.status(429).json({
+          error: 'PASSWORD_LOCKED',
+          retryAfter: Math.ceil(lockRemaining / 1000),
+        });
+      }
       const current =
         typeof req.body?.currentPassword === 'string'
           ? req.body.currentPassword
           : '';
       if (!(await verifyPassword(current, data.passwordHash))) {
+        const next = await firestoreDb.runTransaction(async (t) => {
+          const latestSnap = await t.get(ref);
+          const latest = latestSnap.exists ? latestSnap.data() : {};
+          const attempts = Number(latest.failedAttempts || 0) + 1;
+          const state = nextPasswordFailureState(attempts);
+          t.set(
+            ref,
+            { ...state, updatedAt: new Date().toISOString() },
+            { merge: true }
+          );
+          return state;
+        });
+        if (next.lockedUntil) {
+          return res.status(429).json({
+            error: 'PASSWORD_LOCKED',
+            retryAfter: Math.ceil(PASSWORD_LOCK_MS / 1000),
+          });
+        }
         return res.status(401).json({ error: 'INVALID_CURRENT_PASSWORD' });
       }
 
@@ -13515,8 +13540,10 @@ wss.on('connection', (clientWs, req) => {
     try {
       geminiWs = new WebSocket(geminiUrl, geminiSocketOptions());
       const geminiConnectStartedAt = Date.now();
+      const activeGeminiWs = geminiWs;
 
       geminiWs.on('open', () => {
+        if (geminiWs !== activeGeminiWs) return;
         console.log(`[${clientId}] Connected to Gemini Live upstream! Sending setup handshake...`);
 
         const systemPrompt = buildInterpreterPrompt(sessionConfig.langB);
@@ -13553,6 +13580,7 @@ wss.on('connection', (clientWs, req) => {
       });
 
       geminiWs.on('message', (geminiData) => {
+        if (geminiWs !== activeGeminiWs) return;
         try {
           const raw = geminiData.toString('utf8');
           const resp = JSON.parse(raw);
@@ -13625,6 +13653,7 @@ wss.on('connection', (clientWs, req) => {
       });
 
       geminiWs.on('error', (err) => {
+        if (geminiWs !== activeGeminiWs) return;
         console.error(`[${clientId}] Upstream Gemini error:`, err);
         if (clientWs.readyState === WebSocket.OPEN) {
           try {
@@ -13642,6 +13671,7 @@ wss.on('connection', (clientWs, req) => {
       });
 
       geminiWs.on('close', (code, reason) => {
+        if (geminiWs !== activeGeminiWs) return;
         const reasonText = reason ? reason.toString() : 'normal';
         console.log(`[${clientId}] Gemini upstream closed (${code}: ${reasonText})`);
         isGeminiReady = false;
