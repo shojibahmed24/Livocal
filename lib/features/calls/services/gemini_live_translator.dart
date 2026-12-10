@@ -199,8 +199,16 @@ class GeminiLiveTranslator {
 
   String _pendingInputTranscript = '';
   String _pendingOutputTranscript = '';
+  String _relayTranscriptBuffer = '';
+  Timer? _relayTranscriptTimer;
+  int? _firstMicChunkAt;
+  int? _firstTranslatedAt;
 
   bool get isConnected => _isConnected && _setupCompleted;
+  bool get isUsingRelay => _isUsingRelay;
+  bool get isReconnecting => _isReconnecting;
+  bool get isReconnectAttempt => _isReconnectAttempt;
+  bool get isLanguageUnsupported => _langUnsupported;
 
   /// Builds the strict N x N Universal Interpreter System Instruction for ANY language pair.
   static String buildUniversalInterpreterPrompt({
@@ -279,6 +287,8 @@ CRITICAL OPERATING RULES:
   }
 
   bool _isUsingRelay = false;
+  bool _isReconnectAttempt = false;
+  bool _langUnsupported = false;
 
   Future<bool> connect({
     required CallLanguage langA,
@@ -296,6 +306,9 @@ CRITICAL OPERATING RULES:
     }
     _disposed = false;
     _setupCompleted = false;
+    _isUsingRelay = false;
+    _isReconnectAttempt = isReconnect;
+    if (!isReconnect) _langUnsupported = false;
 
     if (!isReconnect) {
       _exhaustedEmitted = false;
@@ -618,6 +631,7 @@ CRITICAL OPERATING RULES:
     try {
       if (_isUsingRelay) {
         // Send binary PCM directly to Backend Relay for ultra-low latency & zero base64 overhead
+        _firstMicChunkAt ??= DateTime.now().millisecondsSinceEpoch;
         _ws!.add(pcm16kBytes);
       } else {
         final frame = {
@@ -676,6 +690,12 @@ CRITICAL OPERATING RULES:
         }
         if (eventType == 'ready') {
           _setupCompleted = true;
+          _langUnsupported = false;
+          _relayTranscriptTimer?.cancel();
+          _relayTranscriptTimer = null;
+          _relayTranscriptBuffer = '';
+          _firstMicChunkAt = null;
+          _firstTranslatedAt = null;
           _reconnectAttempts = 0;
           _isReconnecting = false;
           _reconnectTimer?.cancel();
@@ -712,6 +732,12 @@ CRITICAL OPERATING RULES:
           if (b64Audio != null && b64Audio.isNotEmpty) {
             final audioBytes = base64Decode(b64Audio);
             if (audioBytes.isNotEmpty) {
+              if (_firstTranslatedAt == null && _firstMicChunkAt != null) {
+                _firstTranslatedAt = DateTime.now().millisecondsSinceEpoch;
+                debugPrint(
+                    '[GeminiLiveTranslator] First translated audio after '
+                    '${_firstTranslatedAt! - _firstMicChunkAt!}ms (client)');
+              }
               NetworkTracker.recordBytesReceived(audioBytes.length);
               _stateController.add(GeminiLiveState.speaking);
               _translatedPcmController.add(audioBytes);
@@ -721,19 +747,27 @@ CRITICAL OPERATING RULES:
         } else if (eventType == 'transcript') {
           final text = data['text']?.toString() ?? '';
           if (text.isNotEmpty) {
-            _transcriptController.add(
-              LiveTranscriptEntry(
-                id: 'tr_${DateTime.now().millisecondsSinceEpoch}',
-                speakerId: 'ai_relay',
-                speakerName: 'AI Interpreter',
-                isSelf: false,
-                sourceLangCode: _langA.code,
-                targetLangCode: _langB.code,
-                originalText: '',
-                translatedText: text,
-                timestamp: DateTime.now(),
-              ),
-            );
+            _relayTranscriptBuffer += text;
+            _relayTranscriptTimer?.cancel();
+            _relayTranscriptTimer =
+                Timer(const Duration(milliseconds: 700), () {
+              final combined = _relayTranscriptBuffer.trim();
+              _relayTranscriptBuffer = '';
+              if (combined.isEmpty || _disposed) return;
+              _transcriptController.add(
+                LiveTranscriptEntry(
+                  id: 'tr_${DateTime.now().microsecondsSinceEpoch}',
+                  speakerId: 'ai_relay',
+                  speakerName: 'AI Interpreter',
+                  isSelf: false,
+                  sourceLangCode: _langB.code,
+                  targetLangCode: _langA.code,
+                  originalText: '',
+                  translatedText: combined,
+                  timestamp: DateTime.now(),
+                ),
+              );
+            });
           }
           return;
         } else if (eventType == 'interrupted') {
@@ -746,6 +780,7 @@ CRITICAL OPERATING RULES:
           return;
         } else if (eventType == 'error') {
           final errCode = data['code']?.toString();
+          if (errCode == 'LANG_UNSUPPORTED') _langUnsupported = true;
           debugPrint(
               'Backend Relay Error: ${data['message']} (code: $errCode)');
           if (errCode == 'MINUTES_EXHAUSTED' ||
@@ -758,9 +793,16 @@ CRITICAL OPERATING RULES:
             if (savedKey.isNotEmpty) {
               debugPrint(
                   'MISSING_API_KEY received: falling back to direct API key');
+              _wsSubscription?.cancel();
+              _wsSubscription = null;
+              try {
+                _ws?.close();
+              } catch (_) {}
+              _ws = null;
               connect(
                   langA: _langA,
                   langB: _langB,
+                  bidirectional: _bidirectionalMode,
                   forceDirect: true,
                   callId: _callId);
             }
@@ -890,9 +932,22 @@ CRITICAL OPERATING RULES:
     return byteData.buffer.asUint8List();
   }
 
+  /// Notify the relay/peer that this participant is hanging up. Only call this
+  /// on a real call end; disconnect() is also used for language switches.
+  void sendCallEnded() {
+    final ws = _ws;
+    if (!_isUsingRelay || ws == null) return;
+    try {
+      ws.add(jsonEncode({'type': 'call_ended'}));
+    } catch (_) {}
+  }
+
   Future<void> disconnect() async {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
+    _relayTranscriptTimer?.cancel();
+    _relayTranscriptTimer = null;
+    _relayTranscriptBuffer = '';
     _isExplicitDisconnect = true;
     _isReconnecting = false;
     _reconnectTimer?.cancel();
@@ -904,9 +959,6 @@ CRITICAL OPERATING RULES:
     _wsSubscription = null;
     try {
       if (_ws != null) {
-        try {
-          _ws!.add(jsonEncode({'type': 'call_ended'}));
-        } catch (_) {}
         await _ws?.close(1000, 'Call Ended');
       }
     } catch (e, st) {
@@ -917,6 +969,8 @@ CRITICAL OPERATING RULES:
 
   Future<void> dispose() async {
     _disposed = true;
+    _relayTranscriptTimer?.cancel();
+    _relayTranscriptTimer = null;
     await disconnect();
     await _translatedPcmController.close();
     await _stateController.close();

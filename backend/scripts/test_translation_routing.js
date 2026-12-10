@@ -80,6 +80,7 @@ const serverSource = fs.readFileSync(
   'utf8'
 );
 assert.match(serverSource, /sendTranslationFrame\(\{/);
+assert.match(serverSource, /pendingCalleeSockets/);
 assert.doesNotMatch(
   serverSource,
   /clientWs\.send\(\s*JSON\.stringify\(\{\s*type: 'audio_out'/

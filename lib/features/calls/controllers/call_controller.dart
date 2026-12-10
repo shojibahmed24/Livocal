@@ -705,6 +705,7 @@ class CallController extends StateNotifier<CallControllerState> {
       setAudioMode(CallAudioMode.originalOnly);
       _webrtcClient.setRemoteAudioVolume(1.0);
     } else if (state.translationEnabled) {
+      await _ensureTranslationAudio();
       if (!_geminiTranslator.isConnected) {
         await _geminiTranslator.connect(
           langA: langA,
@@ -1316,6 +1317,25 @@ class CallController extends StateNotifier<CallControllerState> {
     await _startInCallAudioEngines(connectedSession);
   }
 
+  /// Starts the mic/AI pipeline once and keeps the mic subscription alive.
+  /// Direct-voice calls may start without translation, then enable it later.
+  Future<void> _ensureTranslationAudio() async {
+    try {
+      await _audioPipeline.startFullDuplex();
+    } catch (e) {
+      debugPrint('AudioPipeline ensure start error: $e');
+      return;
+    }
+    _micRmsSub ??= _audioPipeline.micRmsStream.listen((rms) {
+      state = state.copyWith(micRmsLevel: rms);
+    });
+    _micStreamSub ??= _audioPipeline.outgoingMicPcmStream.listen((pcm16k) {
+      if (state.translationEnabled && _geminiTranslator.isConnected) {
+        _geminiTranslator.sendAudioChunk(pcm16k);
+      }
+    });
+  }
+
   /// Shared engine initialization for BOTH Caller and Callee when call transitions to connected
   Future<void> _startInCallAudioEngines(CallSession connectedSession) async {
     if (_isAudioEngineRunning &&
@@ -1492,21 +1512,7 @@ class CallController extends StateNotifier<CallControllerState> {
     }
 
     // 2. Start Full-Duplex Audio Pipeline for Live Translation (16kHz Mic + 24kHz Speaker + Hardware AEC)
-    try {
-      await _audioPipeline.startFullDuplex();
-
-      _micRmsSub = _audioPipeline.micRmsStream.listen((rms) {
-        state = state.copyWith(micRmsLevel: rms);
-      });
-
-      _micStreamSub = _audioPipeline.outgoingMicPcmStream.listen((pcm16k) {
-        if (state.translationEnabled && _geminiTranslator.isConnected) {
-          _geminiTranslator.sendAudioChunk(pcm16k);
-        }
-      });
-    } catch (e) {
-      debugPrint('AudioPipeline start error: $e');
-    }
+    await _ensureTranslationAudio();
 
     // Apply WebRTC audio volume and mic mute based on active audioMode
     // During connecting phase, ensure direct voice remains open so users are never left in silence
@@ -1530,9 +1536,19 @@ class CallController extends StateNotifier<CallControllerState> {
       final isCallConnected =
           state.activeSession?.status == CallStateStatus.connected;
 
+      if (gState == GeminiLiveState.error &&
+          _geminiTranslator.isLanguageUnsupported &&
+          state.translationEnabled) {
+        state = state.copyWith(translationEnabled: false);
+      }
+
+      final isReconnectInProgress =
+          gState == GeminiLiveState.connecting &&
+              (_geminiTranslator.isReconnecting ||
+                  _geminiTranslator.isReconnectAttempt);
       if (gState == GeminiLiveState.error ||
           gState == GeminiLiveState.disconnected ||
-          (gState == GeminiLiveState.connecting && isCallConnected)) {
+          (isReconnectInProgress && isCallConnected)) {
         if (state.audioMode != CallAudioMode.originalOnly) {
           // Immediately fallback to direct WebRTC voice so users are NEVER left in silence (eliminates dead-air gap)!
           _webrtcClient.setMicrophoneMute(state.isMuted);
@@ -1540,9 +1556,12 @@ class CallController extends StateNotifier<CallControllerState> {
           setAudioMode(CallAudioMode.originalOnly);
 
           if (!state.isTranslationExhausted) {
-            final hasRecentFallback = state.transcripts.isNotEmpty &&
-                (state.transcripts.last.id.startsWith('fb_') ||
-                    state.transcripts.last.id.startsWith('reconnecting_'));
+            final last =
+                state.transcripts.isNotEmpty ? state.transcripts.last : null;
+            final hasRecentFallback = last != null &&
+                (last.id.startsWith('fb_') ||
+                    (last.id.startsWith('reconnecting_') &&
+                        gState == GeminiLiveState.connecting));
             if (!hasRecentFallback) {
               final fallbackBubble = LiveTranscriptEntry(
                 id: (gState == GeminiLiveState.connecting)
@@ -1601,10 +1620,13 @@ class CallController extends StateNotifier<CallControllerState> {
 
     _geminiAudioSub =
         _geminiTranslator.translatedAudioStream.listen((pcm24kBytes) {
-      if (state.isBidirectionalSingleDevice) {
+      if (state.isBidirectionalSingleDevice ||
+          _geminiTranslator.isUsingRelay) {
+        // Relay mode delivers the peer's translated audio on this socket,
+        // so it must be played locally. The old DataChannel copy is only for
+        // direct Gemini sessions.
         _audioPipeline.feedTranslatedAiPcm(pcm24kBytes);
       } else {
-        // Real P2P call: stream translated 24kHz PCM to remote peer via WebRTC DataChannel
         _webrtcClient.sendTranslatedAudio(pcm24kBytes);
       }
     });
@@ -1613,6 +1635,9 @@ class CallController extends StateNotifier<CallControllerState> {
     _webrtcRemoteTranslatedAudioSub?.cancel();
     _webrtcRemoteTranslatedAudioSub =
         _webrtcClient.remoteTranslatedAudioStream.listen((pcm24kBytes) {
+      // Relay mode already delivered this audio on the relay socket; do not
+      // replay the legacy DataChannel copy as well.
+      if (_geminiTranslator.isUsingRelay) return;
       _audioPipeline.feedTranslatedAiPcm(pcm24kBytes);
     });
 
@@ -1819,6 +1844,9 @@ class CallController extends StateNotifier<CallControllerState> {
   }
 
   Future<void> setAudioMode(CallAudioMode mode) async {
+    if (mode == CallAudioMode.translatedOnly && !state.translationEnabled) {
+      return;
+    }
     await _audioPipeline.setAudioMode(mode);
     if (mode == CallAudioMode.translatedOnly) {
       _webrtcClient.setRemoteAudioVolume(0.0);
@@ -1842,6 +1870,7 @@ class CallController extends StateNotifier<CallControllerState> {
       await _geminiTranslator.disconnect();
     } else {
       if (state.myLangCode != state.peerLangCode) {
+        await _ensureTranslationAudio();
         setAudioMode(CallAudioMode.translatedOnly);
         _webrtcClient.setMicrophoneMute(true);
         if (!_geminiTranslator.isConnected) {
@@ -1869,6 +1898,7 @@ class CallController extends StateNotifier<CallControllerState> {
     debugPrint('[CallController] User triggered retryTranslation');
     state = state.copyWith(geminiState: GeminiLiveState.connecting);
     await _geminiTranslator.disconnect();
+    await _ensureTranslationAudio();
     final ok = await _geminiTranslator.connect(
       langA: state.myLanguage,
       langB: state.peerLanguage,
@@ -2190,6 +2220,7 @@ class CallController extends StateNotifier<CallControllerState> {
     await _webrtcQualitySub?.cancel();
     _webrtcQualitySub = null;
 
+    _geminiTranslator.sendCallEnded();
     await _webrtcClient.endCall();
     await _geminiTranslator.disconnect();
     await _audioPipeline.dispose();

@@ -1590,12 +1590,9 @@ html[dir='rtl'] .callvideo__note { left: auto; right: 14px; }
   .callsim__screen { min-height: 400px; }
 }
 
-/* ── Brand wordmark: "Li" white + "vocal" gradient ───────────────────── */
+/* ── Brand wordmark: "Li" white + "vocal" aqua ───────────────────────── */
 .brand__word em {
   font-style: normal;
-  background: linear-gradient(100deg, #5EEAD4 0%, #6EE7F5 45%, #818CF8 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #5EEAD4;
   padding-right: 2px;
 }

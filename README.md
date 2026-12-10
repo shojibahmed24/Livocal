@@ -97,9 +97,10 @@ cp .env.example .env
 **Example `.env` configuration:**
 ```env
 PORT=8080
+TRANSLATION_PROVIDER=gemini
 GEMINI_API_KEY=AIzaSy...
-GEMINI_LIVE_MODEL=models/gemini-3.5-live-translate-preview
-GEMINI_TEXT_MODEL=gemini-1.5-flash
+GEMINI_LIVE_MODEL=models/gemini-4-live-translate
+GEMINI_TEXT_MODEL=gemini-3.5-flash
 DEFAULT_VOICE=Aoede
 FIREBASE_SERVICE_ACCOUNT={"type":"service_account",...}
 FIREBASE_STORAGE_BUCKET=livocal24.firebasestorage.app

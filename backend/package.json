@@ -28,6 +28,7 @@
     "test:probe": "node scripts/test_gemini_probe.js",
     "test:routing": "node scripts/test_translation_routing.js",
     "test:health-version": "node scripts/test_health_version.js",
+    "test:privacy-copy": "node scripts/test_privacy_provider_copy.js",
     "test:media": "node scripts/test_media_cleanup.js",
     "test:load": "node scripts/loadtest_health.js",
     "backfill:buyers": "node scripts/backfill_buyer_bookings.js",

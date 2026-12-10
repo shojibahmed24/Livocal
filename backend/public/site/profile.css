@@ -1,12 +1,12 @@
 :root {
     --bg: #04070d; --card: #0b1422; --card-2: #0f1b2d; --text: #f2f6fb;
     --muted: #8fa0b6; --border: rgba(255,255,255,.08); --primary: var(--accent, #34d399);
-    --primary-ink: #04120c; --shadow: 0 18px 50px rgba(0,0,0,.35);
+    --primary-ink: #04120c; --brand-vocal: #5eead4; --shadow: 0 18px 50px rgba(0,0,0,.35);
   }
   html[data-theme="light"] {
     --bg: #f6f8fb; --card: #ffffff; --card-2: #f1f5f9; --text: #0b1220;
     --muted: #5b6b80; --border: rgba(11,18,32,.08); --primary: var(--accent, #0f9d76);
-    --primary-ink: #ffffff; --shadow: 0 18px 50px rgba(15,40,70,.10);
+    --primary-ink: #ffffff; --brand-vocal: #0d9488; --shadow: 0 18px 50px rgba(15,40,70,.10);
   }
   * { box-sizing: border-box; }
   body {
@@ -39,8 +39,8 @@
   }
   .avatar-fallback {
     display: flex; align-items: center; justify-content: center;
-    font-size: 38px; font-weight: 800; color: var(--primary-ink);
-    background: linear-gradient(135deg, #34d399, #10b981);
+    font-size: 38px; font-weight: 800; color: #fff;
+    background: linear-gradient(135deg, #5b6cf9, #5eead4);
   }
   h1 { font-size: 30px; margin: 0 0 4px; letter-spacing: -0.4px; }
   .headline { color: var(--muted); margin: 0; font-size: 14.5px; }
@@ -167,9 +167,9 @@
     font-size: 18px; font-weight: 800; letter-spacing: -0.4px;
     color: var(--text); text-decoration: none;
   }
-  .brand em { color: var(--primary); font-style: normal; }
+  .brand em { color: var(--brand-vocal); font-style: normal; }
   .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-  .pill.available { background: rgba(52,211,153,.12); color: var(--primary); border-color: rgba(52,211,153,.35); }
+  .pill.available { background: rgba(94,234,212,.12); color: var(--brand-vocal); border-color: rgba(94,234,212,.35); }
   .hero {
     position: relative; overflow: hidden; min-height: 220px;
     background-color: var(--card); background-size: cover; background-position: center;

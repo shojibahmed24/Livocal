@@ -2169,10 +2169,10 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
 
       <h2>1. Ephemeral Real-Time Voice Translation</h2>
       <div class="card">
-        <p><strong>Strict Ephemeral Processing:</strong> During live cross-lingual calls, spoken audio is streamed ephemerally in-memory through our secure gateway. Voice-to-voice translation is performed by <strong>Microsoft Azure Speech Translation</strong>; where Azure does not support a language pair, <strong>Google Gemini Live</strong> is used as the fallback. Text translation and call summaries use Google Gemini.</p>
+        <p><strong>Strict Ephemeral Processing:</strong> During live cross-lingual calls, spoken audio is streamed ephemerally in-memory through our secure gateway. Voice-to-voice translation is performed by <strong>Google Gemini 4 Live Translate</strong>. Microsoft Azure Speech is dormant and disabled by default; it is used only when explicitly enabled for a specific language pair. Text translation and call summaries use Google Gemini.</p>
         <ul>
           <li>Audio frames are processed entirely in volatile RAM and are <strong>never written to persistent disk storage</strong>.</li>
-          <li>Livocal does <strong>not</strong> use voice data for AI model training or profiling; upstream processing is governed by Microsoft Azure and Google Gemini API terms.</li>
+          <li>Livocal does <strong>not</strong> use voice data for AI model training or profiling; upstream processing is governed by Google Gemini API terms (and Microsoft Azure Speech terms only when Azure is explicitly enabled).</li>
           <li>When both participants speak the same language, the AI interpreter is automatically bypassed for 100% direct peer-to-peer WebRTC audio.</li>
           <li><strong>Temporary transcripts:</strong> Live captions/transcripts (the text of spoken content) may be stored for up to 24 hours so participants can follow the call; audio itself is never stored. Call summaries are saved only when a participant chooses.</li>
         </ul>
@@ -2180,7 +2180,7 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
 
       <h2>2. Information We Collect and Process</h2>
       <ul>
-        <li><strong>Account Credentials:</strong> Your verified phone number, processed via Firebase Authentication for secure SMS OTP login.</li>
+        <li><strong>Account Credentials:</strong> Your verified phone number, processed via Firebase Authentication for secure SMS OTP verification at registration and password reset; everyday sign-in uses your password.</li>
         <li><strong>Profile Information:</strong> Optional display name, about text, avatar, cover and portfolio media. Profile text is stored in Cloud Firestore; public profile/portfolio images are stored in Cloudinary.</li>
         <li><strong>Contacts (No Harvesting):</strong> When you look up friends on Livocal, only the normalized phone numbers needed for matching are sent to an authenticated server endpoint. We do <em>not</em> store or sell your personal address book.</li>
         <li><strong>Messages & Media:</strong> Chat messages are scoped to the chat participants. Chat photos, voice notes and documents are stored in a private Supabase bucket and are streamed only to the two participants after authentication. Public profile/portfolio media is public by design.</li>
@@ -2199,8 +2199,8 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       <p>All network traffic between Livocal and backend services is encrypted using <strong>TLS</strong>. Peer-to-peer audio streams use <strong>DTLS-SRTP</strong> encryption. App security PINs are protected using hardware-backed keychains (Android Keystore / iOS Keychain) and stored only as salted hashes.</p>
       <h2>5. Service Providers</h2>
       <ul>
-        <li><strong>Microsoft Azure Speech</strong> — voice-to-voice translation.</li>
-        <li><strong>Google Gemini / Google Cloud</strong> — fallback voice translation, text translation and AI summaries.</li>
+        <li><strong>Google Gemini / Google Cloud</strong> — voice-to-voice translation (Gemini 4 Live Translate), text translation and AI summaries.</li>
+        <li><strong>Microsoft Azure Speech</strong> — dormant, opt-in only for an explicit language-pair fallback.</li>
         <li><strong>Cloudinary</strong> — public profile and portfolio media.</li>
         <li><strong>Supabase</strong> — private chat, status and voice-note storage.</li>
         <li><strong>Firebase / Google Cloud</strong> — authentication, Firestore and push notifications.</li>
@@ -2218,16 +2218,16 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
     <!-- Bengali Content -->
     <div id="content-bn" style="display: none;">
       <h1>Livocal গোপনীয়তা নীতি</h1>
-      <div class="updated">সর্বশেষ আপডেট: অক্টোবর ২০২৬ | অবিলম্বে কার্যকর</div>
+      <div class="updated">সর্বশেষ আপডেট: ডিসেম্বর ২০২৬ | অবিলম্বে কার্যকর</div>
 
       <p><strong>Livocal</strong> ("আমরা", "আমাদের", বা "অ্যাপ") এ আপনাকে স্বাগতম। আমরা আপনার ব্যক্তিগত তথ্যের গোপনীয়তা রক্ষা করতে এবং আপনার প্রতিটি যোগাযোগ সম্পূর্ণরূপে সুরক্ষিত, ব্যক্তিগত এবং গোপনীয় রাখতে প্রতিশ্রুতিবদ্ধ।</p>
 
       <h2>১. ক্ষণস্থায়ী লাইভ ভয়েস অনুবাদ</h2>
       <div class="card">
-        <p><strong>সম্পূর্ণ ক্ষণস্থায়ী প্রসেসিং:</strong> লাইভ দ্বিভাষিক কলের সময়, ব্যবহারকারীর কথ্য অডিও শুধুমাত্র ক্ষণস্থায়ী সুরক্ষিত র‍্যামে (RAM) প্রক্রিয়া করা হয়। ভয়েস-টু-ভয়েস অনুবাদ করে <strong>Microsoft Azure Speech Translation</strong>; Azure কোনো ভাষা জোড়া সমর্থন না করলে ফলব্যাক হিসেবে <strong>Google Gemini Live</strong> ব্যবহার করা হয়। টেক্সট অনুবাদ ও কল সারাংশে Google Gemini ব্যবহৃত হয়।</p>
+        <p><strong>সম্পূর্ণ ক্ষণস্থায়ী প্রসেসিং:</strong> লাইভ দ্বিভাষিক কলের সময়, ব্যবহারকারীর কথ্য অডিও শুধুমাত্র ক্ষণস্থায়ী সুরক্ষিত র‍্যামে (RAM) প্রক্রিয়া করা হয়। ভয়েস-টু-ভয়েস অনুবাদ করে <strong>Google Gemini 4 Live Translate</strong>। Microsoft Azure Speech ডিফল্টে নিষ্ক্রিয়; শুধুমাত্র স্পষ্টভাবে চালু করা হলে নির্দিষ্ট ভাষা জোড়ার জন্য ব্যবহৃত হয়। টেক্সট অনুবাদ ও কল সারাংশে Google Gemini ব্যবহৃত হয়।</p>
         <ul>
           <li>কথোপকথনের অডিও ফ্রেম কখনোই <strong>কোনো স্থায়ী ডিস্ক স্টোরেজে সংরক্ষণ বা রেকর্ড করা হয় না</strong>।</li>
-          <li>Livocal আপনার ভয়েস ডেটা <strong>এআই মডেল প্রশিক্ষণ বা প্রোফাইলিং-এ ব্যবহার করে না</strong>; আপনার কথা Microsoft Azure ও Google Gemini API শর্তাবলী অনুযায়ী প্রক্রিয়া হয়।</li>
+          <li>Livocal আপনার ভয়েস ডেটা <strong>এআই মডেল প্রশিক্ষণ বা প্রোফাইলিং-এ ব্যবহার করে না</strong>; আপনার কথা Google Gemini API শর্তাবলী অনুযায়ী প্রক্রিয়া হয় (Azure স্পষ্টভাবে চালু থাকলে Azure Speech শর্তাবলীও প্রযোজ্য)।</li>
           <li>কলের উভয় পক্ষ একই ভাষায় কথা বললে, এআই অনুবাদক স্বয়ংক্রিয়ভাবে বাইপাস হয়ে ১০০% সরাসরি P2P WebRTC সংযোগে চলে।</li>
           <li><strong>সাময়িক ট্রান্সক্রিপ্ট:</strong> লাইভ ক্যাপশন/ট্রান্সক্রিপ্ট (বলা কথার টেক্সট) সর্বোচ্চ ২৪ ঘণ্টা সংরক্ষিত থাকতে পারে, যাতে অংশগ্রহণকারীরা কল অনুসরণ করতে পারেন; অডিও কখনো সংরক্ষিত হয় না। কল সারাংশ শুধু অংশগ্রহণকারী চাইলে সংরক্ষিত হয়।</li>
         </ul>
@@ -2235,7 +2235,7 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
 
       <h2>২. যে সকল তথ্য আমরা সংগ্রহ ও প্রক্রিয়া করি</h2>
       <ul>
-        <li><strong>অ্যাকাউন্ট প্রমাণীকরণ:</strong> আপনার যাচাইকৃত ফোন নম্বর, যা Firebase Authentication-এর মাধ্যমে সুরক্ষিত SMS OTP লগইনে ব্যবহৃত হয়।</li>
+        <li><strong>অ্যাকাউন্ট প্রমাণীকরণ:</strong> আপনার যাচাইকৃত ফোন নম্বর, যা Firebase Authentication-এর মাধ্যমে নিবন্ধন ও পাসওয়ার্ড রিসেটে SMS OTP যাচাইয়ের জন্য ব্যবহৃত হয়; প্রতিদিনের লগইনে পাসওয়ার্ড ব্যবহৃত হয়।</li>
         <li><strong>প্রোফাইল তথ্য:</strong> আপনার ডিসপ্লে নাম, স্ট্যাটাস বায়ো, প্রোফাইল ছবি, কভার ও পোর্টফোলিও মিডিয়া। প্রোফাইল টেক্সট Cloud Firestore-এ এবং পাবলিক প্রোফাইল/পোর্টফোলিও ছবি Cloudinary-তে সংরক্ষিত থাকে।</li>
         <li><strong>কন্টাক্ট তালিকা (হার্ভেস্টিং নয়):</strong> বন্ধুদের খুঁজে পেতে শুধু প্রয়োজনীয় ফোন নম্বর স্বাভাবিক (normalize) করে নিরাপদ সার্ভার এন্ডপয়েন্টে পাঠানো হয়। আপনার সম্পূর্ণ অ্যাড্রেস বুক সংরক্ষণ বা কারো কাছে বিক্রি করা হয় না।</li>
         <li><strong>মেসেজ ও মিডিয়া:</strong> চ্যাট মেসেজ শুধুমাত্র চ্যাট অংশগ্রহণকারীদের মধ্যেই সীমাবদ্ধ। চ্যাটের ছবি, ভয়েস নোট ও ডকুমেন্ট প্রাইভেট Supabase বাকেটে থাকে এবং শুধু দুই অংশগ্রহণকারী authentication-এর পর দেখতে পারেন। পাবলিক প্রোফাইল/পোর্টফোলিও মিডিয়া স্বাভাবিকভাবেই পাবলিক।</li>
@@ -2253,10 +2253,20 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       <h2>৪. নিরাপত্তা মানদণ্ড</h2>
       <p>অ্যাপ এবং সার্ভারের মধ্যকার সমস্ত যোগাযোগ <strong>TLS</strong> দ্বারা এনক্রিপ্ট করা। সরাসরি অডিও স্ট্রিমগুলো <strong>DTLS-SRTP</strong> এনক্রিপশন ব্যবহার করে। অ্যাপ সিকিউরিটি পিন ডিভাইসের হার্ডওয়্যার-সমর্থিত Keystore/Keychain-এ শুধুমাত্র সল্টেড হ্যাশ হিসেবে সংরক্ষিত হয়।</p>
 
-      <h2>৫. অ্যাকাউন্ট ও ডেটা অপসারণ</h2>
+      <h2>৫. সেবা প্রদানকারী</h2>
+      <ul>
+        <li><strong>Google Gemini / Google Cloud</strong> — ভয়েস-টু-ভয়েস অনুবাদ (Gemini 4 Live Translate), টেক্সট অনুবাদ ও এআই সারাংশ।</li>
+        <li><strong>Microsoft Azure Speech</strong> — ডিফল্টে নিষ্ক্রিয়; শুধুমাত্র স্পষ্টভাবে চালু করা হলে।</li>
+        <li><strong>Cloudinary</strong> — পাবলিক প্রোফাইল ও পোর্টফোলিও মিডিয়া।</li>
+        <li><strong>Supabase</strong> — প্রাইভেট চ্যাট, স্ট্যাটাস ও ভয়েস-নোট স্টোরেজ।</li>
+        <li><strong>Firebase / Google Cloud</strong> — authentication, Firestore ও পুশ নোটিফিকেশন।</li>
+        <li><strong>Render</strong> — রিলে ও ওয়েবসাইট হোস্টিং; <strong>Resend</strong> — ট্রানজ্যাকশনাল ইমেইল।</li>
+      </ul>
+
+      <h2>৬. অ্যাকাউন্ট ও ডেটা অপসারণ</h2>
       <p>আপনার তথ্যের সম্পূর্ণ নিয়ন্ত্রণ আপনার হাতে। আপনি যেকোনো সময় নির্দিষ্ট বার্তা মুছতে, চ্যাট হিস্ট্রি পরিষ্কার করতে বা <strong>Settings &gt; Account &gt; Delete my account</strong> থেকে আপনার অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলতে পারেন। অ্যাকাউন্ট মুছলে আপনার প্রোফাইল, ইনবক্স, আপনার মালিকানাধীন অ্যাটাচমেন্ট (প্রাইভেট চ্যাট ফাইল ও পাবলিক প্রোফাইল/পোর্টফোলিও মিডিয়া), ফ্রিল্যান্সার প্রোফাইল, বুকিং, ইনভয়েস, প্রপোজাল, রিভিউ, ফিডব্যাক এবং লগইন রেকর্ড মুছে যায়। অন্য ব্যবহারকারীর ইনবক্সে ইতিমধ্যে পৌঁছে যাওয়া বার্তার কপি তাদের কাছে থাকে।</p>
 
-      <h2>৬. যোগাযোগ</h2>
+      <h2>৭. যোগাযোগ</h2>
       <p>গোপনীয়তা সংক্রান্ত যেকোনো জিজ্ঞাসা বা প্রশ্নের জন্য আমাদের ডেটা সুরক্ষা কর্মকর্তার সাথে যোগাযোগ করুন:</p>
       <p><strong>ইমেইল:</strong> <a href="mailto:support@livocal.app">support@livocal.app</a></p>
     </div>
@@ -12002,9 +12012,13 @@ let activeSessionsCount = 0;
 // Global Map of Active Call Billing Sessions keyed by callId (or uid if standalone)
 // Preserves billing cadence and prevents double-billing across WebSocket reconnects
 const callBillingSessions = new Map();
+// Callees can finish Gemini setup before the caller's async billing session is
+// registered. Hold their socket until the caller's persistent session exists.
+const pendingCalleeSockets = new Map();
 
 function finalizeBillingSession(key) {
   if (!key) return;
+  pendingCalleeSockets.delete(key);
   const session = callBillingSessions.get(key);
   if (session) {
     if (session.disconnectTimer) {
@@ -12234,6 +12248,9 @@ wss.on('connection', (clientWs, req) => {
             console.log(`[${clientId}] Callee disconnected for ${sessionKey}. Caller billing session unaffected.`);
           }
         }
+      }
+      if (pendingCalleeSockets.get(sessionKey) === clientWs) {
+        pendingCalleeSockets.delete(sessionKey);
       }
     }
 
@@ -13067,6 +13084,12 @@ wss.on('connection', (clientWs, req) => {
           }, 60000);
 
           callBillingSessions.set(sessionKey, persistentSession);
+          const pendingCallee = pendingCalleeSockets.get(sessionKey);
+          if (pendingCallee && pendingCallee.readyState === WebSocket.OPEN) {
+            persistentSession.calleeWs = pendingCallee;
+            console.log(`[${clientId}] Linked waiting callee to billing session ${sessionKey}`);
+          }
+          pendingCalleeSockets.delete(sessionKey);
 
           if (clientWs.readyState === WebSocket.OPEN) {
             clientWs.send(
@@ -13133,9 +13156,14 @@ wss.on('connection', (clientWs, req) => {
         }
       })();
     }
-  } else if (isCallee && existingBillingSession) {
-    existingBillingSession.calleeWs = clientWs;
-    console.log(`[${clientId}] [SaaS Relay Metering] Callee ${authenticatedUid} linked to active call session ${sessionKey}.`);
+  } else if (isCallee) {
+    if (existingBillingSession) {
+      existingBillingSession.calleeWs = clientWs;
+      console.log(`[${clientId}] [SaaS Relay Metering] Callee ${authenticatedUid} linked to active call session ${sessionKey}.`);
+    } else {
+      pendingCalleeSockets.set(sessionKey, clientWs);
+      console.log(`[${clientId}] Callee ${authenticatedUid} waiting for caller billing session ${sessionKey}.`);
+    }
   }
 
   clientWs.send(
@@ -13438,14 +13466,9 @@ wss.on('connection', (clientWs, req) => {
                   });
                 }
 
-                // Subtitle transcripts (what AI translated or transcribed)
-                if (part.text) {
-                  sendTranslationFrame({
-                    type: 'transcript',
-                    speaker: 'ai_translated',
-                    text: part.text,
-                  });
-                }
+                // Subtitle transcripts are delivered by outputTranscription.
+                // Do not forward part.text as well: it duplicates the same
+                // caption as a second bubble.
               }
             }
           }
