@@ -4,8 +4,8 @@ import 'package:livocal/theme/text_theme.dart';
 
 /// The Livocal mark: gradient tile, white L and a live "voice" dot.
 ///
-/// One mark is used by the app bar wordmark, the splash, the welcome hero and
-/// the post-OTP screen so the brand never drifts between screens.
+/// The L and dot are painted from the same normalized geometry as the native
+/// splash/launcher artwork, so the mark never drifts between screens.
 class BrandMark extends StatelessWidget {
   final double size;
   final bool showDot;
@@ -14,7 +14,7 @@ class BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = size * 0.28;
+    final radius = size * 0.26;
     return Container(
       width: size,
       height: size,
@@ -29,38 +29,82 @@ class BrandMark extends StatelessWidget {
           ),
         ],
       ),
-      child: Stack(
-        alignment: Alignment.center,
+      child: CustomPaint(
+        painter: _BrandMarkPainter(showDot: showDot),
+        size: Size.square(size),
+      ),
+    );
+  }
+}
+
+class _BrandMarkPainter extends CustomPainter {
+  final bool showDot;
+
+  const _BrandMarkPainter({required this.showDot});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white
+      ..isAntiAlias = true;
+    final w = size.width;
+    final h = size.height;
+
+    // Normalized from the official 600px tile inside the splash artwork.
+    final stem = Rect.fromLTWH(
+      w * 0.3250,
+      h * 0.2700,
+      w * 0.1467,
+      h * 0.4567,
+    );
+    final bar = Rect.fromLTWH(
+      w * 0.3250,
+      h * 0.5800,
+      w * 0.3467,
+      h * 0.1467,
+    );
+    canvas.drawRect(stem, paint);
+    canvas.drawRect(bar, paint);
+
+    if (showDot) {
+      canvas.drawCircle(
+        Offset(w * 0.7283, h * 0.6683),
+        w * 0.0683,
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BrandMarkPainter oldDelegate) =>
+      oldDelegate.showDot != showDot;
+}
+
+/// The canonical "Li/vocal" wordmark. One widget so app bar, lockup and splash
+/// copy cannot drift in font, weight, spacing or colour.
+class BrandWordmark extends StatelessWidget {
+  final double fontSize;
+
+  const BrandWordmark({super.key, this.fontSize = 26});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final foreground = isDark ? Colors.white : AppColors.lightTextPrimary;
+    return Text.rich(
+      TextSpan(
+        style: TextStyle(
+          fontFamily: CustomTextTheme.display,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.6,
+        ),
         children: [
-          Text(
-            'L',
-            style: TextStyle(
-              fontFamily: CustomTextTheme.display,
-              fontSize: size * 0.58,
-              fontWeight: FontWeight.w800,
-              color: Colors.white,
-              height: 1,
-            ),
+          TextSpan(text: 'Li', style: TextStyle(color: foreground)),
+          const TextSpan(
+            text: 'vocal',
+            style: TextStyle(color: AppColors.accent),
           ),
-          if (showDot)
-            Positioned(
-              right: size * 0.17,
-              bottom: size * 0.15,
-              child: Container(
-                width: size * 0.15,
-                height: size * 0.15,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.white.withValues(alpha: 0.75),
-                      blurRadius: size * 0.12,
-                    ),
-                  ],
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -84,28 +128,8 @@ class BrandLockup extends StatelessWidget {
     this.taglineColor,
   });
 
-  Widget _wordmark(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final foreground =
-        isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
-    return Text.rich(
-      TextSpan(
-        style: TextStyle(
-          fontFamily: CustomTextTheme.display,
-          fontSize: fontSize,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.6,
-        ),
-        children: [
-          TextSpan(text: 'Li', style: TextStyle(color: foreground)),
-          const TextSpan(
-            text: 'vocal',
-            style: TextStyle(color: AppColors.accent),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _wordmark(BuildContext context) =>
+      BrandWordmark(fontSize: fontSize);
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +183,66 @@ class BrandLockup extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Renders a sentence while styling every "Livocal" occurrence as the brand
+/// wordmark (Li white/ink + vocal aqua, Manrope ExtraBold, tight kerning).
+///
+/// Used by headings such as "Welcome to Livocal" so the brand stays identical
+/// in every locale, including Bangla.
+class BrandNameText extends StatelessWidget {
+  final String text;
+  final TextStyle? style;
+  final TextAlign textAlign;
+
+  const BrandNameText(
+    this.text, {
+    super.key,
+    this.style,
+    this.textAlign = TextAlign.start,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const brand = 'Livocal';
+    final index = text.indexOf(brand);
+    if (index < 0) {
+      return Text(text, style: style, textAlign: textAlign);
+    }
+
+    final base = style ?? DefaultTextStyle.of(context).style;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final foreground = isDark ? Colors.white : AppColors.lightTextPrimary;
+    final wordmark = base.copyWith(
+      fontFamily: CustomTextTheme.display,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.6,
+    );
+
+    return Text.rich(
+      TextSpan(
+        style: base,
+        children: [
+          if (index > 0) TextSpan(text: text.substring(0, index)),
+          TextSpan(
+            children: [
+              TextSpan(
+                text: 'Li',
+                style: wordmark.copyWith(color: foreground),
+              ),
+              TextSpan(
+                text: 'vocal',
+                style: wordmark.copyWith(color: AppColors.accent),
+              ),
+            ],
+          ),
+          if (index + brand.length < text.length)
+            TextSpan(text: text.substring(index + brand.length)),
+        ],
+      ),
+      textAlign: textAlign,
     );
   }
 }

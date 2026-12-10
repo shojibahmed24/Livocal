@@ -281,7 +281,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
                           const SizedBox(height: 16),
 
                           // Title
-                          Text(
+                          BrandNameText(
                             slide.title,
                             textAlign: TextAlign.center,
                             style: TextStyle(

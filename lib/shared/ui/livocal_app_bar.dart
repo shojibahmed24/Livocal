@@ -65,32 +65,12 @@ class LivocalWordmark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final foreground =
-        isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
-
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         BrandMark(size: fontSize * 1.35),
         const SizedBox(width: 8),
-        Text.rich(
-          TextSpan(
-            style: TextStyle(
-              fontFamily: CustomTextTheme.display,
-              fontSize: fontSize,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-            ),
-            children: [
-              TextSpan(text: 'Li', style: TextStyle(color: foreground)),
-              const TextSpan(
-                text: 'vocal',
-                style: TextStyle(color: AppColors.accent),
-              ),
-            ],
-          ),
-        ),
+        BrandWordmark(fontSize: fontSize),
         if (showAiPill) ...[
           const SizedBox(width: 6),
           Container(
