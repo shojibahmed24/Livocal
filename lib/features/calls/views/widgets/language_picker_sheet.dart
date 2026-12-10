@@ -107,7 +107,7 @@ class _UniversalLanguagePickerSheetState
                               langCode,
                               args: {
                                 'count':
-                                    '${CallLanguageRegistry.allLanguages.length}',
+                                    '${(widget.languages ?? CallLanguageRegistry.allLanguages).length}',
                               },
                             ),
                             style: TextStyle(
