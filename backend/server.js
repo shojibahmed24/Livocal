@@ -2923,14 +2923,14 @@ app.use(
 
 app.get('/manifest.webmanifest', (req, res) => {
   const slug = String(req.query.slug || '').replace(/[^a-z0-9_-]/gi, '');
-  const start = slug ? `/app/${slug}` : '/app';
+  const start = slug ? `/app/${slug}` : '/';
   res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
   return res.send(
     JSON.stringify({
       name: 'Livocal',
       short_name: 'Livocal',
-      description: 'Live voice translation and booking for freelancers',
+      description: 'Live voice translation, secure messaging and calling',
       start_url: start,
       scope: '/',
       display: 'standalone',
@@ -2956,6 +2956,12 @@ app.get('/manifest.webmanifest', (req, res) => {
       ],
     })
   );
+});
+
+app.get('/sw.js', (req, res) => {
+  res.type('application/javascript');
+  res.setHeader('Cache-Control', 'no-cache');
+  return res.sendFile(path.join(__dirname, 'public', 'pwa', 'sw.js'));
 });
 
 // ── Site plumbing: favicon, robots, sitemap, Android App Links ─────────────

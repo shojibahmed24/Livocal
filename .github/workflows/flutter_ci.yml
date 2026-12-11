@@ -90,3 +90,4 @@ jobs:
           node scripts/test_password_reset_proof.js
           node scripts/test_call_reconciliation.js
           node scripts/test_account_reauth.js
+          node scripts/test_pwa.js
