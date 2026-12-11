@@ -107,6 +107,7 @@ final _customTheme = CustomThemeData(isDarkTheme: false);
 final _theme = ThemeData(
   useMaterial3: true,
   fontFamily: CustomTextTheme.body,
+  fontFamilyFallback: const [CustomTextTheme.bengali],
   brightness: Brightness.light,
   colorScheme: _lightColorScheme,
   dialogTheme: const DialogThemeData(
@@ -185,6 +186,7 @@ final _customDarkTheme = CustomThemeData(isDarkTheme: true);
 final _darkTheme = ThemeData(
   useMaterial3: true,
   fontFamily: CustomTextTheme.body,
+  fontFamilyFallback: const [CustomTextTheme.bengali],
   brightness: Brightness.dark,
   colorScheme: _darkColorScheme,
   dialogTheme: const DialogThemeData(
