@@ -82,4 +82,17 @@ assert.ok(
   'a tombstoned message cannot be un-deleted'
 );
 
+const indexes = JSON.parse(
+  fs.readFileSync(new URL('../../firestore.indexes.json', import.meta.url), 'utf8')
+);
+assert.ok(
+  indexes.fieldOverrides.some(
+    (entry) =>
+      entry.collectionGroup === 'password_resets' &&
+      entry.fieldPath === 'expiresAt' &&
+      entry.ttl === true
+  ),
+  'password_resets must expire automatically'
+);
+
 console.log('firestore rules static checks passed');
