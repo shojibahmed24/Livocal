@@ -305,6 +305,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         ),
         leadingWidth: 36.0,
         leading: IconButton(
+          tooltip: AppStrings.tr(ref, 'back'),
           onPressed: () =>
               ref.read(chatControllerProvider.notifier).navigateToHome(context),
           icon: Icon(
@@ -321,9 +322,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                   ) ??
                   false;
               return IconButton(
-                tooltip: isTransEnabled
-                    ? 'In-Chat Live Translation (ON)'
-                    : 'In-Chat Live Translation (OFF)',
+                tooltip: AppStrings.tr(
+                  ref,
+                  isTransEnabled
+                      ? 'inChatTranslationEnabled'
+                      : 'inChatTranslationDisabled',
+                ),
                 onPressed: () {
                   showInChatTranslationSheet(
                     context: context,

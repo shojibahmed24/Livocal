@@ -561,31 +561,38 @@ class _DialerTabState extends ConsumerState<DialerTab> {
                   : AppColors.lightTextSecondary,
             ),
           ),
-          GestureDetector(
-            onTap: _number.isEmpty ? null : () => _placeCall(context, _number),
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 150),
-              opacity: _number.isEmpty ? 0.45 : 1,
-              child: Container(
-                width: 66,
-                height: 66,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: AppColors.brandGradient,
-                  boxShadow: _number.isEmpty
-                      ? null
-                      : [
-                          BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.34),
-                            blurRadius: 18,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
-                ),
-                child: const Icon(
-                  Icons.call_rounded,
-                  color: Colors.white,
-                  size: 28,
+          Semantics(
+            button: true,
+            enabled: _number.isNotEmpty,
+            label: s.call,
+            child: GestureDetector(
+              onTap:
+                  _number.isEmpty ? null : () => _placeCall(context, _number),
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 150),
+                opacity: _number.isEmpty ? 0.45 : 1,
+                child: Container(
+                  width: 66,
+                  height: 66,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: AppColors.brandGradient,
+                    boxShadow: _number.isEmpty
+                        ? null
+                        : [
+                            BoxShadow(
+                              color:
+                                  AppColors.primary.withValues(alpha: 0.34),
+                              blurRadius: 18,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                  ),
+                  child: const Icon(
+                    Icons.call_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
                 ),
               ),
             ),
