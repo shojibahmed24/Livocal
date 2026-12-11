@@ -13,11 +13,11 @@ dependencies:
     sdk: flutter
 
   cupertino_icons: ^1.0.2
-  firebase_auth: 4.20.0
+  firebase_auth: 5.6.1
   flutter_riverpod: ^2.3.2
-  firebase_core: ^2.32.0
-  firebase_crashlytics: ^3.5.7
-  cloud_firestore: ^4.17.5
+  firebase_core: ^3.15.0
+  firebase_crashlytics: ^4.3.8
+  cloud_firestore: ^5.6.10
   file_picker: ^8.1.4
   image_picker: ^1.0.0
   country_picker: ^2.0.20
@@ -34,7 +34,7 @@ dependencies:
   cached_network_image: ^3.2.3
   connectivity_plus: ^7.3.2
   path_provider: ^2.0.15
-  firebase_storage: ^11.6.5
+  firebase_storage: ^12.4.8
   flutter_emoji: ^2.4.0
   video_player: ^2.7.0
   mime: ^1.0.6
@@ -42,14 +42,14 @@ dependencies:
   logger: ^2.4.0
   isar: ^3.1.0+1
   isar_flutter_libs: ^3.1.0+1
-  firebase_messaging: ^14.7.10
+  firebase_messaging: ^15.2.8
   http: ^1.1.0
   visibility_detector: ^0.4.0+2
-  image: ^4.0.17
+  image: ^4.11.0
   audioplayers: ^5.1.0
   flutter_sound: ^9.30.0
   audio_session: ^0.2.4
-  camera: ^0.10.5+3
+  camera: ^0.12.2
   photo_manager: ^3.0.0-dev.2
   flutter_webrtc: 0.12.5
   flutter_callkit_incoming: 2.0.4
@@ -57,7 +57,7 @@ dependencies:
   local_auth: ^3.0.2
   device_info_plus: ^12.4.0
   crypto: ^3.0.3
-  firebase_app_check: ^0.2.2
+  firebase_app_check: ^0.3.2+8
   package_info_plus: ^9.0.1
   pdf: ^3.12.0
   flutter_local_notifications: 22.3.3
@@ -68,7 +68,7 @@ dependencies:
   webview_flutter: ^4.14.1
   webview_flutter_android: ^4.14.1
   in_app_purchase: ^3.3.1
-  firebase_analytics: ^10.10.7
+  firebase_analytics: ^11.5.1
 
 dev_dependencies:
   flutter_test:
