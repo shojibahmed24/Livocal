@@ -1202,9 +1202,11 @@ const RENDER_HOST_SUFFIX = '.onrender.com';
 
 /** Absolute origin used for every link we hand to users. */
 function publicOrigin(req) {
-  const host = String(req?.get('host') || '').toLowerCase();
-  if (!host || host.endsWith(RENDER_HOST_SUFFIX)) return CANONICAL_ORIGIN;
-  return 'https://' + host;
+  // Never trust the request Host header for canonical/OG/share links: use the
+  // configured public origin so a spoofed Host cannot poison links or caches.
+  const configured = String(process.env.PUBLIC_ORIGIN || '').trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  return CANONICAL_ORIGIN;
 }
 
 /**

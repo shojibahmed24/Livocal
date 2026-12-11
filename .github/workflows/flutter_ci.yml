@@ -91,3 +91,4 @@ jobs:
           node scripts/test_call_reconciliation.js
           node scripts/test_account_reauth.js
           node scripts/test_pwa.js
+          node scripts/test_public_origin.js

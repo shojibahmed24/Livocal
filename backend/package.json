@@ -19,6 +19,7 @@
     "test:reconcile": "node scripts/test_call_reconciliation.js",
     "test:reauth": "node scripts/test_account_reauth.js",
     "test:pwa": "node scripts/test_pwa.js",
+    "test:origin": "node scripts/test_public_origin.js",
     "test:cloudflare": "node scripts/test_cloudflare_ips.js",
     "test:errors": "node scripts/test_error_pages.js",
     "test:ws": "node scripts/test_ws_router.js",

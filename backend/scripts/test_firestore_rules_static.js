@@ -82,6 +82,11 @@ assert.ok(
   'a tombstoned message cannot be un-deleted'
 );
 
+assert.ok(
+  rules.includes("resource.data.timestamp > request.time - duration.value(24, 'h')"),
+  'status reads must be limited to the last 24 hours'
+);
+
 const indexes = JSON.parse(
   fs.readFileSync(new URL('../../firestore.indexes.json', import.meta.url), 'utf8')
 );
