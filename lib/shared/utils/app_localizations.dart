@@ -10342,6 +10342,24 @@ class AppStrings {
     },
   };
 
+  /// Translation-service failure copy (relay-only path).
+  static const Map<String, Map<String, String>> _translationUiValues = {
+    'en': {'translationUnavailable':
+        "Translation is unavailable right now. Please try again."},
+    'bn': {'translationUnavailable':
+        "অনুবাদ এখন পাওয়া যাচ্ছে না। আবার চেষ্টা করুন।"},
+    'hi': {'translationUnavailable':
+        "अनुवाद अभी उपलब्ध नहीं है। फिर से कोशिश करें।"},
+    'ar': {'translationUnavailable':
+        "الترجمة غير متاحة الآن. حاول مرة أخرى."},
+    'es': {'translationUnavailable':
+        "La traducción no está disponible ahora. Inténtalo de nuevo."},
+    'fr': {'translationUnavailable':
+        "La traduction n'est pas disponible pour le moment. Réessayez."},
+    'de': {'translationUnavailable':
+        "Übersetzung ist gerade nicht verfügbar. Versuche es erneut."},
+  };
+
   static final Map<String, Map<String, String>> _mergedValues = {
     for (final entry in _localizedValues.entries)
       entry.key: <String, String>{
@@ -10355,6 +10373,7 @@ class AppStrings {
         ...?_flowValues[entry.key],
         ...?_footerValues[entry.key],
         ...?_callUiValues[entry.key],
+        ...?_translationUiValues[entry.key],
       },
   };
 

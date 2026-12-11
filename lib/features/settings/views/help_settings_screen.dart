@@ -346,19 +346,6 @@ class FAQScreen extends ConsumerWidget {
               ),
             ],
           ),
-          ExpansionTile(
-            title: Text(AppStrings.tr(ref, 'faqApiKeyQ')),
-            children: [
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Text(
-                  AppStrings.tr(ref, 'faqApiKeyA'),
-                  style: const TextStyle(fontSize: 14, color: Colors.grey),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );

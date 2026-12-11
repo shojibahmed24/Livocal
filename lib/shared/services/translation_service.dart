@@ -5,11 +5,13 @@ import 'package:http/http.dart' as http;
 import 'package:livocal/features/calls/services/gemini_live_translator.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/services/app_check_service.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 
 class TranslationService {
   static String get _backendRelayUrl => AppConfig.relayHttpBaseUrl;
 
-  /// Translates text using Google Gemini 1.5 Flash API or the Livocal Relay Gateway.
+  /// Translates text using the Livocal relay (Gemini server-side) or a legacy
+  /// user-supplied key when one was already stored on the device.
   /// Guarantees 100% genuine real-time AI translation without hardcoded mocks.
   static Future<String> translateText({
     required String text,
@@ -68,15 +70,8 @@ class TranslationService {
       debugPrint('[TranslationService] Backend relay attempt error: $e');
     }
 
-    // 3. Fallback: If local API key was not configured and backend relay was unreachable
-    if (localApiKey.isEmpty) {
-      throw Exception(
-        'Gemini API key is not configured. Please set your Gemini API key in Settings > Gemini Live Voice Translation.',
-      );
-    }
-
-    throw Exception(
-        'Unable to translate at this moment. Please check your network connection.');
+    // 3. No engine available: never ask the user for a personal API key.
+    throw Exception(AppStrings.current('translationUnavailable'));
   }
 
   static Future<String> _callGeminiRestApi({
