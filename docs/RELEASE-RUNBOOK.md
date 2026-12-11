@@ -1,0 +1,177 @@
+# Livocal — Phase 3 Release Runbook
+
+**Updated:** 2026-12-11  
+**Branches ready:** `fix/phase-1-security-ux`, `fix/phase-2-release-quality`  
+**Not pushed yet.** This runbook lists the exact owner inputs and verification steps.
+
+---
+
+## 0. Current blockers (verified 2026-12-11)
+
+| Blocker | Evidence | Owner action |
+|---|---|---|
+| Gemini API `1008` | `https://livocal.app/health` → `geminiProbe.state=closed`, `code=1008` | Enable billing / free tier for the Gemini key's Google Cloud project (`livocal24`) |
+| Firestore backup failing | `firestore-backup.yml` latest runs `failure` (486..., 483..., 480...) because billing is disabled | Enable billing on `livocal24` |
+| Release signing missing | `android/key.properties` MISSING; upload keystore MISSING | Provide the Livocal upload keystore + passwords (never commit/share in chat) |
+| B phone offline | `adb devices` empty | Connect the Realme `+8801764277289` for the A↔B test |
+| Play policy decision | Manual bKash/Nagad/crypto minute sales still in the Android app | Decide: Play Billing only, or web/eligible-region manual top-up |
+| iOS decision | iOS 11 target, no PushKit/CallKit, no macOS CI | Launch Android first, or fund the iOS work |
+
+The app can be code-complete but **cannot be called release-complete** until these are resolved.
+
+---
+
+## 1. Push / deploy Phase 1 + 2
+
+Only after explicit owner approval:
+
+```bash
+git checkout fix/phase-2-release-quality
+git push origin fix/phase-2-release-quality
+# CI (flutter_ci.yml) runs analyze, tests, backend checks.
+```
+
+Then merge to `main` (or open a PR) so Render + rules workflows deploy:
+
+```bash
+git checkout main
+git merge --ff-only fix/phase-2-release-quality
+git push origin main
+```
+
+Verify:
+- `GET https://livocal.app/health` commit = new HEAD
+- `GET https://livocal.app/manifest.webmanifest` → `start_url: "/"`
+- `GET https://livocal.app/sw.js` → 200
+- Firestore rules/indexes deploy successful
+- App Check still off until the Play-signed release exists
+
+Do **not** push `main` until the owner approves the deploy.
+
+---
+
+## 2. Gemini billing (owner)
+
+1. Open Google Cloud Console for the project that owns the Gemini API key (`livocal24`).
+2. Enable billing / upgrade the Gemini API plan.
+3. Confirm the key is allowed to use `models/gemini-4-live-translate` and the text model.
+4. Wait for the relay boot probe (or restart the Render service).
+5. Verify:
+
+```bash
+curl https://livocal.app/health
+# expect geminiProbe.state = "ready" (or "open" with a successful handshake)
+```
+
+6. Make one short translated call; confirm `call_billing_records` gets a row and the wallet deducts only on a metered translated call.
+
+---
+
+## 3. Firestore backup (owner)
+
+1. Enable billing on `livocal24` (same project usually fixes both backup and Gemini).
+2. Manually run **Actions → Firestore backup → Run workflow**.
+3. Confirm success and an object in `livocal24.firebasestorage.app`.
+4. Keep the daily schedule.
+
+---
+
+## 4. Release signing (owner)
+
+Never put the keystore or passwords in the repo, chat, or docs.
+
+1. Provide the existing Livocal upload keystore (`.jks`) and its alias/passwords.
+2. Create `android/key.properties` locally:
+
+```properties
+storePassword=...
+keyPassword=...
+keyAlias=...
+storeFile=C:/secure/livocal-upload.jks
+```
+
+3. Bump the build number in `pubspec.yaml` (`version: 0.1.1+N`).
+4. Build:
+
+```bash
+flutter build appbundle --release
+flutter build apk --release
+```
+
+5. Upload the AAB to Play internal testing; register the Play App Signing SHA-256 in:
+   - Firebase Android app fingerprints,
+   - `ANDROID_CERT_SHA256` on Render (for App Links).
+6. Install the **Play-distributed** build (not a sideload) for App Check.
+
+The Gradle build intentionally fails release builds without `key.properties`.
+
+---
+
+## 5. App Check enforcement (after Play internal testing)
+
+1. Confirm Play Integrity registration in Firebase App Check.
+2. Smoke-test wallet, contacts match, translate, AI summary on the Play build.
+3. Set on Render:
+
+```text
+APP_CHECK_ENFORCE=true
+```
+
+4. Deploy, then verify `/api/ops/health-detail` shows `appCheckEnforced: true` (private monitor key required).
+5. Smoke-test the protected paths. Roll back with `APP_CHECK_ENFORCE=false` if old clients break.
+
+---
+
+## 6. Two-phone live test (owner + B phone)
+
+Install the same build on A and B, with B online.
+
+| Case | Expected |
+|---|---|
+| bn ↔ en translated call | Both hear the other language; Gemini state ready; minutes deduct only on caller |
+| Same language family (bn/bn-IN) | Direct WebRTC, no Gemini, free |
+| Unsupported (`as`, `or`, `ps`, `yo`) | Direct voice + notice, no charge |
+| Unanswered cross-language call | **0 minutes deducted** (Phase 1 fix) |
+| Gemini-down fallback | Direct voice, **0 minutes deducted** (Phase 1 fix) |
+| 65-second translated call | 2 metered minutes total |
+| Hang up / reconnect | No double charge; summary matches ledger |
+| TURN / mobile data | Call connects on 4G/5G; check echo/latency |
+| 2FA reset | OTP → TOTP → set new password works |
+| Change number / delete | Requires password or authenticator code |
+
+---
+
+## 7. Play policy decision (owner)
+
+Manual bKash/Nagad/Binance/USDT top-ups are advertised in the Android app
+(`minute_recharge_sheet.dart`, `pricing_page.js`). Google Play generally requires
+Play Billing for in-app digital credits. Before submission choose one:
+
+- **A. Play Billing only** in the Android build; move manual top-up to web/eligible regions.
+- **B. Remove manual top-up** from Android until an eligible alternative-billing program applies.
+
+User-to-user P2P payments are a separate flow and must stay clearly non-purchasable.
+
+---
+
+## 8. iOS decision (owner)
+
+Current iOS state: deployment target 11.0, no PushKit/CallKit native setup, no macOS CI.
+Either:
+
+- **Android first:** remove iOS release claims, keep the folder for later; or
+- **iOS launch:** fund iOS 13+ migration, PushKit/CallKit/APNs, Mac build + App Store review.
+
+---
+
+## 9. Definition of release-complete
+
+- [ ] Phase 1 + 2 merged and deployed
+- [ ] `/health` Gemini probe ready
+- [ ] Firestore backup green
+- [ ] Play-signed AAB uploaded; App Links SHA registered
+- [ ] App Check enforced
+- [ ] Two-phone test matrix green
+- [ ] Play policy decision implemented
+- [ ] iOS scope documented
+- [ ] Data Safety form matches `docs/DATA_SAFETY.md`
