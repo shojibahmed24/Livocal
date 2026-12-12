@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:isar/isar.dart';
 
 import 'package:livocal/features/freelancer/models/crm_entry.dart';
+import 'package:livocal/features/freelancer/services/reminder_service.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 
 /// Offline-first CRM storage.
@@ -89,6 +90,7 @@ class CrmService {
     await IsarDb.isar.writeTxn(() => IsarDb.isar.crmEntrys.put(entry));
 
     unawaited(_push(entry));
+    unawaited(ReminderService.refreshDailyDigest());
     return entry;
   }
 

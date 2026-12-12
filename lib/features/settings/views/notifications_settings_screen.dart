@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/calls/services/ringtone_manager.dart';
+import 'package:livocal/features/freelancer/services/reminder_service.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
@@ -29,6 +31,9 @@ class _NotificationsSettingsScreenState
   String _msgVibrate = 'Default';
   bool _highPriority = true;
   bool _reactionNotifications = true;
+  bool _followUpReminders = true;
+  bool _invoiceReminders = true;
+  bool _dailyDigest = true;
   String _callRingtone = 'Livocal Harmony (Default)';
   String _callVibrate = 'Default';
 
@@ -44,6 +49,12 @@ class _NotificationsSettingsScreenState
     _highPriority = SharedPref.instance.getBool('notif_high_priority') ?? true;
     _reactionNotifications =
         SharedPref.instance.getBool('notif_reactions') ?? true;
+    _followUpReminders =
+        SharedPref.instance.getBool(ReminderService.prefFollowUp) ?? true;
+    _invoiceReminders =
+        SharedPref.instance.getBool(ReminderService.prefInvoice) ?? true;
+    _dailyDigest =
+        SharedPref.instance.getBool(ReminderService.prefDigest) ?? true;
     _callRingtone = SharedPref.instance.getString('notif_call_ringtone') ??
         'Livocal Harmony (Default)';
     _callVibrate =
@@ -502,6 +513,60 @@ class _NotificationsSettingsScreenState
               onChanged: (val) {
                 setState(() => _reactionNotifications = val);
                 SharedPref.instance.setBool('notif_reactions', val);
+              },
+            ),
+          ),
+          const Divider(height: 1),
+          SettingsSectionHeader(
+            title: AppStrings.tr(ref, 'freelancerReminders'),
+          ),
+          SettingsRow(
+            icon: Icons.person_search_outlined,
+            title: AppStrings.tr(ref, 'followUpReminders'),
+            subtitle: AppStrings.tr(ref, 'followUpRemindersSub'),
+            showChevron: false,
+            trailing: Switch(
+              value: _followUpReminders,
+              activeTrackColor: AppColors.primary,
+              activeThumbColor: Colors.white,
+              onChanged: (val) {
+                setState(() => _followUpReminders = val);
+                SharedPref.instance.setBool(ReminderService.prefFollowUp, val);
+                unawaited(ReminderService.applySettings());
+              },
+            ),
+          ),
+          const Divider(height: 1),
+          SettingsRow(
+            icon: Icons.receipt_long_outlined,
+            title: AppStrings.tr(ref, 'invoiceReminders'),
+            subtitle: AppStrings.tr(ref, 'invoiceRemindersSub'),
+            showChevron: false,
+            trailing: Switch(
+              value: _invoiceReminders,
+              activeTrackColor: AppColors.primary,
+              activeThumbColor: Colors.white,
+              onChanged: (val) {
+                setState(() => _invoiceReminders = val);
+                SharedPref.instance.setBool(ReminderService.prefInvoice, val);
+                unawaited(ReminderService.applySettings());
+              },
+            ),
+          ),
+          const Divider(height: 1),
+          SettingsRow(
+            icon: Icons.wb_sunny_outlined,
+            title: AppStrings.tr(ref, 'dailyDigest'),
+            subtitle: AppStrings.tr(ref, 'dailyDigestSub'),
+            showChevron: false,
+            trailing: Switch(
+              value: _dailyDigest,
+              activeTrackColor: AppColors.primary,
+              activeThumbColor: Colors.white,
+              onChanged: (val) {
+                setState(() => _dailyDigest = val);
+                SharedPref.instance.setBool(ReminderService.prefDigest, val);
+                unawaited(ReminderService.applySettings());
               },
             ),
           ),

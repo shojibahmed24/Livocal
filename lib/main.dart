@@ -29,6 +29,7 @@ import 'package:livocal/shared/utils/app_localizations.dart';
 import 'firebase_options.dart';
 
 import 'package:livocal/features/calls/services/gemini_live_translator.dart';
+import 'package:livocal/features/freelancer/services/reminder_service.dart';
 import 'package:livocal/features/settings/services/block_service.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/services/native_channel.dart';
@@ -171,6 +172,7 @@ Future<void> _bootstrapDeferred() async {
   await _safeBootstrap(() async {
     await IsarDb.init();
     await IsarDb.purgeDisappearingMessages();
+    await ReminderService.refreshDailyDigest();
   }, 'isar');
 
   // Render free instances cold-start in 10-30s. Wake the relay while the user

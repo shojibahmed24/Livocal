@@ -24,6 +24,11 @@ class FollowUpField extends StatelessWidget {
     return '$d/$m/${date.year}';
   }
 
+  DateTime _nextAt(int days) {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day + days, 9);
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -85,6 +90,30 @@ class FollowUpField extends StatelessWidget {
                 onPressed: () => mutate((e) => e.followUpAt = null),
                 icon: const Icon(Icons.close_rounded, size: 18),
                 tooltip: t('noFollowUp'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            ActionChip(
+              label: Text(t('tomorrow')),
+              onPressed: () => mutate((e) => e.followUpAt = _nextAt(1)),
+            ),
+            ActionChip(
+              label: Text(t('in3Days')),
+              onPressed: () => mutate((e) => e.followUpAt = _nextAt(3)),
+            ),
+            ActionChip(
+              label: Text(t('inOneWeek')),
+              onPressed: () => mutate((e) => e.followUpAt = _nextAt(7)),
+            ),
+            if (entry.followUpAt != null)
+              ActionChip(
+                label: Text(t('done')),
+                onPressed: () => mutate((e) => e.followUpAt = null),
               ),
           ],
         ),

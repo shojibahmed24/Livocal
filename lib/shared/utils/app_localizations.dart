@@ -10529,6 +10529,148 @@ class AppStrings {
     'de': {'back': "Zurück"},
   };
 
+  /// Freelancer reminder copy (invoice stages, daily digest, settings).
+  static const Map<String, Map<String, String>> _reminderValues = {
+    'en': {
+      'invoiceReminderTitle': "Invoice {number}",
+      'invoiceReminderBefore': "Due in 3 days · {name}",
+      'invoiceReminderDue': "Due today · {name}",
+      'invoiceReminderOverdue': "{days} days overdue · {name}",
+      'dailyDigestTitle': "Today's client desk",
+      'dailyDigestBody':
+          "{followUps} follow-ups · {due} due · {overdue} overdue",
+      'freelancerReminders': "Freelancer reminders",
+      'followUpReminders': "Follow-up reminders",
+      'followUpRemindersSub': "Notify me when a CRM follow-up is due",
+      'invoiceReminders': "Invoice reminders",
+      'invoiceRemindersSub': "3 days before, on the due date and when overdue",
+      'dailyDigest': "Daily digest",
+      'dailyDigestSub': "One morning summary of follow-ups and invoices",
+      'tomorrow': "Tomorrow",
+      'in3Days': "In 3 days",
+      'inOneWeek': "In 1 week",
+    },
+    'bn': {
+      'invoiceReminderTitle': "ইনভয়েস {number}",
+      'invoiceReminderBefore': "৩ দিনে জমা · {name}",
+      'invoiceReminderDue': "আজ জমা · {name}",
+      'invoiceReminderOverdue': "{days} দিন বিলম্বিত · {name}",
+      'dailyDigestTitle': "আজকের ক্লায়েন্ট ডেস্ক",
+      'dailyDigestBody':
+          "{followUps} ফলো-আপ · {due} জমা · {overdue} বিলম্বিত",
+      'freelancerReminders': "ফ্রিল্যান্সার রিমাইন্ডার",
+      'followUpReminders': "ফলো-আপ রিমাইন্ডার",
+      'followUpRemindersSub': "CRM ফলো-আপের সময় হলে জানাবে",
+      'invoiceReminders': "ইনভয়েস রিমাইন্ডার",
+      'invoiceRemindersSub': "৩ দিন আগে, জমার দিনে ও বিলম্বিত হলে",
+      'dailyDigest': "দৈনিক সারসংক্ষেপ",
+      'dailyDigestSub': "সকালে একবার ফলো-আপ ও ইনভয়েসের সারসংক্ষেপ",
+      'tomorrow': "আগামীকাল",
+      'in3Days': "৩ দিনে",
+      'inOneWeek': "১ সপ্তাহে",
+    },
+    'hi': {
+      'invoiceReminderTitle': "इनवॉइस {number}",
+      'invoiceReminderBefore': "3 दिन में देय · {name}",
+      'invoiceReminderDue': "आज देय · {name}",
+      'invoiceReminderOverdue': "{days} दिन विलंबित · {name}",
+      'dailyDigestTitle': "आज का क्लाइंट डेस्क",
+      'dailyDigestBody':
+          "{followUps} फ़ॉलो-अप · {due} देय · {overdue} विलंबित",
+      'freelancerReminders': "फ्रीलांसर रिमाइंडर",
+      'followUpReminders': "फ़ॉलो-अप रिमाइंडर",
+      'followUpRemindersSub': "CRM फ़ॉलो-अप देय होने पर सूचित करें",
+      'invoiceReminders': "इनवॉइस रिमाइंडर",
+      'invoiceRemindersSub': "3 दिन पहले, देय तिथि पर और विलंब होने पर",
+      'dailyDigest': "दैनिक सारांश",
+      'dailyDigestSub': "सुबह में फ़ॉलो-अप और इनवॉइस का एक सारांश",
+      'tomorrow': "कल",
+      'in3Days': "3 दिन में",
+      'inOneWeek': "1 सप्ताह में",
+    },
+    'ar': {
+      'invoiceReminderTitle': "فاتورة {number}",
+      'invoiceReminderBefore': "مستحقة خلال 3 أيام · {name}",
+      'invoiceReminderDue': "مستحقة اليوم · {name}",
+      'invoiceReminderOverdue': "متأخرة {days} أيام · {name}",
+      'dailyDigestTitle': "مكتب العميل اليوم",
+      'dailyDigestBody':
+          "{followUps} متابعات · {due} مستحقة · {overdue} متأخرة",
+      'freelancerReminders': "تذكيرات المستقل",
+      'followUpReminders': "تذكيرات المتابعة",
+      'followUpRemindersSub': "أبلغني عند حلول موعد متابعة CRM",
+      'invoiceReminders': "تذكيرات الفواتير",
+      'invoiceRemindersSub': "قبل 3 أيام، في يوم الاستحقاق وعند التأخر",
+      'dailyDigest': "ملخص يومي",
+      'dailyDigestSub': "ملخص صباحي واحد للمتابعات والفواتير",
+      'tomorrow': "غدًا",
+      'in3Days': "خلال 3 أيام",
+      'inOneWeek': "خلال أسبوع",
+    },
+    'es': {
+      'invoiceReminderTitle': "Factura {number}",
+      'invoiceReminderBefore': "Vence en 3 días · {name}",
+      'invoiceReminderDue': "Vence hoy · {name}",
+      'invoiceReminderOverdue': "{days} días de retraso · {name}",
+      'dailyDigestTitle': "Escritorio de hoy",
+      'dailyDigestBody':
+          "{followUps} seguimientos · {due} por vencer · {overdue} vencidas",
+      'freelancerReminders': "Recordatorios de freelancer",
+      'followUpReminders': "Recordatorios de seguimiento",
+      'followUpRemindersSub': "Avísame cuando toque un seguimiento del CRM",
+      'invoiceReminders': "Recordatorios de facturas",
+      'invoiceRemindersSub':
+          "3 días antes, el día del vencimiento y al atrasarse",
+      'dailyDigest': "Resumen diario",
+      'dailyDigestSub': "Un resumen matutino de seguimientos y facturas",
+      'tomorrow': "Mañana",
+      'in3Days': "En 3 días",
+      'inOneWeek': "En 1 semana",
+    },
+    'fr': {
+      'invoiceReminderTitle': "Facture {number}",
+      'invoiceReminderBefore': "Échéance dans 3 jours · {name}",
+      'invoiceReminderDue': "Échéance aujourd'hui · {name}",
+      'invoiceReminderOverdue': "{days} jours de retard · {name}",
+      'dailyDigestTitle': "Bureau client du jour",
+      'dailyDigestBody':
+          "{followUps} suivis · {due} à échéance · {overdue} en retard",
+      'freelancerReminders': "Rappels freelance",
+      'followUpReminders': "Rappels de suivi",
+      'followUpRemindersSub': "Me prévenir quand un suivi CRM arrive à échéance",
+      'invoiceReminders': "Rappels de facture",
+      'invoiceRemindersSub':
+          "3 jours avant, le jour de l'échéance et en retard",
+      'dailyDigest': "Résumé quotidien",
+      'dailyDigestSub': "Un résumé matinal des suivis et factures",
+      'tomorrow': "Demain",
+      'in3Days': "Dans 3 jours",
+      'inOneWeek': "Dans 1 semaine",
+    },
+    'de': {
+      'invoiceReminderTitle': "Rechnung {number}",
+      'invoiceReminderBefore': "Fällig in 3 Tagen · {name}",
+      'invoiceReminderDue': "Heute fällig · {name}",
+      'invoiceReminderOverdue': "{days} Tage überfällig · {name}",
+      'dailyDigestTitle': "Heutiger Kunden-Schreibtisch",
+      'dailyDigestBody':
+          "{followUps} Follow-ups · {due} fällig · {overdue} überfällig",
+      'freelancerReminders': "Freelancer-Erinnerungen",
+      'followUpReminders': "Follow-up-Erinnerungen",
+      'followUpRemindersSub':
+          "Benachrichtige mich, wenn ein CRM-Follow-up fällig ist",
+      'invoiceReminders': "Rechnungserinnerungen",
+      'invoiceRemindersSub':
+          "3 Tage vorher, am Fälligkeitstag und bei Verzug",
+      'dailyDigest': "Tägliche Zusammenfassung",
+      'dailyDigestSub':
+          "Eine morgendliche Zusammenfassung von Follow-ups und Rechnungen",
+      'tomorrow': "Morgen",
+      'in3Days': "In 3 Tagen",
+      'inOneWeek': "In 1 Woche",
+    },
+  };
+
   static final Map<String, Map<String, String>> _mergedValues = {
     for (final entry in _localizedValues.entries)
       entry.key: <String, String>{
@@ -10545,6 +10687,7 @@ class AppStrings {
         ...?_translationUiValues[entry.key],
         ...?_hiArFixValues[entry.key],
         ...?_navValues[entry.key],
+        ...?_reminderValues[entry.key],
       },
   };
 

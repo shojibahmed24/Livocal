@@ -70,25 +70,24 @@ class InvoiceService {
     invoice.synced = false;
     await IsarDb.isar.writeTxn(() => IsarDb.isar.invoices.put(invoice));
     unawaited(_push(invoice));
+    if (invoice.status == 'sent' && invoice.dueDate != null) {
+      unawaited(
+        ReminderService.scheduleInvoiceReminders(
+          invoiceId: invoice.id,
+          number: invoice.number,
+          clientName: invoice.clientName,
+          dueDate: invoice.dueDate!,
+        ),
+      );
+    } else {
+      unawaited(ReminderService.cancelInvoiceReminders(invoice.id));
+    }
     return invoice;
   }
 
   static Future<Invoice> markSent(Invoice invoice) async {
     invoice.status = 'sent';
     invoice.sentAt = DateTime.now();
-    if (invoice.dueDate != null) {
-      await ReminderService.scheduleInvoiceDue(
-        id: 900000 + invoice.id,
-        number: invoice.number,
-        clientName: invoice.clientName,
-        at: DateTime(
-          invoice.dueDate!.year,
-          invoice.dueDate!.month,
-          invoice.dueDate!.day,
-          9,
-        ),
-      );
-    }
     return save(invoice);
   }
 
@@ -162,7 +161,7 @@ class InvoiceService {
   }
 
   static Future<Invoice> markPaid(Invoice invoice, {String? messageId}) async {
-    await ReminderService.cancelReminder(900000 + invoice.id);
+    await ReminderService.cancelInvoiceReminders(invoice.id);
     invoice.status = 'paid';
     invoice.paidAt = DateTime.now();
     if (messageId != null) invoice.paymentMsgId = messageId;
@@ -170,13 +169,15 @@ class InvoiceService {
   }
 
   static Future<Invoice> markVoid(Invoice invoice) async {
-    await ReminderService.cancelReminder(900000 + invoice.id);
+    await ReminderService.cancelInvoiceReminders(invoice.id);
     invoice.status = 'void';
     return save(invoice);
   }
 
   static Future<void> delete(Invoice invoice) async {
+    await ReminderService.cancelInvoiceReminders(invoice.id);
     await IsarDb.isar.writeTxn(() => IsarDb.isar.invoices.delete(invoice.id));
+    unawaited(ReminderService.refreshDailyDigest());
     try {
       await _remote(invoice.ownerUid).doc(invoice.id.toString()).delete();
     } catch (e) {
