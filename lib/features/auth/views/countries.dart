@@ -57,6 +57,7 @@ class _CountryPageState extends ConsumerState<CountryPage> {
         ),
         centerTitle: false,
         leading: IconButton(
+          tooltip: AppStrings.tr(ref, 'back'),
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(),
         ),

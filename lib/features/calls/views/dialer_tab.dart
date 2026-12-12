@@ -459,6 +459,7 @@ class _DialerTabState extends ConsumerState<DialerTab> {
                   ),
                 ),
                 trailing: IconButton(
+                  tooltip: AppStrings.tr(ref, 'voiceCall'),
                   icon: const Icon(Icons.call_rounded, size: 20),
                   color: AppColors.primary,
                   onPressed: () =>

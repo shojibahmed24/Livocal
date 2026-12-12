@@ -155,6 +155,7 @@ class _CallSetupSheetState extends ConsumerState<CallSetupSheet> {
                     ),
                   ),
                   IconButton(
+                    tooltip: AppStrings.tr(ref, 'close'),
                     onPressed: () => Navigator.of(context).pop(),
                     icon: Icon(Icons.close_rounded, color: textSecondary),
                   ),

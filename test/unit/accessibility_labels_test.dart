@@ -19,6 +19,24 @@ void main() {
       'lib/features/calls/views/active_call_screen.dart',
     ).readAsStringSync();
     expect(active.contains('toggled: isActive'), isTrue);
+
+    const labelledFiles = {
+      'lib/features/auth/views/countries.dart': "'back'",
+      'lib/features/chat/views/contact_profile_screen.dart': "'back'",
+      'lib/features/calls/views/widgets/call_setup_sheet.dart': "'close'",
+      'lib/features/calls/views/widgets/language_picker_sheet.dart': "'close'",
+      'lib/features/chat/views/chat.dart': "'close'",
+      'lib/features/calls/views/dialer_tab.dart': "'voiceCall'",
+      'lib/features/settings/views/qr_code_screen.dart': "'shareQrCode'",
+    };
+    for (final entry in labelledFiles.entries) {
+      final source = File(entry.key).readAsStringSync();
+      expect(
+        source.contains('tooltip:') && source.contains(entry.value),
+        isTrue,
+        reason: '${entry.key} must expose a tooltip label',
+      );
+    }
   });
 
   test('back is localized in every locale', () {

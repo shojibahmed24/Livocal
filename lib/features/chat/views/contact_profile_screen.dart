@@ -190,6 +190,7 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
             foregroundColor:
                 isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
             leading: IconButton(
+              tooltip: AppStrings.tr(ref, 'back'),
               icon: Icon(
                 Icons.arrow_back,
                 color: isDark

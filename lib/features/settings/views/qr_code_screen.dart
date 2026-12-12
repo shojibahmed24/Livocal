@@ -59,6 +59,7 @@ class QrCodeScreen extends ConsumerWidget {
         ),
         actions: [
           IconButton(
+            tooltip: AppStrings.tr(ref, 'shareQrCode'),
             icon: Icon(Icons.share_rounded, color: fg),
             onPressed: () => _shareQrCode(context, ref),
           ),

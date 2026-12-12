@@ -1067,6 +1067,7 @@ class _ChatInputContainerState extends ConsumerState<ChatInputContainer>
             ),
           ),
           IconButton(
+            tooltip: AppStrings.tr(ref, 'close'),
             icon: const Icon(Icons.close_rounded, size: 18),
             splashRadius: 16,
             padding: EdgeInsets.zero,

@@ -119,6 +119,7 @@ class _UniversalLanguagePickerSheetState
                       ),
                     ),
                     IconButton(
+                      tooltip: AppStrings.current('close'),
                       onPressed: () => Navigator.of(context).pop(),
                       icon: Icon(Icons.close, color: colorTheme.greyColor),
                     ),
