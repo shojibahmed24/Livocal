@@ -53,8 +53,17 @@ jobs:
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
 
+      - name: Set up Java (Firestore emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
       - name: Install Dependencies
         run: npm ci
+
+      - name: Rules emulator
+        run: npm run test:rules:emulator
 
       - name: Syntax Check
         run: node --check server.js

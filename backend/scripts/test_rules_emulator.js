@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} from '@firebase/rules-unit-testing';
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
+
+const testEnv = await initializeTestEnvironment({
+  projectId: 'demo-livocal',
+  firestore: {
+    host: '127.0.0.1',
+    port: 8080,
+    rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'),
+  },
+});
+
+const alice = () => testEnv.authenticatedContext('alice').firestore();
+const bob = () => testEnv.authenticatedContext('bob').firestore();
+const carol = () => testEnv.authenticatedContext('carol').firestore();
+const anon = () => testEnv.unauthenticatedContext().firestore();
+
+async function seed() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'users', 'alice'), {
+      id: 'alice',
+      name: 'Alice',
+      activityStatus: 'online',
+    });
+    await setDoc(doc(db, 'users', 'bob'), {
+      id: 'bob',
+      name: 'Bob',
+      activityStatus: 'online',
+    });
+    await setDoc(doc(db, 'users', 'alice', 'wallet', 'current'), {
+      balanceMinutes: 5,
+      trialMinutes: 0,
+    });
+    await setDoc(doc(db, 'statuses', 'old'), {
+      userId: 'alice',
+      text: 'old status',
+      allowedUserIds: ['bob'],
+      timestamp: new Date(Date.now() - 25 * 60 * 60 * 1000),
+    });
+    await setDoc(doc(db, 'statuses', 'fresh'), {
+      userId: 'alice',
+      text: 'fresh status',
+      allowedUserIds: ['bob'],
+      timestamp: new Date(),
+    });
+    await setDoc(doc(db, 'chats', 'bob', 'messages', 'm2'), {
+      id: 'm2',
+      senderId: 'alice',
+      receiverId: 'bob',
+      content: 'hello',
+      status: 'sent',
+      deletedForEveryone: false,
+    });
+    await setDoc(doc(db, 'chats', 'bob', 'messages', 'm3'), {
+      id: 'm3',
+      senderId: 'alice',
+      receiverId: 'bob',
+      content: 'keep me',
+      status: 'sent',
+      deletedForEveryone: false,
+    });
+  });
+}
+
+await testEnv.clearFirestore();
+await seed();
+
+// 1. Profile isolation: own doc readable, admin/financial fields immutable.
+await assertSucceeds(getDoc(doc(alice(), 'users', 'alice')));
+await assertFails(getDoc(doc(anon(), 'users', 'alice')));
+await assertFails(updateDoc(doc(alice(), 'users', 'alice'), { isAdmin: true }));
+await assertFails(updateDoc(doc(alice(), 'users', 'alice'), { phone: '+8801700000000' }));
+
+// 2. Wallet is read-only to the owner; writes must go through the relay.
+await assertSucceeds(getDoc(doc(alice(), 'users', 'alice', 'wallet', 'current')));
+await assertFails(
+  setDoc(doc(alice(), 'users', 'alice', 'wallet', 'current'), {
+    balanceMinutes: 999,
+  })
+);
+
+// 3. Chat: sender writes to the recipient inbox; recipient reads; third party cannot.
+await assertSucceeds(
+  setDoc(doc(alice(), 'chats', 'bob', 'messages', 'm1'), {
+    id: 'm1',
+    senderId: 'alice',
+    receiverId: 'bob',
+    content: 'hi Bob',
+    status: 'sent',
+  })
+);
+await assertSucceeds(getDoc(doc(bob(), 'chats', 'bob', 'messages', 'm2')));
+await assertFails(getDoc(doc(carol(), 'chats', 'bob', 'messages', 'm2')));
+await assertFails(
+  addDoc(collection(carol(), 'chats', 'bob', 'messages'), {
+    id: 'spoof',
+    senderId: 'alice',
+    receiverId: 'bob',
+    content: 'spoofed',
+  })
+);
+
+// 4. Call documents: only the two parties can read/update.
+await assertSucceeds(
+  setDoc(doc(alice(), 'calls', 'c1'), {
+    callerId: 'alice',
+    calleeId: 'bob',
+    status: 'ringing',
+  })
+);
+await assertSucceeds(getDoc(doc(bob(), 'calls', 'c1')));
+await assertFails(getDoc(doc(carol(), 'calls', 'c1')));
+await assertSucceeds(
+  updateDoc(doc(alice(), 'calls', 'c1'), { status: 'connected' })
+);
+
+// 5. Reports: a user may create one but never read the queue.
+await assertSucceeds(
+  addDoc(collection(alice(), 'reports'), {
+    reporterId: 'alice',
+    reportedUserId: 'bob',
+    reason: 'Harassment',
+  })
+);
+await assertFails(
+  getDoc(doc(alice(), 'reports', 'anything'))
+);
+
+// 6. Statuses expire at 24 hours.
+await assertSucceeds(getDoc(doc(bob(), 'statuses', 'fresh')));
+await assertFails(getDoc(doc(bob(), 'statuses', 'old')));
+
+// 7. Delete-for-everyone is a one-way canonical tombstone.
+await assertSucceeds(
+  updateDoc(doc(alice(), 'chats', 'bob', 'messages', 'm2'), {
+    content: '🚫 This message was deleted',
+    attachment: null,
+    deletedForEveryone: true,
+  })
+);
+await assertFails(
+  updateDoc(doc(alice(), 'chats', 'bob', 'messages', 'm2'), {
+    content: 'rewritten',
+    deletedForEveryone: true,
+  })
+);
+await assertFails(
+  updateDoc(doc(alice(), 'chats', 'bob', 'messages', 'm3'), {
+    deletedForEveryone: true,
+  })
+);
+await assertFails(
+  updateDoc(doc(alice(), 'chats', 'bob', 'messages', 'm2'), {
+    deletedForEveryone: false,
+  })
+);
+
+// 8. Reset tokens are server-only.
+await assertFails(getDoc(doc(anon(), 'password_resets', 'token')));
+
+await testEnv.cleanup();
+console.log('Firestore rules emulator checks: PASS');

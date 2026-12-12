@@ -15,6 +15,7 @@
     "test:pricing": "node scripts/test_pricing_page.js",
     "test:packs": "node scripts/test_minute_packs.js",
     "test:rules": "node scripts/test_firestore_rules_static.js",
+    "test:rules:emulator": "firebase --config ../firebase.json emulators:exec --project=demo-livocal --only firestore \"node scripts/test_rules_emulator.js\"",
     "test:reset": "node scripts/test_password_reset_proof.js",
     "test:reconcile": "node scripts/test_call_reconciliation.js",
     "test:reauth": "node scripts/test_account_reauth.js",
@@ -67,5 +68,10 @@
     "qrcode": "^1.5.4",
     "ws": "^8.23.0",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.5.0",
+    "firebase-tools": "^13.35.1"
   }
 }
