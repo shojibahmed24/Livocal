@@ -500,6 +500,29 @@ if (serviceAccount) {
   } catch (err) {
     console.error('[Firebase Admin] Error initializing:', err.message);
   }
+} else if (
+  process.env.FIRESTORE_EMULATOR_HOST ||
+  process.env.FIREBASE_AUTH_EMULATOR_HOST
+) {
+  // Local emulator harness only; never reached in production because those
+  // env vars are not set there.
+  try {
+    const projectId =
+      process.env.GCLOUD_PROJECT ||
+      process.env.GOOGLE_CLOUD_PROJECT ||
+      'demo-livocal';
+    firebaseApp = initializeApp({
+      projectId,
+      storageBucket: `${projectId}.appspot.com`,
+    });
+    messagingService = getMessaging(firebaseApp);
+    firestoreDb = getFirestore(firebaseApp);
+    authService = getAuth(firebaseApp);
+    storageService = getStorage(firebaseApp);
+    console.log('[Firebase Admin] Emulator mode for project:', projectId);
+  } catch (err) {
+    console.error('[Firebase Admin] Emulator initialization error:', err.message);
+  }
 }
 
 

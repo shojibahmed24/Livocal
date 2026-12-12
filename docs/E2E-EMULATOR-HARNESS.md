@@ -45,6 +45,21 @@ The reconciliation logic lives in
 
 `npm run test:reconcile` still covers the pure helpers.
 
+### 3. HTTP call-end harness (implemented)
+
+`npm run test:emulator` also starts the relay in emulator mode, signs in a test
+user through the Auth emulator, and calls the real
+`POST /api/wallet/call-end` endpoint:
+
+- 65-second call → `finalBilledMinutes: 2`
+- wallet 5 → 4
+- replay → still 4 (no double charge)
+- server process is killed after the run
+
+The relay only uses emulator mode when `FIRESTORE_EMULATOR_HOST` or
+`FIREBASE_AUTH_EMULATOR_HOST` is set; production still requires the service
+account.
+
 ### 3. What is not covered
 
 - real WebRTC audio / TURN / echo
@@ -64,5 +79,6 @@ cleared after the command.
 
 ## Next steps
 
-1. Add a small HTTP harness for auth → call → wallet → call-end.
-2. Optional Flutter integration test with `USE_EMULATORS=true` on a device.
+1. Optional Flutter integration test with `USE_EMULATORS=true` on a device.
+2. Accessibility device pass (TalkBack, 200% text) on a real phone.
+3. Play-signed release and owner billing checks.
