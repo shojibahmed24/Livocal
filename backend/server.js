@@ -935,6 +935,24 @@ async function loadAdminFeedback(limit = 300) {
     );
 }
 
+async function loadAdminReports(limit = 300) {
+  if (!firestoreDb) return [];
+  const snap = await firestoreDb.collection('reports').limit(limit).get();
+  return snap.docs
+    .map((doc) => {
+      const data = doc.data() || {};
+      const timestamp =
+        data.timestamp?.toDate?.().toISOString?.() ||
+        data.createdAt?.toDate?.().toISOString?.() ||
+        (typeof data.timestamp === 'string' ? data.timestamp : '') ||
+        (typeof data.createdAt === 'string' ? data.createdAt : '');
+      return { id: doc.id, ...data, timestamp };
+    })
+    .sort(
+      (a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0)
+    );
+}
+
 function filterAdminFeedback(feedback, { query = '', status = 'all' } = {}) {
   const q = String(query || '').trim().toLowerCase();
   return (feedback || []).filter((item) => {
@@ -1035,6 +1053,12 @@ app.get('/admin/support', async (req, res) => {
       (feedbackPage - 1) * feedbackPageSize,
       feedbackPage * feedbackPageSize
     );
+    let reports = [];
+    try {
+      reports = await loadAdminReports(300);
+    } catch (reportsErr) {
+      console.warn('[AdminSupport] reports list failed:', reportsErr.message);
+    }
     const selectedId = String(req.query.thread || '');
     let selected = null;
     let messages = [];
@@ -1059,6 +1083,7 @@ app.get('/admin/support', async (req, res) => {
         selected,
         messages,
         feedback: feedbackPageItems,
+        reports,
         csrf,
         feedbackQuery,
         feedbackStatus,
@@ -1172,6 +1197,36 @@ app.post('/admin/feedback/:id/resolve', express.urlencoded({ extended: false, li
     return res.status(500).send('error');
   }
 });
+
+app.post(
+  '/admin/reports/:id/action',
+  express.urlencoded({ extended: false, limit: '4kb' }),
+  async (req, res) => {
+    if (!currentAdminSession(req)) return res.redirect('/admin/login');
+    if (!firestoreDb) return res.status(503).send('unavailable');
+    if (!verifyCsrf(req, req.body?.csrf)) {
+      return res.status(400).send('Session expired');
+    }
+    const action = String(req.body?.action || '').toLowerCase();
+    if (!['reviewed', 'actioned', 'dismissed'].includes(action)) {
+      return res.status(400).send('Invalid action');
+    }
+    try {
+      await firestoreDb.collection('reports').doc(String(req.params.id)).set(
+        {
+          status: action,
+          reviewedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+      logAdminAuthEvent(req, `report_${action}`, 'success');
+      return res.redirect(303, '/admin/support#reports');
+    } catch (err) {
+      console.error('[AdminReports] action error:', err.message);
+      return res.status(500).send('error');
+    }
+  }
+);
 
 app.use('/admin', adminUiAuth, express.static(path.join(__dirname, 'public/admin')));
 

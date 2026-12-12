@@ -22,8 +22,19 @@ function statusLabel(value) {
       waiting_buyer: 'Waiting for buyer',
       resolved: 'Resolved',
       open: 'Open',
+      pending_review: 'Pending review',
+      reviewed: 'Reviewed',
+      actioned: 'Actioned',
+      dismissed: 'Dismissed',
     }[String(value || '').toLowerCase()] || String(value || 'open')
   );
+}
+
+function fmtTimestamp(value) {
+  if (value && typeof value.toDate === 'function') {
+    return fmt(value.toDate().toISOString());
+  }
+  return fmt(value);
 }
 
 export function renderAdminSupport({
@@ -31,6 +42,7 @@ export function renderAdminSupport({
   selected = null,
   messages = [],
   feedback = [],
+  reports = [],
   csrf = '',
   message = '',
   feedbackQuery = '',
@@ -179,6 +191,51 @@ export function renderAdminSupport({
       }
     </section>`;
 
+  const reportsBlock = `
+    <section class="card" id="reports" style="margin-top:16px">
+      <h2>Safety reports</h2>
+      <p class="muted">Reports filed from chat or calls. Review the evidence, then mark reviewed, actioned or dismissed.</p>
+      <div class="feedback-list">
+        ${
+          reports.length
+            ? reports
+                .map((r) => {
+                  const status = String(r.status || 'pending_review');
+                  const id = encodeURIComponent(r.id);
+                  return `<div class="msg fb-item">
+                    <div class="meta">
+                      <span class="status-pill ${esc(status.toLowerCase())}">${esc(statusLabel(status))}</span>
+                      ${esc(r.reason || 'Report')} ·
+                      reporter ${esc(r.reporterId || 'unknown')} →
+                      ${esc(r.reportedUserName || r.reportedUserId || 'unknown')} ·
+                      ${fmtTimestamp(r.timestamp || r.createdAt)}
+                    </div>
+                    <div class="body">
+                      ${r.recentMessages && r.recentMessages.length
+                        ? `${Number(r.recentMessages.length)} recent message(s) attached`
+                        : 'No message sample attached'}
+                    </div>
+                    <form method="POST" action="/admin/reports/${id}/action" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+                      <input type="hidden" name="csrf" value="${esc(csrf)}">
+                      ${
+                        status === 'pending_review'
+                          ? `<button class="btn" name="action" value="reviewed" type="submit">Mark reviewed</button>
+                             <button class="btn primary" name="action" value="actioned" type="submit">Action taken</button>
+                             <button class="btn" name="action" value="dismissed" type="submit">Dismiss</button>`
+                          : status === 'reviewed'
+                            ? `<button class="btn primary" name="action" value="actioned" type="submit">Action taken</button>
+                               <button class="btn" name="action" value="dismissed" type="submit">Dismiss</button>`
+                            : `<button class="btn" name="action" value="reviewed" type="submit">Reopen review</button>`
+                      }
+                    </form>
+                  </div>`;
+                })
+                .join('')
+            : '<p class="muted">No safety reports yet.</p>'
+        }
+      </div>
+    </section>`;
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -247,6 +304,7 @@ export function renderAdminSupport({
     <section class="card">${detail}</section>
   </div>
   ${feedbackBlock}
+  ${reportsBlock}
 </main>
 </body>
 </html>`;

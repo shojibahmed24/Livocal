@@ -92,3 +92,4 @@ jobs:
           node scripts/test_account_reauth.js
           node scripts/test_pwa.js
           node scripts/test_public_origin.js
+          node scripts/test_admin_reports.js
