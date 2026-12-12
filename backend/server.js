@@ -189,7 +189,7 @@ import {
   startFirestoreExport,
   waitForFirestoreExport,
 } from './services/firestore_backup.js';
-import { OFFICIAL_PACKS, normalizePacks, validatePacksInput } from './services/billing/packs.js';
+import { OFFICIAL_PACKS, minutesPerUsdFromPacks, normalizePacks, validatePacksInput } from './services/billing/packs.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1394,6 +1394,7 @@ const APP_CHECK_PROTECTED_PATHS = new Set([
   '/api/wallet/call-end',
   '/api/wallet/p2p-transfer',
   '/api/wallet/deposit-info',
+  '/api/wallet/p2p-rate',
   '/api/wallet/recipient-payment-settings',
   '/api/wallet/my-payment-settings',
   '/api/wallet/payment-request',
@@ -8360,6 +8361,21 @@ async function getDepositGateways() {
 }
 
 // Public / authenticated endpoint for clients to get active deposit accounts & addresses dynamically
+app.get('/api/wallet/p2p-rate', authenticateRequest, async (req, res) => {
+  try {
+    const packs = await getBillingPacks();
+    const rates = billingRatesFromPacks(packs);
+    return res.json({
+      success: true,
+      usdToBdt: rates.exchangeRate,
+      minutesPerUsd: minutesPerUsdFromPacks(packs),
+    });
+  } catch (err) {
+    console.error('[P2P] rate lookup failed:', err.message);
+    return res.status(503).json({ error: 'RATE_UNAVAILABLE' });
+  }
+});
+
 app.get('/api/wallet/deposit-info', authenticateUserOrAdmin, async (req, res) => {
   const { bkashNum, nagadNum, binancePayId, trc20Addr, bep20Addr } = await getDepositGateways();
   const packs = await getBillingPacks();

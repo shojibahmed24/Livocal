@@ -90,6 +90,7 @@ class _SendPaymentSheetContentState
   String? _recipientBkash;
   String? _recipientNagad;
   bool _isLoadingRecipientSettings = true;
+  P2pRates _rates = P2pRates.fallback;
 
   final List<String> _quickAmounts = ['5', '10', '25', '50', '100'];
 
@@ -99,6 +100,12 @@ class _SendPaymentSheetContentState
     _amountController.addListener(_onAmountChanged);
     _fetchWallet();
     _fetchRecipientPaymentSettings();
+    _fetchRates();
+  }
+
+  Future<void> _fetchRates() async {
+    final rates = await ref.read(walletRepositoryProvider).getP2pRates();
+    if (mounted) setState(() => _rates = rates);
   }
 
   void _onAmountChanged() {
@@ -173,7 +180,7 @@ class _SendPaymentSheetContentState
     super.dispose();
   }
 
-  static const double _usdToBdtRate = 120.0;
+  double get _usdToBdtRate => _rates.usdToBdt;
 
   String get _recipientPhone {
     final phone = widget.other.phone.getFormattedNumber();
@@ -218,8 +225,7 @@ class _SendPaymentSheetContentState
 
   int get _calculatedMinutesForAmount {
     final amt = double.tryParse(_amountController.text.trim()) ?? 0;
-    // 1 USD ~ 7 minutes
-    return (amt * 7).round();
+    return (amt * _rates.minutesPerUsd).round();
   }
 
   Future<void> _processPayment() async {

@@ -1,0 +1,65 @@
+name: Relay health alert
+
+on:
+  schedule:
+    # Every 10 minutes; GitHub may delay scheduled runs under load.
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  probe:
+    name: Probe /health
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe relay
+        id: probe
+        run: |
+          code=$(curl -sS -o health.json -w "%{http_code}" --max-time 25 \
+            https://livocal.app/health || true)
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          ok=false
+          if [ "$code" = "200" ]; then
+            status=$(jq -r '.status // empty' health.json)
+            commit=$(jq -r '.commit // "unknown"' health.json)
+            probe=$(jq -r '.geminiProbe.state // "unknown"' health.json)
+            if [ "$status" = "ok" ]; then ok=true; fi
+          else
+            commit=unknown
+            probe=unknown
+          fi
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "probe=$probe" >> "$GITHUB_OUTPUT"
+          echo "http=$code status=$status commit=$commit probe=$probe"
+
+      - name: Open or close the health issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create health-alert --color B60205 \
+            --description "Automated relay health alert" --repo "$GITHUB_REPOSITORY" \
+            2>/dev/null || true
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" \
+            --state open --label health-alert --limit 1 \
+            --json number --jq '.[0].number // empty' 2>/dev/null || true)
+          if [ "${{ steps.probe.outputs.ok }}" != "true" ]; then
+            body=$(printf 'Automated probe failed.\n\n- HTTP: %s\n- Commit: %s\n- Gemini probe: %s\n- Time: %s\n\nCheck Render logs and https://livocal.app/health.' \
+              "${{ steps.probe.outputs.code }}" \
+              "${{ steps.probe.outputs.commit }}" \
+              "${{ steps.probe.outputs.probe }}" \
+              "$(date -u +%FT%TZ)")
+            if [ -z "$existing" ]; then
+              gh issue create --repo "$GITHUB_REPOSITORY" \
+                --title "Relay health probe failing" \
+                --label health-alert --body "$body"
+            else
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+            fi
+          elif [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" \
+              --comment "Health probe recovered (commit ${{ steps.probe.outputs.commit }})."
+          fi

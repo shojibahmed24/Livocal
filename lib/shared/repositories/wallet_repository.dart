@@ -69,6 +69,26 @@ class PlayVerifyResult {
   }
 }
 
+/// P2P conversion rates from the relay.
+class P2pRates {
+  const P2pRates({required this.usdToBdt, required this.minutesPerUsd});
+
+  final double usdToBdt;
+  final double minutesPerUsd;
+
+  static const fallback = P2pRates(usdToBdt: 120, minutesPerUsd: 7);
+
+  factory P2pRates.fromJson(Map<String, dynamic> json) {
+    final bdt = (json['usdToBdt'] as num?)?.toDouble();
+    final minutes = (json['minutesPerUsd'] as num?)?.toDouble();
+    return P2pRates(
+      usdToBdt: bdt != null && bdt > 0 ? bdt : fallback.usdToBdt,
+      minutesPerUsd:
+          minutes != null && minutes > 0 ? minutes : fallback.minutesPerUsd,
+    );
+  }
+}
+
 class WalletRepository {
   final FirebaseFirestore? firestore;
   final Ref? ref;
@@ -77,6 +97,29 @@ class WalletRepository {
     this.firestore,
     this.ref,
   });
+
+  /// Server-provided P2P conversion. Never hardcode these in the UI.
+  Future<P2pRates> getP2pRates() async {
+    try {
+      final token = await fb.FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null || token.isEmpty) return P2pRates.fallback;
+      final res = await http
+          .get(
+            Uri.parse(AppConfig.walletP2pRateUrl),
+            headers: await AppCheckService.withAppCheck({
+              'Authorization': 'Bearer $token',
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data is Map<String, dynamic>) return P2pRates.fromJson(data);
+      }
+    } catch (e) {
+      debugPrint('[WalletRepository] p2p rate error: $e');
+    }
+    return P2pRates.fallback;
+  }
 
   DocumentReference<Map<String, dynamic>>? _walletRef(String userId) {
     if (firestore == null) return null;

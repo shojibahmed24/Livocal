@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   OFFICIAL_PACKS,
   PACK_IDS,
+  minutesPerUsdFromPacks,
   normalizePacks,
   validatePacksInput,
 } from '../services/billing/packs.js';
@@ -60,6 +62,23 @@ const playPacks = normalizePacks({
 assert.equal(playProductFor('livocal_minutes_60', playPacks).minutes, 75);
 assert.equal(playProductFor('livocal_minutes_60', playPacks).priceUsdt, 12);
 assert.equal(playProductFor('livocal_minutes_60').minutes, 60);
+
+// P2P minute conversion follows the middle pack, not a client hardcode.
+assert.equal(minutesPerUsdFromPacks(defaults), 7.2);
+assert.equal(
+  minutesPerUsdFromPacks(
+    normalizePacks({
+      pro_180: { baseMinutes: 200, priceBdt: 3000, priceUsdt: 25 },
+    })
+  ),
+  8
+);
+const serverSource = fs.readFileSync(
+  new URL('../server.js', import.meta.url),
+  'utf8'
+);
+assert.match(serverSource, /\/api\/wallet\/p2p-rate/);
+assert.match(serverSource, /minutesPerUsdFromPacks/);
 
 // The public pricing page renders backend prices, not constants.
 const pricing = renderPricingPage({

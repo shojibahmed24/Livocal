@@ -96,6 +96,23 @@ export function normalizePacks(input) {
 }
 
 /**
+ * P2P conversion uses the middle pack (Pro) so a client-side constant can
+ * never drift from the admin-editable prices.
+ */
+export function minutesPerUsdFromPacks(packs) {
+  const pack =
+    packs?.pro_180 ||
+    packs?.starter_60 ||
+    (packs && typeof packs === 'object' ? Object.values(packs)[0] : null);
+  const minutes = Number(pack?.baseMinutes) || 0;
+  const usd = Number(pack?.priceUsdt) || 0;
+  if (minutes > 0 && usd > 0) {
+    return Math.round((minutes / usd) * 100) / 100;
+  }
+  return 7;
+}
+
+/**
  * Strict validation for the admin form. Unlike normalizePacks this never
  * silently substitutes defaults: every pack and field must be present.
  */
