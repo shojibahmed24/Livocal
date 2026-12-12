@@ -28,18 +28,22 @@ Covered:
 - delete-for-everyone canonical tombstone, rewrite denied, un-delete denied
 - password reset token read denied
 
-### 2. Billing logic (unit-level)
+### 2. Billing reconciliation (implemented)
 
-`npm run test:reconcile` covers:
+`npm run test:emulator` also runs `test_call_end_emulator.js` against the
+Firestore emulator:
 
-- connectedAt clamp
-- expected minutes
-- “no ledger row → no charge”
-- minutes-not-rows aggregation
-- deterministic final record id
+- 65-second translated call with one heartbeat → 2 minutes, wallet 5→4
+- no ledger row (unanswered/fallback) → 0 charge
+- untranslated call → 0 charge
+- callee call-end → no caller charge
+- repeated call-end → no double charge
+- finalized summary is immutable and preserves duration/minutes
 
-The HTTP call-end path is still covered by source checks, not a full emulator
-HTTP test. That is the next step.
+The reconciliation logic lives in
+`backend/services/billing/reconcile_call.js`; the HTTP route delegates to it.
+
+`npm run test:reconcile` still covers the pure helpers.
 
 ### 3. What is not covered
 
@@ -60,7 +64,5 @@ cleared after the command.
 
 ## Next steps
 
-1. Extract the call-end reconciliation into a testable service and run it
-   against the Firestore emulator with seeded wallet/call/ledger docs.
-2. Add a small HTTP harness for auth → call → wallet → call-end.
-3. Optional Flutter integration test with `USE_EMULATORS=true` on a device.
+1. Add a small HTTP harness for auth → call → wallet → call-end.
+2. Optional Flutter integration test with `USE_EMULATORS=true` on a device.

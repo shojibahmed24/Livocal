@@ -90,15 +90,21 @@ const source = fs.readFileSync(
 );
 const start = source.indexOf("app.post('/api/wallet/call-end'");
 assert.ok(start > 0);
-const body = source.slice(start, start + 9000);
-assert.match(body, /clampConnectedAtMs/);
-assert.match(body, /expectedBilledMinutes/);
-assert.match(body, /shouldReconcile/);
-assert.match(body, /sumBilledMinutes/);
-assert.match(body, /finalBillingRecordId/);
-assert.match(body, /translationStartedAt/);
-assert.doesNotMatch(body, /finalBilledMinutes\s*=\s*clientMinutes/);
-assert.match(body, /callData\?\.callerId/);
+const routeBody = source.slice(start, start + 1200);
+assert.match(routeBody, /finalizeCallBilling/);
+
+const service = fs.readFileSync(
+  new URL('../services/billing/reconcile_call.js', import.meta.url),
+  'utf8'
+);
+assert.match(service, /clampConnectedAtMs/);
+assert.match(service, /expectedBilledMinutes/);
+assert.match(service, /shouldReconcile/);
+assert.match(service, /sumBilledMinutes/);
+assert.match(service, /finalBillingRecordId/);
+assert.match(service, /translationStartedAt/);
+assert.doesNotMatch(service, /finalBilledMinutes\s*=\s*clientMinutes/);
+assert.match(service, /callData\?\.callerId/);
 
 // The relay must record the real translation start, not the client.
 assert.match(source, /translationStartedAt:\s*FieldValue\.serverTimestamp\(\)/);

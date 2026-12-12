@@ -163,13 +163,7 @@ import {
   playBillingEnabled,
 } from './services/billing/play.js';
 import { verifyPlayPurchase } from './services/billing/verify.js';
-import {
-  clampConnectedAtMs,
-  expectedBilledMinutes,
-  finalBillingRecordId,
-  shouldReconcile,
-  sumBilledMinutes,
-} from './services/billing/reconcile.js';
+import { finalizeCallBilling } from './services/billing/reconcile_call.js';
 import { deployFirestoreRules } from './services/deploy_rules.js';
 import { deployStorageRules } from './services/deploy_storage_rules.js';
 import { attachWsUpgradeRouter } from './services/ws_upgrade_router.js';
@@ -7053,231 +7047,18 @@ app.post('/api/wallet/deduct-minute', authenticateRequest, async (req, res) => {
 
 // Finalize call billing record on hang-up with strict reconciliation
 app.post('/api/wallet/call-end', authenticateRequest, async (req, res) => {
-  const callerUid = req.user.uid;
   const { callId } = req.body || {};
-
-  if (!firestoreDb) {
-    return res.status(503).json({ error: 'Firestore service unavailable' });
-  }
-
-  // Validate callId format to prevent path traversal or injection
   if (!callId || typeof callId !== 'string' || !/^[a-zA-Z0-9_\-]{6,128}$/.test(callId.trim())) {
     return res.status(400).json({ error: 'Valid callId is required (6-128 alphanumeric characters)' });
   }
+  if (!firestoreDb) return res.status(503).json({ error: 'Firestore service unavailable' });
 
-  const cleanCallId = callId.trim();
-
-  let callData = null;
-  let fromSummary = false;
-  // Participant Authorization Guard (Strict Fail-Closed)
-  try {
-    const callSnap = await firestoreDb.collection('calls').doc(cleanCallId).get();
-    if (callSnap.exists) {
-      callData = callSnap.data() || {};
-      if (callData.callerId !== callerUid && callData.calleeId !== callerUid) {
-        return res.status(403).json({ error: 'Forbidden: You are not a participant in this call session' });
-      }
-    } else {
-      // If calls collection document was already cleared, verify against existing call_summaries
-      const existingSummarySnap = await firestoreDb.collection('call_summaries').doc(cleanCallId).get();
-      if (existingSummarySnap.exists) {
-        const sumData = existingSummarySnap.data() || {};
-        if (sumData.callerId !== callerUid && sumData.calleeId !== callerUid) {
-          return res.status(403).json({ error: 'Forbidden: Cannot overwrite call summary of another user' });
-        }
-        callData = sumData;
-        fromSummary = true;
-      } else {
-        // Neither call session nor existing summary exists -> Reject arbitrary call ID creation!
-        return res.status(404).json({ error: 'Call session not found' });
-      }
-    }
-  } catch (authErr) {
-    console.error('[Call-End Auth] Participant verification error (fail-closed):', authErr.message);
-    return res.status(500).json({ error: 'Internal error verifying call session' });
-  }
-
-  // A finalized summary is immutable. This also prevents a callee from
-  // rewriting duration/profit fields after the call document is gone.
-  if (fromSummary) {
-    return res.json({
-      success: true,
-      finalBilledMinutes: Number(callData?.totalMinutesBilled) || 0,
-      alreadyFinalized: true,
-    });
-  }
-
-  try {
-    const summaryRef = firestoreDb.collection('call_summaries').doc(cleanCallId);
-
-    // Server truth only. The client may report a duration but it must never be
-    // able to invent a longer call or a different billed-minute count.
-    const parseMs = (value) => {
-      if (value == null) return 0;
-      if (typeof value?.toMillis === 'function') return value.toMillis();
-      if (typeof value === 'string') {
-        const parsed = Date.parse(value);
-        return Number.isFinite(parsed) ? parsed : 0;
-      }
-      const asNumber = Number(value);
-      return Number.isFinite(asNumber) ? asNumber : 0;
-    };
-
-    const nowMs = Date.now();
-    const createdAtMs = parseMs(callData?.createdAt);
-    const connectedAtMs = clampConnectedAtMs({
-      // The relay writes translationStartedAt with a server timestamp. The
-      // client-written connectedAt is only a fallback for older calls.
-      connectedAtMs: parseMs(
-        callData?.translationStartedAt ?? callData?.connectedAt
-      ),
-      createdAtMs,
-      nowMs,
-    });
-    const durationSeconds =
-      connectedAtMs > 0
-        ? Math.min(
-            24 * 60 * 60,
-            Math.max(0, Math.floor((nowMs - connectedAtMs) / 1000))
-          )
-        : 0;
-    const translatedCall =
-      callData?.translationEnabled === true ||
-      callData?.isTranslatedCall === true;
-    const billCallerId = String(callData?.callerId || callerUid);
-    const callerOwnsBilling = String(callData?.callerId || '') === callerUid;
-
-    const billedSnap = await firestoreDb
-      .collection('call_billing_records')
-      .where('callId', '==', cleanCallId)
-      .get();
-    // Count minutes, not rows: a final reconciliation row can hold several.
-    const alreadyBilled = sumBilledMinutes(
-      billedSnap.docs.map((doc) => doc.data() || {})
-    );
-    let finalBilledMinutes = alreadyBilled;
-
-    // Only reconcile a translated session that actually has a metered ledger
-    // row. Unanswered, declined and direct-voice fallback calls have none.
-    if (
-      shouldReconcile({
-        translatedCall,
-        callerOwnsBilling,
-        alreadyBilled,
-        connectedAtMs,
-        durationSeconds,
-      })
-    ) {
-      const expectedMinutes = expectedBilledMinutes(durationSeconds);
-      const unbilled = Math.max(0, expectedMinutes - alreadyBilled);
-      if (unbilled > 0) {
-        const walletRef = firestoreDb
-          .collection('users')
-          .doc(billCallerId)
-          .collection('wallet')
-          .doc('current');
-        try {
-          const billedNow = await firestoreDb.runTransaction(async (t) => {
-            const snap = await t.get(walletRef);
-            if (!snap.exists) return 0;
-            const data = snap.data() || {};
-            const now = new Date();
-            const trialActive =
-              data.trialActive &&
-              (!data.trialExpiresAt ||
-                new Date(data.trialExpiresAt) > now);
-            let newTrial = data.trialMinutes || 0;
-            let newBalance = data.balanceMinutes || 0;
-
-            let toDeduct = unbilled;
-            if (trialActive && newTrial > 0) {
-              const fromTrial = Math.min(newTrial, toDeduct);
-              newTrial -= fromTrial;
-              toDeduct -= fromTrial;
-            }
-            if (toDeduct > 0 && newBalance > 0) {
-              const fromBal = Math.min(newBalance, toDeduct);
-              newBalance -= fromBal;
-              toDeduct -= fromBal;
-            }
-            const deducted = unbilled - toDeduct;
-            if (deducted <= 0) return 0;
-
-            t.update(walletRef, {
-              trialMinutes: newTrial,
-              balanceMinutes: newBalance,
-              totalMinutesUsed: (data.totalMinutesUsed || 0) + deducted,
-              updatedAt: now.toISOString(),
-            });
-
-            // Deterministic final id: a concurrent retry cannot charge twice.
-            const billingRef = firestoreDb
-              .collection('call_billing_records')
-              .doc(finalBillingRecordId(cleanCallId));
-            t.create(billingRef, {
-              recordId: billingRef.id,
-              callId: cleanCallId,
-              callerId: billCallerId,
-              isTranslatedCall: true,
-              durationSeconds,
-              minuteIndex: alreadyBilled + 1,
-              deductedAtEnd: deducted,
-              timestamp: now.toISOString(),
-            });
-            return deducted;
-          });
-          finalBilledMinutes = alreadyBilled + billedNow;
-          if (billedNow > 0) {
-            console.log(
-              `[SaaS Billing] Reconciled and deducted ${billedNow} remaining minute(s) at call-end for ${billCallerId}`
-            );
-          }
-        } catch (recErr) {
-          const alreadyFinalized =
-            recErr?.code === 6 ||
-            /ALREADY_EXISTS/.test(recErr?.message || '');
-          if (!alreadyFinalized) {
-            console.error(
-              '[SaaS Billing] Error during call-end minute reconciliation:',
-              recErr.message
-            );
-          }
-        }
-      }
-    }
-
-    // Only the caller (or the relay) may finalize the summary. A callee can
-    // observe the call but must not rewrite its billing fields.
-    if (!callerOwnsBilling) {
-      return res.json({
-        success: true,
-        finalBilledMinutes,
-        billedByPeer: true,
-      });
-    }
-
-    const geminiCostUsd = translatedCall ? finalBilledMinutes * 0.035 : 0;
-    const retailBdt = translatedCall ? finalBilledMinutes * 20.0 : 0;
-    const netProfitBdt = translatedCall ? retailBdt - (geminiCostUsd * 120.0) : 0;
-
-    await summaryRef.set({
-      callId: cleanCallId,
-      callerId: billCallerId,
-      calleeId: callData?.calleeId || '',
-      totalDurationSeconds: durationSeconds,
-      totalMinutesBilled: finalBilledMinutes,
-      isTranslatedCall: translatedCall,
-      geminiCostUsd,
-      retailBdt,
-      netProfitBdt,
-      endedAt: new Date().toISOString(),
-    }, { merge: true });
-
-    return res.json({ success: true, finalBilledMinutes });
-  } catch (err) {
-    console.warn('[SaaS Billing] Error saving call summary:', err.message);
-    return res.json({ success: false, error: err.message });
-  }
+  const result = await finalizeCallBilling({
+    firestore: firestoreDb,
+    callId: callId.trim(),
+    callerUid: req.user.uid,
+  });
+  return res.status(result.status).json(result.body);
 });
 
 // Official SaaS minute packs come from services/billing/packs.js so the app,
