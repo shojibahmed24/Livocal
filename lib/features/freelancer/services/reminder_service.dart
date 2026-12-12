@@ -23,6 +23,9 @@ class ReminderService {
       FlutterLocalNotificationsPlugin();
   static bool _ready = false;
 
+  /// Set by main to open invoice/CRM/digest screens from a notification tap.
+  static Future<void> Function(String payload)? onOpenPayload;
+
   static const _channelId = 'livocal_reminders';
   static const _channelName = 'Reminders';
 
@@ -59,10 +62,35 @@ class ReminderService {
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
           iOS: DarwinInitializationSettings(),
         ),
+        onDidReceiveNotificationResponse: _handleResponse,
       );
       _ready = true;
     } catch (e) {
       debugPrint('[ReminderService] init failed: $e');
+    }
+  }
+
+  static void _handleResponse(NotificationResponse response) {
+    final payload = response.payload;
+    if (payload == null || payload.isEmpty) return;
+    final open = onOpenPayload;
+    if (open != null) unawaited(open(payload));
+  }
+
+  /// Call after the first frame when the app was launched by a notification.
+  static Future<void> consumeLaunchPayload() async {
+    await _ensureReady();
+    if (!_ready) return;
+    try {
+      final details = await _plugin.getNotificationAppLaunchDetails();
+      if (details?.didNotificationLaunchApp != true) return;
+      final payload = details?.notificationResponse?.payload;
+      if (payload != null && payload.isNotEmpty) {
+        final open = onOpenPayload;
+        if (open != null) await open(payload);
+      }
+    } catch (e) {
+      debugPrint('[ReminderService] launch payload failed: $e');
     }
   }
 
@@ -288,9 +316,10 @@ class ReminderService {
       if (_enabled(prefFollowUp)) {
         for (final entry in crm) {
           if (entry.followUpAt != null) {
+            final peer = await IsarDb.getUserById(entry.peerUid);
             await scheduleFollowUp(
               id: entry.id,
-              clientName: entry.peerUid,
+              clientName: peer?.name ?? entry.peerUid,
               at: entry.followUpAt!,
               refreshDigest: false,
             );

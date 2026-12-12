@@ -117,6 +117,18 @@ class FollowUpField extends StatelessWidget {
               ),
           ],
         ),
+        if (entry.followUpAt != null &&
+            entry.followUpAt!.isBefore(DateTime.now()))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              t('followUpOverdueHint'),
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: AppColors.warning,
+              ),
+            ),
+          ),
         if (entry.lastContactedAt != null) ...[
           const SizedBox(height: 12),
           Text(

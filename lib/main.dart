@@ -29,6 +29,7 @@ import 'package:livocal/shared/utils/app_localizations.dart';
 import 'firebase_options.dart';
 
 import 'package:livocal/features/calls/services/gemini_live_translator.dart';
+import 'package:livocal/features/freelancer/services/reminder_router.dart';
 import 'package:livocal/features/freelancer/services/reminder_service.dart';
 import 'package:livocal/features/settings/services/block_service.dart';
 import 'package:livocal/shared/constants/app_config.dart';
@@ -85,6 +86,7 @@ void main() async {
 
   // Paint the first frame now; the rest of the bootstrap (App Check network
   // call, secure storage, Isar, notifications, relay warm-up) runs afterwards.
+  ReminderService.onOpenPayload = ReminderRouter.handle;
   runApp(
     const ProviderScope(
       child: Livocal(),
@@ -107,6 +109,7 @@ Future<void> _safeBootstrap(Future<void> Function() task, String label) async {
 Future<void> _bootstrapDeferred() async {
   // Let the first frame and any immediate navigation settle first.
   await Future<void>.delayed(const Duration(milliseconds: 120));
+  unawaited(ReminderService.consumeLaunchPayload());
 
   // Firebase App Check is ON for release builds. Debug builds opt in with
   //   flutter run --dart-define=ENABLE_APP_CHECK=true

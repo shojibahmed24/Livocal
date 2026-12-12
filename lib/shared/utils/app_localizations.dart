@@ -10549,6 +10549,8 @@ class AppStrings {
       'tomorrow': "Tomorrow",
       'in3Days': "In 3 days",
       'inOneWeek': "In 1 week",
+      'followUpOverdueHint':
+          "This follow-up is due — snooze it or mark done.",
     },
     'bn': {
       'invoiceReminderTitle': "ইনভয়েস {number}",
@@ -10568,6 +10570,8 @@ class AppStrings {
       'tomorrow': "আগামীকাল",
       'in3Days': "৩ দিনে",
       'inOneWeek': "১ সপ্তাহে",
+      'followUpOverdueHint':
+          "এই ফলো-আপের সময় হয়েছে — নতুন তারিখ দিন বা Done করুন।",
     },
     'hi': {
       'invoiceReminderTitle': "इनवॉइस {number}",
@@ -10587,6 +10591,8 @@ class AppStrings {
       'tomorrow': "कल",
       'in3Days': "3 दिन में",
       'inOneWeek': "1 सप्ताह में",
+      'followUpOverdueHint':
+          "यह फ़ॉलो-अप देय है — नई तारीख चुनें या Done करें।",
     },
     'ar': {
       'invoiceReminderTitle': "فاتورة {number}",
@@ -10606,6 +10612,8 @@ class AppStrings {
       'tomorrow': "غدًا",
       'in3Days': "خلال 3 أيام",
       'inOneWeek': "خلال أسبوع",
+      'followUpOverdueHint':
+          "حان موعد هذه المتابعة — اختر تاريخًا جديدًا أو اضغط Done.",
     },
     'es': {
       'invoiceReminderTitle': "Factura {number}",
@@ -10626,6 +10634,8 @@ class AppStrings {
       'tomorrow': "Mañana",
       'in3Days': "En 3 días",
       'inOneWeek': "En 1 semana",
+      'followUpOverdueHint':
+          "Este seguimiento está vencido: elige otra fecha o marca Done.",
     },
     'fr': {
       'invoiceReminderTitle': "Facture {number}",
@@ -10646,6 +10656,8 @@ class AppStrings {
       'tomorrow': "Demain",
       'in3Days': "Dans 3 jours",
       'inOneWeek': "Dans 1 semaine",
+      'followUpOverdueHint':
+          "Ce suivi est arrivé à échéance : choisissez une nouvelle date ou Done.",
     },
     'de': {
       'invoiceReminderTitle': "Rechnung {number}",
@@ -10668,6 +10680,8 @@ class AppStrings {
       'tomorrow': "Morgen",
       'in3Days': "In 3 Tagen",
       'inOneWeek': "In 1 Woche",
+      'followUpOverdueHint':
+          "Dieses Follow-up ist fällig — wähle ein neues Datum oder Done.",
     },
   };
 

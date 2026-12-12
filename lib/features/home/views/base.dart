@@ -1,9 +1,10 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:isar/isar.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:livocal/features/calls/controllers/call_controller.dart';
 import 'package:livocal/features/calls/models/call_language.dart';
@@ -44,6 +45,10 @@ import '../../../theme/color_theme.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
 import 'package:livocal/features/home/views/settings_screen.dart';
 import 'package:livocal/features/freelancer/views/bookings_screen.dart';
+import 'package:livocal/features/freelancer/models/crm_entry.dart';
+import 'package:livocal/features/freelancer/models/invoice.dart';
+import 'package:livocal/features/freelancer/views/invoices_screen.dart';
+import 'package:livocal/features/freelancer/views/pipeline_screen.dart';
 import 'package:livocal/features/settings/services/block_service.dart';
 import 'package:livocal/shared/services/mute_service.dart';
 import 'package:livocal/shared/services/presence_service.dart';
@@ -116,7 +121,7 @@ class _HomePageState extends ConsumerState<HomePage>
   void initState() {
     // Create the call controller before any call UI exists. CallKit accept
     // events are delivered to this controller, and TabBarView builds the Calls
-    // tab lazily — without this an accepted browser-guest ring would be lost.
+    // tab lazily â€” without this an accepted browser-guest ring would be lost.
     ref.read(callControllerProvider);
 
     final firestore = ref.read(firebaseFirestoreRepositoryProvider);
@@ -888,6 +893,7 @@ class ChatsTabWithHero extends StatelessWidget {
     return Column(
       children: [
         if (searchQuery.isEmpty) _AiCallHero(user: user),
+        if (searchQuery.isEmpty) _TodayDeskCard(user: user),
         Expanded(
           child: RecentChatsBody(user: user, searchQuery: searchQuery),
         ),
@@ -895,6 +901,141 @@ class ChatsTabWithHero extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Compact daily desk card: follow-ups and invoices that need attention.
+class _TodayDeskCard extends ConsumerStatefulWidget {
+  final User user;
+  const _TodayDeskCard({required this.user});
+
+  @override
+  ConsumerState<_TodayDeskCard> createState() => _TodayDeskCardState();
+}
+
+class _TodayDeskCardState extends ConsumerState<_TodayDeskCard> {
+  late Future<_TodayCounts> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  Future<_TodayCounts> _load() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = today.add(const Duration(days: 1));
+    final crm = await IsarDb.isar.crmEntrys.where().findAll();
+    final invoices = await IsarDb.isar.invoices.where().findAll();
+    return _TodayCounts(
+      followUps: crm
+          .where(
+            (e) => e.followUpAt != null && e.followUpAt!.isBefore(tomorrow),
+          )
+          .length,
+      due: invoices
+          .where(
+            (i) =>
+                i.status == 'sent' &&
+                i.dueDate != null &&
+                !i.dueDate!.isBefore(today) &&
+                i.dueDate!.isBefore(tomorrow),
+          )
+          .length,
+      overdue: invoices
+          .where(
+            (i) =>
+                i.status == 'sent' &&
+                i.dueDate != null &&
+                i.dueDate!.isBefore(today),
+          )
+          .length,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_TodayCounts>(
+      future: _future,
+      builder: (context, snapshot) {
+        final counts = snapshot.data;
+        if (counts == null || counts.total == 0) return const SizedBox.shrink();
+        final theme = Theme.of(context);
+        return Container(
+          margin: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppColors.primary.withValues(alpha: 0.18),
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.wb_sunny_outlined, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppStrings.tr(ref, 'dailyDigestTitle'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      AppStrings.tr(ref, 'dailyDigestBody', args: {
+                        'followUps': '${counts.followUps}',
+                        'due': '${counts.due}',
+                        'overdue': '${counts.overdue}',
+                      }),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: AppStrings.tr(ref, 'pipeline'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => PipelineScreen(user: widget.user),
+                  ),
+                ),
+                icon: const Icon(Icons.people_outline, size: 20),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => InvoicesScreen(user: widget.user),
+                  ),
+                ),
+                child: Text(AppStrings.tr(ref, 'invoices')),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TodayCounts {
+  final int followUps;
+  final int due;
+  final int overdue;
+  const _TodayCounts({
+    required this.followUps,
+    required this.due,
+    required this.overdue,
+  });
+  int get total => followUps + due + overdue;
 }
 
 /// Pinned to the bottom of the chat list, so the privacy line no longer floats
