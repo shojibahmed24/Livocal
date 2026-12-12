@@ -28,9 +28,9 @@ class InvoiceReminder {
 class ReminderPlanner {
   ReminderPlanner._();
 
-  static const int invoiceIdBase = 900000;
+  static const int invoiceIdBase = 1000000;
   static const int invoiceIdStride = 10;
-  static const int dailyDigestId = 990001;
+  static const int dailyDigestId = 2000000001;
   static const int legacyInvoiceOffset = 900000;
 
   /// Stable per-invoice/per-stage notification id. Invoice ids are small Isar
