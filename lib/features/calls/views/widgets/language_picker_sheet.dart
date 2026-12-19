@@ -220,70 +220,74 @@ class _UniversalLanguagePickerSheetState
                 const SizedBox(height: 6),
               ],
               Expanded(
-                child: ListView.builder(
-                  controller: scrollController,
-                  itemCount: filtered.length,
-                  itemBuilder: (context, index) {
-                    final lang = filtered[index];
-                    final isSelected = lang.code.toLowerCase() ==
-                        widget.selectedCode.toLowerCase();
-                    final isUnsupported =
-                        widget.unsupportedCodes.contains(lang.code);
-                    return ListTile(
-                      onTap: () => Navigator.of(context).pop(lang),
-                      leading: Text(
-                        lang.flagEmoji,
-                        style: const TextStyle(fontSize: 26),
-                      ),
-                      title: Text(
-                        '${lang.nativeName} (${lang.englishName})',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight:
-                              isSelected ? FontWeight.bold : FontWeight.w500,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: ListView.builder(
+                    controller: scrollController,
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) {
+                      final lang = filtered[index];
+                      final isSelected = lang.code.toLowerCase() ==
+                          widget.selectedCode.toLowerCase();
+                      final isUnsupported =
+                          widget.unsupportedCodes.contains(lang.code);
+                      return ListTile(
+                        onTap: () => Navigator.of(context).pop(lang),
+                        leading: Text(
+                          lang.flagEmoji,
+                          style: const TextStyle(fontSize: 26),
                         ),
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            lang.region,
-                            style: TextStyle(
-                              color: colorTheme.greyColor,
-                              fontSize: 12,
-                            ),
+                        title: Text(
+                          '${lang.nativeName} (${lang.englishName})',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: isSelected
+                                ? FontWeight.bold
+                                : FontWeight.w500,
                           ),
-                          if (isUnsupported)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text(
-                                AppStrings.get(
-                                  'translationComingSoon',
-                                  langCode,
-                                ),
-                                style: TextStyle(
-                                  color: colorTheme.greenColor,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      trailing: isSelected
-                          ? Icon(Icons.check_circle_rounded,
-                              color: colorTheme.greenColor)
-                          : Text(
-                              lang.codeUpper,
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              lang.region,
                               style: TextStyle(
                                 color: colorTheme.greyColor,
-                                fontWeight: FontWeight.bold,
                                 fontSize: 12,
                               ),
                             ),
-                    );
-                  },
+                            if (isUnsupported)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  AppStrings.get(
+                                    'translationComingSoon',
+                                    langCode,
+                                  ),
+                                  style: TextStyle(
+                                    color: colorTheme.greenColor,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        trailing: isSelected
+                            ? Icon(Icons.check_circle_rounded,
+                                color: colorTheme.greenColor)
+                            : Text(
+                                lang.codeUpper,
+                                style: TextStyle(
+                                  color: colorTheme.greyColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                              ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ],

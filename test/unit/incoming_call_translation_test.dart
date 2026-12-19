@@ -4,6 +4,23 @@ import 'package:flutter_test/flutter_test.dart';
 
 String _read(String path) => File(path).readAsStringSync();
 
+String _applyLanguagePairUpdateBody(String source) {
+  final start = source.indexOf('Future<void> _applyLanguagePairUpdate(');
+  final next = source.indexOf('/// Initiates an outgoing call', start);
+  expect(start, greaterThanOrEqualTo(0));
+  expect(next, greaterThan(start));
+  return source.substring(start, next);
+}
+
+String? _branchBody(String body, RegExp header, RegExp nextHeader) {
+  final match = header.firstMatch(body);
+  if (match == null) return null;
+  final rest = body.substring(match.end);
+  final nextMatch = nextHeader.firstMatch(rest);
+  if (nextMatch == null) return null;
+  return rest.substring(0, nextMatch.start);
+}
+
 void main() {
   test('receiveIncomingCall honors the caller translationEnabled flag', () {
     final source = _read(
@@ -108,19 +125,127 @@ void main() {
       reason:
           'unsupported direct fallback must clear AI HUD state without touching same-language/manual-off',
     );
+  });
 
-    final startPair =
-        source.indexOf('Future<void> _applyLanguagePairUpdate(');
-    final next = source.indexOf('/// Initiates an outgoing call', startPair);
-    expect(startPair, greaterThanOrEqualTo(0));
-    expect(next, greaterThan(startPair));
-    final pairBody = source.substring(startPair, next);
+  test('mid-call pair update announces activation only when translation stays on',
+      () {
+    final source = _read(
+      'lib/features/calls/controllers/call_controller.dart',
+    );
+    final pairBody = _applyLanguagePairUpdateBody(source);
+    final sameLangIndex = pairBody.indexOf('final isSameLanguage');
+    final canTranslateIndex = pairBody.indexOf('final canTranslate');
+    final captionIndex = pairBody.indexOf('realtimeTranslationActive');
+    expect(sameLangIndex, greaterThanOrEqualTo(0));
+    expect(canTranslateIndex, greaterThan(sameLangIndex));
+    expect(
+      captionIndex,
+      greaterThan(canTranslateIndex),
+      reason:
+          'pair support must be resolved before building the switch caption',
+    );
+    expect(
+      'realtimeTranslationActive'.allMatches(pairBody).length,
+      equals(1),
+      reason: 'only the translation-stays-on branch may announce activation',
+    );
+    expect(
+      'Switched live translation pair'.allMatches(pairBody).length,
+      equals(1),
+      reason: 'the switch caption must not be emitted on direct fallbacks',
+    );
+
+    final staysBranch = _branchBody(
+      pairBody,
+      RegExp(
+        r'(?:if|else\s+if)\s*\(\s*state\.translationEnabled\s*&&\s*!isSameLanguage\s*&&\s*canTranslate\s*\)\s*\{',
+      ),
+      RegExp(r'else\s+if\s*\(\s*isSameLanguage\s*\)\s*\{'),
+    );
+    expect(
+      staysBranch,
+      isNotNull,
+      reason: 'supported active-translation branch missing',
+    );
+    expect(staysBranch!.contains('realtimeTranslationActive'), isTrue);
+    expect(staysBranch.contains('Switched live translation pair'), isTrue);
+    expect(staysBranch.contains('_ensureTranslationAudio'), isTrue);
+  });
+
+  test('mid-call unsupported pair shows coming-soon notice and clears AI state',
+      () {
+    final source = _read(
+      'lib/features/calls/controllers/call_controller.dart',
+    );
+    final pairBody = _applyLanguagePairUpdateBody(source);
+    final unsupportedBranch = _branchBody(
+      pairBody,
+      RegExp(
+        r'else\s+if\s*\(\s*!isSameLanguage\s*&&\s*!canTranslate\s*\)\s*\{',
+      ),
+      RegExp(r'else\s*\{'),
+    );
+    expect(unsupportedBranch, isNotNull);
+    expect(
+      unsupportedBranch!.contains('translationNotSupportedForLanguage'),
+      isTrue,
+      reason: 'local participant must get the coming-soon notice bubble',
+    );
     expect(
       RegExp(
-        r'if\s*\(\s*!canTranslate\s*\)\s*\{\s*state\s*=\s*state\.copyWith\(\s*translationEnabled:\s*false',
-      ).hasMatch(pairBody),
+        r"AppStrings\.get\(\s*'translationNotSupportedForLanguage'\s*,\s*_currentAppLang\s*,?\s*\)",
+      ).hasMatch(unsupportedBranch),
       isTrue,
-      reason: 'unsupported language-pair update must clear AI state',
+    );
+    expect(unsupportedBranch.contains('realtimeTranslationActive'), isFalse);
+    expect(
+      RegExp(
+        r'activeSession\??\.copyWith\([\s\S]{0,64}translationEnabled:\s*false',
+      ).hasMatch(unsupportedBranch),
+      isTrue,
+      reason:
+          'unsupported direct fallback must clear activeSession.translationEnabled',
+    );
+    expect(
+      RegExp(
+        r'state\s*=\s*state\.copyWith\([\s\S]{0,160}translationEnabled:\s*false',
+      ).hasMatch(unsupportedBranch),
+      isTrue,
+      reason: 'unsupported direct fallback must clear top-level AI state',
+    );
+  });
+
+  test('mid-call same-language fallback clears AI state without coming-soon',
+      () {
+    final source = _read(
+      'lib/features/calls/controllers/call_controller.dart',
+    );
+    final pairBody = _applyLanguagePairUpdateBody(source);
+    final sameBranch = _branchBody(
+      pairBody,
+      RegExp(r'else\s+if\s*\(\s*isSameLanguage\s*\)\s*\{'),
+      RegExp(
+        r'else\s+if\s*\(\s*!isSameLanguage\s*&&\s*!canTranslate\s*\)\s*\{',
+      ),
+    );
+    expect(sameBranch, isNotNull);
+    expect(sameBranch!.contains('translationNotSupportedForLanguage'), isFalse);
+    expect(sameBranch.contains('realtimeTranslationActive'), isFalse);
+    expect(sameBranch.contains('CallAudioMode.originalOnly'), isTrue);
+    expect(
+      RegExp(
+        r'activeSession\??\.copyWith\([\s\S]{0,64}translationEnabled:\s*false',
+      ).hasMatch(sameBranch),
+      isTrue,
+      reason:
+          'same-language direct fallback must clear activeSession.translationEnabled',
+    );
+    expect(
+      RegExp(
+        r'state\s*=\s*state\.copyWith\([\s\S]{0,120}translationEnabled:\s*false',
+      ).hasMatch(sameBranch),
+      isTrue,
+      reason: 'same-language direct fallback must clear top-level AI state',
     );
   });
 

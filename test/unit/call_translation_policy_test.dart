@@ -25,6 +25,47 @@ void main() {
     });
   });
 
+  group('resolveIncomingAnswerTranslation', () {
+    test('honors the call document flag and active capabilities', () {
+      expect(
+        resolveIncomingAnswerTranslation(
+          callDocTranslationEnabled: true,
+          callerLang: 'bn',
+          myLang: 'en',
+          supports: (c) => c == 'en',
+        ),
+        isFalse,
+      );
+      expect(
+        resolveIncomingAnswerTranslation(
+          callDocTranslationEnabled: true,
+          callerLang: 'bn',
+          myLang: 'en',
+          supports: (c) => c == 'bn' || c == 'en',
+        ),
+        isTrue,
+      );
+      expect(
+        resolveIncomingAnswerTranslation(
+          callDocTranslationEnabled: false,
+          callerLang: 'bn',
+          myLang: 'en',
+          supports: (_) => true,
+        ),
+        isFalse,
+      );
+      expect(
+        resolveIncomingAnswerTranslation(
+          callDocTranslationEnabled: true,
+          callerLang: 'bn',
+          myLang: 'bn-IN',
+          supports: (_) => true,
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('shouldTranslateCall', () {
     test('returns false when translation was not requested', () {
       expect(

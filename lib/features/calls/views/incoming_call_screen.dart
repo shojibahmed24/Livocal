@@ -57,8 +57,14 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
           activeSession.callerLangCode,
           activeSession.myLangCode,
         );
-    _answerWithTranslation =
-        (activeSession?.translationEnabled ?? false) && canTranslate;
+    final activeTranslationEnabled =
+        activeSession?.translationEnabled ?? false;
+    _answerWithTranslation = activeSession != null &&
+        resolveIncomingAnswerTranslation(
+          callDocTranslationEnabled: activeTranslationEnabled,
+          callerLang: activeSession.callerLangCode,
+          myLang: activeSession.myLangCode,
+        );
     if (activeSession != null && !sameLanguage && !canTranslate) {
       _scheduleTranslationUnsupportedNotice();
     }
@@ -75,8 +81,11 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
         session.myLangCode,
       );
       setState(() {
-        _answerWithTranslation =
-            session.translationEnabled && supported;
+        _answerWithTranslation = resolveIncomingAnswerTranslation(
+          callDocTranslationEnabled: session.translationEnabled,
+          callerLang: session.callerLangCode,
+          myLang: session.myLangCode,
+        );
       });
       if (!isSameFamily && !supported) {
         _scheduleTranslationUnsupportedNotice();
@@ -205,15 +214,19 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
 
   Future<void> _openSetupSheet() async {
     final session = ref.read(callControllerProvider).activeSession;
-    final canTranslate = session != null &&
-        canTranslatePair(session.callerLangCode, session.myLangCode);
     await showCallSetupSheet(
       context,
       interactive: false,
       initialTranslationEnabled: _answerWithTranslation,
       onTranslationChanged: (value) {
         if (!mounted) return;
-        setState(() => _answerWithTranslation = canTranslate && value);
+        setState(() {
+          _answerWithTranslation = resolveIncomingAnswerTranslation(
+            callDocTranslationEnabled: value,
+            callerLang: session?.callerLangCode ?? '',
+            myLang: session?.myLangCode ?? '',
+          );
+        });
       },
     );
   }
