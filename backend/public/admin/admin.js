@@ -2053,20 +2053,61 @@ let activeWalletsList = [];
           if (!grid) return;
           grid.innerHTML = '<div style="padding:16px;color:var(--text-muted)">Checking services…</div>';
           try {
-            var res = await fetch('/health');
+            var res = await fetch('/api/admin/health-detail', { headers: adminHeaders() });
+            if (res.status === 401 || res.status === 403 || res.status === 429) {
+              if (!window.__adminAuthRedirected) {
+                window.__adminAuthRedirected = true;
+                window.location.href = '/admin/login';
+              }
+              throw new Error('Session expired');
+            }
+            if (!res.ok) throw new Error('HTTP ' + res.status);
             var h = await res.json();
+            var translation = h.translation || {};
+            var providers = Array.isArray(translation.providers) ? translation.providers : [];
+            var providerNames = { gemini: 'Gemini', palabra: 'Palabra' };
             var cards = [
               ['Relay', h.status === 'ok' ? 'ONLINE' : 'DOWN', h.status === 'ok'],
-              ['Gemini key', h.hasApiKey ? 'CONFIGURED' : 'MISSING', !!h.hasApiKey],
-              ['TURN', h.hasTurn ? (h.turnProvider || 'configured') : 'NOT SET', !!h.hasTurn],
-              ['App Check', h.appCheckEnforced ? 'ENFORCED' : 'OFF', !!h.appCheckEnforced],
-              ['Email', h.email && h.email.configured ? 'RESEND' : 'OFF', !!(h.email && h.email.configured)],
-              ['Live model', h.liveModel || '—', true],
-              ['Text model', h.textModel || '—', true],
-              ['Uptime', (h.uptime || 0) + 's', true],
+              [
+                'Translation provider',
+                (translation.active || 'none') +
+                  (translation.active && translation.source ? ' (' + translation.source + ')' : ''),
+                !!translation.active,
+              ],
             ];
+            providers.forEach(function (p) {
+              var id = String(p.id || 'provider');
+              var label = providerNames[id] || id;
+              var count = p.supportedCount != null ? ' · ' + p.supportedCount + ' langs' : '';
+              cards.push([
+                label,
+                (p.configured ? 'CONFIGURED' : 'MISSING') + count,
+                !!p.configured,
+              ]);
+            });
+            cards.push(
+              [
+                'TURN',
+                h.hasTurn == null ? '—' : (h.hasTurn ? (h.turnProvider || 'configured') : 'NOT SET'),
+                h.hasTurn == null ? null : !!h.hasTurn,
+              ],
+              [
+                'App Check',
+                h.appCheckEnforced == null ? '—' : (h.appCheckEnforced ? 'ENFORCED' : 'OFF'),
+                h.appCheckEnforced == null ? null : !!h.appCheckEnforced,
+              ],
+              [
+                'Email',
+                h.email == null
+                  ? '—'
+                  : (h.email.configured ? String(h.email.provider || 'RESEND').toUpperCase() : 'OFF'),
+                !!(h.email && h.email.configured),
+              ],
+              ['Text model', h.textModel || '—', h.textModel != null],
+              ['Uptime', (h.uptime || 0) + 's', true]
+            );
             grid.innerHTML = cards.map(function (c) {
-              var tone = c[2] ? 'ok' : 'warn';
+              var tone = c[2] === null ? 'neutral' : (c[2] ? 'ok' : 'warn');
               return '<div class="ops-kpi">' +
                 '<div class="kpi-label">' + esc(c[0]) + '</div>' +
                 '<div class="kpi-value"><span class="status-pill ' + tone + '">' + esc(c[1]) + '</span></div>' +

@@ -217,4 +217,110 @@ assert.ok(
   'translation provider link should follow minute packs'
 );
 
+// Admin Health tab: authenticated detail endpoint + admin.js wiring.
+const adminHealthBlock =
+  (
+    server.match(
+      /app\.get\(\s*'\/api\/admin\/health-detail',\s*authenticateAdmin,\s*async\s*\(req,\s*res\)\s*=>\s*\{([\s\S]*?)\r?\n\}\);/
+    ) || []
+  )[1] || '';
+assert.ok(adminHealthBlock, 'GET /api/admin/health-detail route missing');
+assert.match(
+  adminHealthBlock,
+  /await buildHealthDetail\(\)/,
+  'admin health detail must reuse buildHealthDetail()'
+);
+assert.match(
+  adminHealthBlock,
+  /return res\.json\(await buildHealthDetail\(\)\)/,
+  'admin health detail must return the detailed health object'
+);
+assert.match(
+  adminHealthBlock,
+  /res\.status\(503\)\.json\(\{ error: 'health_detail_failed' \}\)/,
+  'admin health detail must return 503 health_detail_failed on errors'
+);
+assert.match(
+  adminHealthBlock,
+  /console\.error\(/,
+  'admin health detail failure must be logged'
+);
+assert.doesNotMatch(
+  adminHealthBlock,
+  /RULES_DEPLOY_SECRET|x-deploy-key|safeEqualSecret/,
+  'admin health detail must not require the ops deploy key'
+);
+
+const adminJs = fs.readFileSync(
+  new URL('../public/admin/admin.js', import.meta.url),
+  'utf8'
+);
+const loadHealthBlock =
+  (
+    adminJs.match(
+      /window\.loadHealth = async function \(\) \{([\s\S]*?)\r?\n        \};/
+    ) || []
+  )[1] || '';
+assert.ok(loadHealthBlock, 'window.loadHealth block missing in admin.js');
+assert.match(
+  loadHealthBlock,
+  /fetch\(\s*['"]\/api\/admin\/health-detail['"]\s*,\s*\{[^}]*headers:\s*adminHeaders\(\)/,
+  'loadHealth must fetch /api/admin/health-detail with adminHeaders()'
+);
+assert.doesNotMatch(
+  loadHealthBlock,
+  /fetch\(\s*['"]\/health['"]/,
+  'loadHealth must not read the public /health payload'
+);
+assert.match(
+  loadHealthBlock,
+  /h\.translation/,
+  'loadHealth must render the translation block from health detail'
+);
+assert.match(
+  loadHealthBlock,
+  /providers/,
+  'loadHealth must render provider statuses from health detail'
+);
+assert.match(
+  loadHealthBlock,
+  /supportedCount/,
+  'loadHealth must use the supportedCount field from health detail providers'
+);
+assert.match(
+  loadHealthBlock,
+  /h\.hasTurn/,
+  'loadHealth must render TURN status from health detail'
+);
+assert.match(
+  loadHealthBlock,
+  /h\.appCheckEnforced/,
+  'loadHealth must render App Check status from health detail'
+);
+assert.match(
+  loadHealthBlock,
+  /h\.email/,
+  'loadHealth must render email status from health detail'
+);
+assert.match(
+  loadHealthBlock,
+  /h\.textModel/,
+  'loadHealth must render textModel from health detail'
+);
+assert.match(
+  loadHealthBlock,
+  /h\.uptime/,
+  'loadHealth must render uptime from health detail'
+);
+assert.match(
+  loadHealthBlock,
+  /esc\(err\.message\)/,
+  'loadHealth failures must be rendered safely'
+);
+assert.doesNotMatch(
+  adminJs,
+  /h\.hasApiKey|h\.liveModel/,
+  'admin.js must not reference removed health fields hasApiKey/liveModel'
+);
+
 console.log('Admin translation provider checks: PASS');

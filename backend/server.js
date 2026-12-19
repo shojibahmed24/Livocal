@@ -9950,6 +9950,21 @@ app.get('/api/admin/whoami', authenticateAdmin, (req, res) => {
 });
 
 /**
+ * GET /api/admin/health-detail
+ * Full relay health detail for the signed-in admin dashboard. Reuses the same
+ * builder as the deploy-key ops monitor so the browser never needs
+ * RULES_DEPLOY_SECRET.
+ */
+app.get('/api/admin/health-detail', authenticateAdmin, async (req, res) => {
+  try {
+    return res.json(await buildHealthDetail());
+  } catch (err) {
+    console.error('[AdminHealth] detail failed:', err.message);
+    return res.status(503).json({ error: 'health_detail_failed' });
+  }
+});
+
+/**
  * GET /api/admin/users?q=&limit=
  * Admin user directory. The public client can never list users; this endpoint
  * exists only behind the admin secret and masks phone numbers.
