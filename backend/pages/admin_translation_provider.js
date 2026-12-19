@@ -22,6 +22,14 @@ function errorText(code) {
   );
 }
 
+const SOURCE_LABELS = {
+  admin: 'Admin setting',
+  env: 'Environment default',
+  env_fallback: 'Environment fallback — saved choice unavailable',
+  fallback: 'Automatic fallback (environment provider unavailable)',
+  none: 'No provider configured',
+};
+
 function normaliseActive(active) {
   const provider =
     active && typeof active === 'object'
@@ -34,6 +42,12 @@ function normaliseActive(active) {
       .trim()
       .toLowerCase(),
     displayName: String(provider?.displayName ?? '').trim(),
+    storedProvider:
+      active && typeof active === 'object'
+        ? String(active.storedProvider ?? '')
+            .trim()
+            .toLowerCase()
+        : '',
   };
 }
 
@@ -57,9 +71,30 @@ export function renderAdminTranslationProvider({
   );
   const activeName =
     matched?.displayName || activeInfo.displayName || activeId || 'None';
-  const source = String(
-    activeSource || (active && active.source) || 'none'
-  );
+  const rawSource =
+    String(activeSource || (active && active.source) || 'none').trim() ||
+    'none';
+  const source = rawSource.toLowerCase();
+  const sourceLabel = Object.prototype.hasOwnProperty.call(
+    SOURCE_LABELS,
+    source
+  )
+    ? SOURCE_LABELS[source]
+    : rawSource;
+  const storedProvider = activeInfo.storedProvider;
+  const storedUnavailable =
+    storedProvider && source !== 'admin' && storedProvider !== activeId
+      ? storedProvider
+      : '';
+  const storedWarning = storedUnavailable
+    ? `<div class="banner err" role="alert">Saved provider "${esc(
+        storedUnavailable
+      )}" is unavailable (its API key may be missing); ${
+        activeId
+          ? `using fallback provider "${esc(activeId)}"`
+          : 'no fallback provider is configured'
+      }.</div>`
+    : '';
 
   const cards = list
     .map((provider) => {
@@ -182,7 +217,8 @@ export function renderAdminTranslationProvider({
   <section class="card">
     <p class="muted">Active provider</p>
     <p class="active-name"><strong>${esc(activeName)}</strong> <span class="mono">${esc(activeId || 'none')}</span></p>
-    <p class="muted">Source: <span class="mono">${esc(source)}</span></p>
+    <p class="muted">Source: <span class="source-label">${esc(sourceLabel)}</span></p>
+    ${storedWarning}
   </section>
   <form method="POST" action="/admin/translation-provider">
     <input type="hidden" name="csrf" value="${esc(csrf)}">

@@ -205,7 +205,30 @@ assert.doesNotMatch(
 // forwarding and pin cleanup.
 assert.match(relaySource, /async function initTranslationSession\(/);
 assert.match(relaySource, /getCallProviderPin\(activeCallId\)/);
-assert.match(relaySource, /pinCallProvider\(activeCallId, provider\.id\)/);
+assert.match(
+  relaySource,
+  /const effectiveId = pinCallProvider\(activeCallId, provider\.id\);/
+);
+assert.match(
+  relaySource,
+  /const effectiveProvider = getProvider\(effectiveId\);/
+);
+assert.match(
+  relaySource,
+  /if \(effectiveProvider\) \{[\s\S]{0,160}provider = effectiveProvider;/
+);
+const effectivePinIndex = relaySource.indexOf(
+  'const effectiveProvider = getProvider(effectiveId);'
+);
+assert.ok(effectivePinIndex > 0, 'effective pinned provider lookup must exist');
+assert.ok(
+  effectivePinIndex < relaySource.indexOf('const pairProvider = providerForPair('),
+  'pair check must use the effective pinned provider'
+);
+assert.ok(
+  effectivePinIndex < relaySource.indexOf('provider.createSession('),
+  'session creation must use the effective pinned provider'
+);
 assert.ok(
   relaySource.indexOf('providerForPair(') <
     relaySource.indexOf('provider.createSession('),

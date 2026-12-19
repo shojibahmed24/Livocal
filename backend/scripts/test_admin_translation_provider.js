@@ -84,7 +84,136 @@ assert.ok(
 );
 assert.ok(html.includes('href="/admin"'), 'back to dashboard link missing');
 assert.match(html, /Google Gemini/, 'active provider summary missing');
-assert.match(html, /env/, 'active provider source missing');
+assert.ok(
+  html.includes('Environment default'),
+  'env source must render the human-readable label'
+);
+assert.doesNotMatch(
+  html,
+  /Source:[^<]*<span[^>]*>\s*env\s*<\/span>/,
+  'raw env source code must not be rendered'
+);
+assert.ok(
+  !html.includes('role="alert"'),
+  'configured env default must not render an unavailable-override warning'
+);
+
+const adminSourceHtml = renderAdminTranslationProvider({
+  providers,
+  active: {
+    provider: { id: 'gemini', displayName: 'Google Gemini' },
+    source: 'admin',
+    storedProvider: 'gemini',
+  },
+  activeSource: 'admin',
+  csrf: 'tok',
+});
+assert.ok(adminSourceHtml.includes('Admin setting'), 'admin source label missing');
+assert.ok(
+  !adminSourceHtml.includes('Saved provider'),
+  'configured admin choice must not warn about an unavailable override'
+);
+
+const fallbackSourceHtml = renderAdminTranslationProvider({
+  providers,
+  active: {
+    provider: { id: 'gemini', displayName: 'Google Gemini' },
+    source: 'fallback',
+    storedProvider: null,
+  },
+  activeSource: 'fallback',
+  csrf: 'tok',
+});
+assert.ok(
+  fallbackSourceHtml.includes('Automatic fallback (environment provider unavailable)'),
+  'automatic fallback source label missing'
+);
+
+const noneSourceHtml = renderAdminTranslationProvider({
+  providers,
+  active: { provider: null, source: 'none', storedProvider: null },
+  activeSource: 'none',
+  csrf: 'tok',
+});
+assert.ok(
+  noneSourceHtml.includes('No provider configured'),
+  'none source label missing'
+);
+
+const unknownSourceHtml = renderAdminTranslationProvider({
+  providers,
+  active: { provider: { id: 'gemini', displayName: 'Google Gemini' } },
+  activeSource: 'custom<src>',
+  csrf: 'tok',
+});
+assert.ok(
+  unknownSourceHtml.includes('custom&lt;src&gt;'),
+  'unknown source code must be shown escaped'
+);
+assert.ok(
+  !unknownSourceHtml.includes('custom<src>'),
+  'unknown source code must not be injected raw'
+);
+
+// Saved override whose provider is no longer configured: label + warning.
+const unavailableStoredHtml = renderAdminTranslationProvider({
+  providers,
+  active: {
+    provider: { id: 'gemini', displayName: 'Google Gemini' },
+    source: 'env_fallback',
+    storedProvider: 'palabra',
+  },
+  activeSource: 'env_fallback',
+  csrf: 'tok',
+});
+assert.ok(
+  unavailableStoredHtml.includes(
+    'Environment fallback — saved choice unavailable'
+  ),
+  'env_fallback source label missing'
+);
+assert.ok(
+  unavailableStoredHtml.includes('role="alert"'),
+  'unavailable stored choice warning role missing'
+);
+assert.ok(
+  unavailableStoredHtml.includes('Saved provider "palabra" is unavailable'),
+  'unconfigured stored provider must be named in the warning'
+);
+assert.ok(
+  unavailableStoredHtml.includes('using fallback provider "gemini"'),
+  'active fallback provider must be named in the warning'
+);
+assert.match(
+  unavailableStoredHtml,
+  /Google Gemini/,
+  'active fallback provider summary missing'
+);
+assert.doesNotMatch(
+  unavailableStoredHtml,
+  /Source:[^<]*<span[^>]*>\s*env_fallback\s*<\/span>/,
+  'raw env_fallback source code must not be rendered'
+);
+
+// Unknown stored provider id from a stale/typo setting also surfaces.
+const unknownStoredHtml = renderAdminTranslationProvider({
+  providers,
+  active: {
+    provider: { id: 'gemini', displayName: 'Google Gemini' },
+    source: 'env_fallback',
+    storedProvider: 'ghost-provider',
+  },
+  activeSource: 'env_fallback',
+  csrf: 'tok',
+});
+assert.ok(
+  unknownStoredHtml.includes('Saved provider "ghost-provider" is unavailable'),
+  'unknown stored provider must be named in the warning'
+);
+assert.ok(
+  unknownStoredHtml.includes('using fallback provider "gemini"'),
+  'fallback provider must be named for unknown stored provider'
+);
 
 const errorHtml = renderAdminTranslationProvider({
   providers,
@@ -165,6 +294,25 @@ assert.ok(
 assert.ok(
   !escapingHtml.includes('<img src=x'),
   'notes markup must be escaped'
+);
+
+const storedEscapingHtml = renderAdminTranslationProvider({
+  providers,
+  active: {
+    provider: { id: 'gemini', displayName: 'Google Gemini' },
+    source: 'env_fallback',
+    storedProvider: '<script>alert(2)</script>',
+  },
+  activeSource: 'env_fallback',
+  csrf: 'tok',
+});
+assert.ok(
+  !storedEscapingHtml.includes('<script>'),
+  'storedProvider in the unavailable warning must be escaped'
+);
+assert.ok(
+  storedEscapingHtml.includes('&lt;script&gt;alert(2)&lt;/script&gt;'),
+  'escaped storedProvider missing from the warning'
 );
 
 // Static route assertions on server.js.

@@ -22,17 +22,18 @@ function normaliseProviderId(providerId) {
 
 /**
  * Pins a call to a provider; an existing live pin keeps its first provider
- * and extends its sliding TTL.
+ * and extends its sliding TTL. Returns the effective (existing or newly
+ * written) provider id, or null when the callId/providerId is invalid.
  */
 export function pinCallProvider(callId, providerId, now = Date.now()) {
   const id = normaliseCallId(callId);
   const provider = normaliseProviderId(providerId);
-  if (!id || !provider) return;
+  if (!id || !provider) return null;
 
   const existing = callPins.get(id);
   if (existing && existing.expiresAt > now) {
     existing.expiresAt = now + PIN_TTL_MS;
-    return;
+    return existing.providerId;
   }
   if (existing) callPins.delete(id);
 
@@ -42,6 +43,7 @@ export function pinCallProvider(callId, providerId, now = Date.now()) {
     if (oldest === undefined) break;
     callPins.delete(oldest);
   }
+  return provider;
 }
 
 /**

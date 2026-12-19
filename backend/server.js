@@ -13451,7 +13451,17 @@ wss.on('connection', (clientWs, req) => {
       provider = resolved.provider;
       providerSource = resolved.source;
       if (activeCallId && provider) {
-        pinCallProvider(activeCallId, provider.id);
+        // Concurrent first setups for the same call can resolve different
+        // providers while an admin switch lands. Honor the winning pin so
+        // both legs of the call use the same provider.
+        const effectiveId = pinCallProvider(activeCallId, provider.id);
+        const effectiveProvider = getProvider(effectiveId);
+        if (effectiveProvider) {
+          if (effectiveProvider.id !== provider.id) {
+            providerSource = 'pinned';
+          }
+          provider = effectiveProvider;
+        }
       }
     }
 

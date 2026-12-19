@@ -430,22 +430,50 @@ assert.equal(MAX_CALL_PINS, 5000);
 {
   _resetCallPinsForTests();
   const t0 = 1_000_000;
-  pinCallProvider('c1', 'gemini', t0);
+  assert.equal(pinCallProvider('   ', 'gemini', t0), null);
+  assert.equal(pinCallProvider('c-blank-provider', '   ', t0), null);
+  assert.equal(pinCallProvider('c1', 'gemini', t0), 'gemini');
   assert.equal(getCallProviderPin('c1', t0), 'gemini');
-  pinCallProvider('c1', 'gemini', t0 + 1000);
+  assert.equal(pinCallProvider('c1', 'gemini', t0 + 1000), 'gemini');
   assert.equal(getCallProviderPin('c1', t0 + 1000), 'gemini');
   clearCallProviderPin('c1');
   assert.equal(getCallProviderPin('c1', t0 + 1000), null);
   clearCallProviderPin('missing');
 
-  // Re-pinning keeps the first live provider but extends its TTL.
-  pinCallProvider('repin', 'gemini', t0);
-  pinCallProvider('repin', 'palabra', t0 + PIN_TTL_MS / 2);
+  // Re-pinning keeps the first live provider, extends its TTL and returns the
+  // effective (first) provider id.
+  assert.equal(pinCallProvider('repin', 'gemini', t0), 'gemini');
+  assert.equal(
+    pinCallProvider('repin', 'palabra', t0 + PIN_TTL_MS / 2),
+    'gemini',
+    're-pin must return the existing first provider'
+  );
   assert.equal(
     getCallProviderPin('repin', t0 + PIN_TTL_MS + 1),
     'gemini',
     're-pin must keep first provider and extend expiry'
   );
+
+  // Concurrent first setups for one call that resolved different providers
+  // must both converge on the first pinned provider.
+  _resetCallPinsForTests();
+  const raceResults = await Promise.all([
+    (async () => {
+      await Promise.resolve();
+      return pinCallProvider('race-call', 'gemini', t0);
+    })(),
+    (async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      return pinCallProvider('race-call', 'palabra', t0);
+    })(),
+  ]);
+  assert.deepEqual(raceResults, ['gemini', 'gemini']);
+  assert.equal(
+    getProvider(raceResults[1]).id,
+    'gemini',
+    'the second setup must use the first pinned provider'
+  );
+  assert.equal(getCallProviderPin('race-call', t0), 'gemini');
 
   // A successful get refreshes the TTL (sliding expiry on use).
   pinCallProvider('sliding', 'palabra', t0);
