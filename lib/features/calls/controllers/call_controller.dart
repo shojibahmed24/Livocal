@@ -731,6 +731,9 @@ class CallController extends StateNotifier<CallControllerState> {
       await setAudioMode(CallAudioMode.translatedOnly);
     } else {
       // Unsupported pair or translation turned off: stay on direct voice.
+      if (!canTranslate) {
+        state = state.copyWith(translationEnabled: false);
+      }
       await _geminiTranslator.disconnect();
       _webrtcClient.setMicrophoneMute(state.isMuted);
       _webrtcClient.setRemoteAudioVolume(1.0);
@@ -1003,13 +1006,17 @@ class CallController extends StateNotifier<CallControllerState> {
           }
           setAudioMode(CallAudioMode.translatedOnly);
         } else {
+          final translationUnsupported = !canTranslate;
           debugPrint(
-              '[CallController] Remote language pair is not translatable; using direct voice.');
+            translationUnsupported
+                ? '[CallController] Remote language pair is not translatable; using direct voice.'
+                : '[CallController] Translation is turned off; keeping direct voice.',
+          );
           _geminiTranslator.disconnect();
           setAudioMode(CallAudioMode.originalOnly);
           _webrtcClient.setRemoteAudioVolume(1.0);
           _webrtcClient.setMicrophoneMute(state.isMuted);
-          if (!isSameLanguage) {
+          if (!isSameLanguage && !canTranslate) {
             final noticeBubble = LiveTranscriptEntry(
               id: DateTime.now().millisecondsSinceEpoch.toString(),
               speakerId: 'system',
@@ -1026,6 +1033,7 @@ class CallController extends StateNotifier<CallControllerState> {
               timestamp: DateTime.now(),
             );
             state = state.copyWith(
+              translationEnabled: false,
               transcripts: [...state.transcripts, noticeBubble],
             );
           }
@@ -1573,6 +1581,8 @@ class CallController extends StateNotifier<CallControllerState> {
         audioMode: CallAudioMode.originalOnly,
         transcripts: [directBubble],
         hasApiKey: GeminiLiveTranslator.getSavedApiKey().isNotEmpty,
+        translationEnabled:
+            isLanguageUnsupported ? false : state.translationEnabled,
       );
       return;
     }

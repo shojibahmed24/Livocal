@@ -49,6 +49,81 @@ void main() {
     expect(screen.contains('canTranslatePair'), isTrue);
   });
 
+  test('remote language change shows coming-soon only for unsupported pairs',
+      () {
+    final source = _read(
+      'lib/features/calls/controllers/call_controller.dart',
+    );
+    final start = source.indexOf('void _handleRemoteCallUpdate(');
+    expect(start, greaterThanOrEqualTo(0));
+    final end = source.indexOf('Future<void> _notifyRemoteCallee(', start);
+    expect(end, greaterThan(start));
+    final body = source.substring(start, end);
+
+    expect(
+      RegExp(r'if\s*\(\s*!isSameLanguage\s*&&\s*!canTranslate\s*\)')
+          .hasMatch(body),
+      isTrue,
+      reason: 'coming-soon copy must require an unsupported pair',
+    );
+    expect(
+      RegExp(r'if\s*\(\s*!isSameLanguage\s*\)').hasMatch(body),
+      isFalse,
+      reason:
+          'supported pairs with translation manually off must not show coming-soon copy',
+    );
+    expect(
+      RegExp(
+        r'if\s*\(\s*!isSameLanguage\s*&&\s*!canTranslate\s*\)\s*\{[\s\S]*?translationEnabled:\s*false',
+      ).hasMatch(body),
+      isTrue,
+      reason: 'unsupported remote language fallback must clear AI state',
+    );
+    expect(body.contains('Translation is turned off'), isTrue);
+  });
+
+  test('unsupported direct-voice fallbacks clear translationEnabled for HUD',
+      () {
+    final source = _read(
+      'lib/features/calls/controllers/call_controller.dart',
+    );
+
+    final startEngines =
+        source.indexOf('Future<void> _startInCallAudioEngines(');
+    final toggleMute = source.indexOf('void toggleMute(', startEngines);
+    expect(startEngines, greaterThanOrEqualTo(0));
+    expect(toggleMute, greaterThan(startEngines));
+    final engines = source.substring(startEngines, toggleMute);
+    final directStart = engines.indexOf('if (!shouldTranslate)');
+    final directEnd =
+        engines.indexOf('// 2. Start Full-Duplex Audio Pipeline', directStart);
+    expect(directStart, greaterThanOrEqualTo(0));
+    expect(directEnd, greaterThan(directStart));
+    final directBranch = engines.substring(directStart, directEnd);
+    expect(
+      RegExp(
+        r'translationEnabled:\s*isLanguageUnsupported\s*\?\s*false\s*:\s*state\.translationEnabled',
+      ).hasMatch(directBranch),
+      isTrue,
+      reason:
+          'unsupported direct fallback must clear AI HUD state without touching same-language/manual-off',
+    );
+
+    final startPair =
+        source.indexOf('Future<void> _applyLanguagePairUpdate(');
+    final next = source.indexOf('/// Initiates an outgoing call', startPair);
+    expect(startPair, greaterThanOrEqualTo(0));
+    expect(next, greaterThan(startPair));
+    final pairBody = source.substring(startPair, next);
+    expect(
+      RegExp(
+        r'if\s*\(\s*!canTranslate\s*\)\s*\{\s*state\s*=\s*state\.copyWith\(\s*translationEnabled:\s*false',
+      ).hasMatch(pairBody),
+      isTrue,
+      reason: 'unsupported language-pair update must clear AI state',
+    );
+  });
+
   test('live translator is relay-only and handles unavailable translation', () {
     final translator = _read(
       'lib/features/calls/services/gemini_live_translator.dart',
