@@ -1,6 +1,7 @@
 # Livocal — Phase 3 Release Runbook
 
-**Updated:** 2026-12-11  
+**Updated:** 2026-12-20
+
 **Branches ready:** `fix/phase-1-security-ux`, `fix/phase-2-release-quality`  
 **Not pushed yet.** This runbook lists the exact owner inputs and verification steps.
 
@@ -10,7 +11,7 @@
 
 | Blocker | Evidence | Owner action |
 |---|---|---|
-| Gemini API `1008` | `https://livocal.app/health` → `geminiProbe.state=closed`, `code=1008` | Enable billing / free tier for the Gemini key's Google Cloud project (`livocal24`) |
+| Gemini API `1008` | `https://livocal.app/health` → `translationProbe.provider=gemini`, `translationProbe.state=closed`, `code=1008` | Enable billing / free tier for the Gemini key's Google Cloud project (`livocal24`) |
 | Firestore backup failing | `firestore-backup.yml` latest runs `failure` (486..., 483..., 480...) because billing is disabled | Enable billing on `livocal24` |
 | Release signing missing | `android/key.properties` MISSING; upload keystore MISSING | Provide the Livocal upload keystore + passwords (never commit/share in chat) |
 | B phone offline | `adb devices` empty | Connect the Realme `+8801764277289` for the A↔B test |
@@ -60,10 +61,22 @@ Do **not** push `main` until the owner approves the deploy.
 
 ```bash
 curl https://livocal.app/health
-# expect geminiProbe.state = "ready" (or "open" with a successful handshake)
+# expect translationProbe.provider = "gemini" and translationProbe.state = "ready"
+# (while billing is blocked expect state = "closed" with code = 1008)
 ```
 
 6. Make one short translated call; confirm `call_billing_records` gets a row and the wallet deducts only on a metered translated call.
+7. Check the private monitor (header `x-deploy-key: $RULES_DEPLOY_SECRET`) at `/api/ops/health-detail`: the `translation` block reports `active`, `source` and `providers: [{ id, configured, supportedCount, notes }]`.
+
+### 2b. Optional Palabra.ai provider switch (owner)
+
+The default realtime voice provider is Gemini (`TRANSLATION_PROVIDER=gemini` fallback). Palabra.ai is available as an admin-selectable alternative:
+
+1. Owner adds `PALABRA_API_KEY` in Render (Environment → `sync: false`) and redeploys/restarts.
+2. Admin signs in with TOTP and opens **Translation Provider** (`/admin/translation-provider`); Palabra becomes selectable once configured. Saving applies to new calls (active calls keep their pinned provider); **Use environment default** resets the override.
+3. Verify `/health` shows `translationProbe.provider = "palabra"` and `translationProbe.state = "configured"`, and `/api/ops/health-detail.translation.active = "palabra"` (source `admin`). Palabra reports `configured`/`no_key` without a billed handshake.
+4. Palabra supports 47/76 app languages, has no Bangla target (bn pairs stay direct voice with the coming-soon notice), and allows 10 concurrent streams/account (~5 two-way calls). Gemini remains required for text translation and call summaries.
+5. **Before rollout**, owner updates the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`; switch back to Gemini (or reset) if Palabra needs to be disabled quickly.
 
 ---
 
@@ -117,7 +130,7 @@ The Gradle build intentionally fails release builds without `key.properties`.
 APP_CHECK_ENFORCE=true
 ```
 
-4. Deploy, then verify `/api/ops/health-detail` shows `appCheckEnforced: true` (private monitor key required).
+4. Deploy, then verify `/api/ops/health-detail` shows `appCheckEnforced: true` and the `translation` block (`active`, `source`, `providers[]`) (private monitor key required).
 5. Smoke-test the protected paths. Roll back with `APP_CHECK_ENFORCE=false` if old clients break.
 
 ---
@@ -128,11 +141,11 @@ Install the same build on A and B, with B online.
 
 | Case | Expected |
 |---|---|
-| bn ↔ en translated call | Both hear the other language; Gemini state ready; minutes deduct only on caller |
-| Same language family (bn/bn-IN) | Direct WebRTC, no Gemini, free |
-| Unsupported (`as`, `or`, `ps`, `yo`) | Direct voice + notice, no charge |
+| bn ↔ en translated call | Both hear the other language; `translationProbe.provider=gemini`, `translationProbe.state=ready`; minutes deduct only on caller. (If Palabra is active, bn pairs stay direct voice with the coming-soon notice and cost 0.) |
+| Same language family (bn/bn-IN) | Direct WebRTC, no AI translation, free |
+| Unsupported (`as`, `or`, `ps`, `yo` on Gemini; any Palabra-unsupported pair such as bn on Palabra) | Direct voice + coming-soon/direct-voice notice, no charge |
 | Unanswered cross-language call | **0 minutes deducted** (Phase 1 fix) |
-| Gemini-down fallback | Direct voice, **0 minutes deducted** (Phase 1 fix) |
+| Provider-down fallback | Direct voice, **0 minutes deducted** (Phase 1 fix) |
 | 65-second translated call | 2 metered minutes total |
 | Hang up / reconnect | No double charge; summary matches ledger |
 | TURN / mobile data | Call connects on 4G/5G; check echo/latency |
@@ -167,11 +180,11 @@ Either:
 ## 9. Definition of release-complete
 
 - [ ] Phase 1 + 2 merged and deployed
-- [ ] `/health` Gemini probe ready
+- [ ] `/health` `translationProbe` ready/configured for the active provider (`translationProbe.state`, `.provider`)
 - [ ] Firestore backup green
 - [ ] Play-signed AAB uploaded; App Links SHA registered
 - [ ] App Check enforced
 - [ ] Two-phone test matrix green
 - [ ] Play policy decision implemented
 - [ ] iOS scope documented
-- [ ] Data Safety form matches `docs/DATA_SAFETY.md`
+- [ ] Data Safety form matches `docs/DATA_SAFETY.md` (updated if Palabra is active)

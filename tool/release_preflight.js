@@ -44,25 +44,33 @@ if (fs.existsSync(keyProps)) {
   block('release keystore', 'android/key.properties is missing');
 }
 
-// 3. Live Gemini probe
+// 3. Live translation probe
 try {
   const res = await fetch('https://livocal.app/health', {
     signal: AbortSignal.timeout(20000),
   });
   const health = await res.json();
-  const probe = health?.geminiProbe || {};
-  if (probe.state === 'ready' || probe.state === 'open') {
-    pass('Gemini live probe', `${probe.state} @ ${health.commit || 'unknown'}`);
+  const probe = health?.translationProbe || {};
+  const provider = probe.provider || 'none';
+  const healthy =
+    probe.state === 'ready' ||
+    probe.state === 'open' ||
+    (provider === 'palabra' && probe.state === 'configured');
+  if (healthy) {
+    pass(
+      'Translation live probe',
+      `${provider}/${probe.state} @ ${health.commit || 'unknown'}`
+    );
   } else {
     block(
-      'Gemini live probe',
-      `${probe.state || 'unknown'}:${probe.code || '?'} ${
+      'Translation live probe',
+      `${provider}:${probe.state || 'unknown'}:${probe.code || '?'} ${
         probe.reason ? `— ${String(probe.reason).slice(0, 80)}` : ''
       }`
     );
   }
 } catch (err) {
-  block('Gemini live probe', `health request failed: ${err.message}`);
+  block('Translation live probe', `health request failed: ${err.message}`);
 }
 
 // 4. PWA endpoints

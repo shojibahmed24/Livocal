@@ -19,17 +19,22 @@ services:
         value: https://livocal.web.app,https://livocal.firebaseapp.com,https://livocal24.web.app,https://livocal24.firebaseapp.com,https://livocal-relay.onrender.com
       - key: GEMINI_API_KEY
         sync: false
+      # Optional: enables selecting Palabra.ai as the realtime translation
+      # provider from /admin/translation-provider. Keep server-side only.
+      - key: PALABRA_API_KEY
+        sync: false
       - key: GEMINI_LIVE_MODEL
         value: models/gemini-4-live-translate
       # One-shot handshake probe on boot (no audio). Runs by default; set
-      # GEMINI_BOOT_PROBE=false to disable. Result: /health.geminiProbe.
+      # GEMINI_BOOT_PROBE=false to disable. Result: /health.translationProbe.
       - key: GEMINI_BOOT_PROBE
         value: "true"
       - key: GEMINI_TEXT_MODEL
         value: gemini-3.5-flash
-      # Gemini 4 Live Translate is the product default for every language.
-      # Azure is dormant and opt-in only: to use it, also set
-      # AZURE_TRANSLATION_ENABLED=true plus AZURE_SPEECH_KEY/REGION.
+      # Environment default/fallback for the active realtime provider. The
+      # stored admin choice at /admin/translation-provider wins; when unset or
+      # unusable, resolution falls back to this env value, then the first
+      # configured provider (gemini, then palabra).
       - key: TRANSLATION_PROVIDER
         value: gemini
       - key: DEFAULT_VOICE

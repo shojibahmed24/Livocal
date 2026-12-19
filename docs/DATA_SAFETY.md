@@ -12,12 +12,12 @@
 
 ## 1. Executive Summary & Security Architecture
 
-Livocal is a secure cross-lingual communication platform offering realtime messaging, WebRTC peer-to-peer voice calling, and zero-retention AI speech translation powered by **Google Gemini 4 Live Translate**. Microsoft Azure Speech is dormant and opt-in only; it is not the default engine and is never used unless a deployment explicitly enables it for a specific language pair.
+Livocal is a secure cross-lingual communication platform offering realtime messaging, WebRTC peer-to-peer voice calling, and zero-retention AI speech translation. Realtime voice-to-voice translation can run on either **Google Gemini 4 Live Translate** or **Palabra.ai**; the active provider is selected by the Livocal operator/admin for the deployment. Both providers process call audio in real time with zero data retention — audio and text are not stored or used for model training. Text translation and call summaries currently use Google Gemini. If Palabra.ai becomes the active provider, the Google Play Console Data Safety declaration must be reviewed and updated before rollout.
 
 ### Core Security Guarantees:
 * **Encryption in Transit:** All traffic between client applications and backend relays operates over **TLS 1.3** and **WSS**. Peer-to-peer voice media is secured using **DTLS-SRTP**.
-* **Zero-Retention Voice Translation:** During cross-lingual calls, microphone PCM16 audio chunks are streamed through an authenticated, volatile in-memory gateway to **Google Gemini 4 Live Translate**. Microsoft Azure Speech is dormant and disabled by default; it is used only when explicitly enabled for a specific language pair. **Audio frames are never written to disk, never logged, and never retained for AI model training.** Text translation and call summaries use Google Gemini.
-* **Intelligent Same-Language Bypass:** When both participants share the same spoken language, the Gemini Live AI interpreter is automatically bypassed for 100% direct peer-to-peer WebRTC audio streaming.
+* **Zero-Retention Voice Translation:** During cross-lingual calls, microphone PCM16 audio chunks are streamed through an authenticated, volatile in-memory gateway to the configured realtime provider — **Google Gemini 4 Live Translate** or **Palabra.ai** (selected by the operator/admin). Both providers process audio in real time with zero data retention; **audio frames are never written to disk, never logged, and never retained for AI model training**. Text translation and call summaries currently use Google Gemini.
+* **Intelligent Same-Language Bypass:** When both participants share the same spoken language, the AI interpreter is automatically bypassed for 100% direct peer-to-peer WebRTC audio streaming.
 * **No Address-Book Harvesting:** The full device address book is never stored or sold. Friend discovery sends only normalized phone numbers to an authenticated backend endpoint for matching against registered accounts; the backend returns matched profiles without exposing other users' numbers.
 * **Authenticator-App 2FA (TOTP):** Two-step verification uses a standard authenticator app (RFC 6238 TOTP). The secret is stored server-side in a relay-only Firestore document, never in the client, and login attempts are rate-limited with lockout protection. There is no hardware PIN keystore for two-step verification.
 * **Full Data Erasure:** Users can permanently delete individual messages, clear chat histories, or execute complete account erasure via **Settings > Account > Delete my account**.
@@ -27,6 +27,9 @@ Livocal is a secure cross-lingual communication platform offering realtime messa
 ## 2. Google Play Console Data Safety Questionnaire Answers
 
 Use the exact responses below when completing the Google Play Console Data Safety declaration:
+
+> [!IMPORTANT]
+> These answers cover the current **Google Gemini 4 Live Translate** default. If the active realtime provider is switched to **Palabra.ai**, review and update the Google Play Console Data Safety form (and App Store privacy answers) before that configuration is released.
 
 ### 2.1 Overview & Security Practices
 | Question | Answer | Details / Justification |
@@ -65,7 +68,7 @@ Use the exact responses below when completing the Google Play Console Data Safet
 | **Voice / Sound recordings** | Yes | No | Ephemeral (Call Audio) / Stored (Voice Notes) | Real-time speech translation, Voice messaging | Calls: Ephemeral RAM only. Notes: User delete. |
 
 > [!NOTE]
-> **Ephemeral Processing Exception for Voice Calls:** Spoken audio processed during active Gemini Live calls meets Google Play's definition of "ephemeral processing" because it is transmitted in real-time, processed in volatile memory only, and not retained on persistent storage longer than necessary to service the live translation request.
+> **Ephemeral Processing Exception for Voice Calls:** Spoken audio processed during active translated calls meets Google Play's definition of "ephemeral processing" because it is transmitted in real-time, processed in volatile memory only, and not retained on persistent storage longer than necessary to service the live translation request.
 
 #### E. Contacts
 | Field | Collected? | Shared? | Processing Type | Purpose | Deletion Mechanism |

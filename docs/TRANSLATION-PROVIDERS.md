@@ -1,97 +1,252 @@
 # Translation providers (voice-to-voice)
 
-Gemini 4 Live Translate is the product engine. Azure is dormant and opt-in
-only, so a stale `TRANSLATION_PROVIDER=azure` from an old deployment does not
-switch calls back to Microsoft.
+Livocal's realtime call translation is provider-agnostic. The active
+voice-to-voice provider is resolved at runtime from the provider registry in
+`backend/services/translation/`:
 
-```
-TRANSLATION_PROVIDER=gemini   # default
+- **Google Gemini 4 Live Translate** (`gemini`, default) — covers 72 of the 76
+  app languages. Assamese, Odia, Pashto and Yoruba (`as`, `or`, `ps`, `yo`)
+  stay on direct voice.
+- **Palabra.ai** (`palabra`) — covers 47 of the 76 app languages. Bangla
+  (`bn`, `bn-IN`) is not supported yet, and up to 10 concurrent streams per
+  account (~5 two-way calls) are allowed.
 
-# Azure only when explicitly enabled:
-TRANSLATION_PROVIDER=azure
-AZURE_TRANSLATION_ENABLED=true
-```
+Text translation and call summaries always use Google Gemini, regardless of
+the active realtime voice provider.
 
-Both implementations live in the repo at the same time:
+## Active provider resolution
+
+`resolveActiveProvider()` runs whenever a call needs a provider (with a 30 s
+Firestore setting cache and per-call provider pinning):
+
+1. **Admin override** — Firestore
+   `system_config/realtime_translation_provider` (`{ provider, updatedAt,
+   updatedBy }`) when that provider is registered and configured
+   (`PALABRA_API_KEY` / `GEMINI_API_KEY` present) → source `admin`.
+2. **Environment default** — `TRANSLATION_PROVIDER` (defaults to `gemini` when
+   unset or empty) when that provider is registered and configured → source
+   `env`, or `env_fallback` when a stored override existed but was unusable.
+3. **Registry fallback** — first configured provider in registry order
+   (`gemini`, then `palabra`) → source `fallback`.
+4. **None configured** — `{ provider: null, source: 'none' }`. Calls continue
+   with direct voice and the relay sends `TRANSLATION_UNAVAILABLE`.
+
+An unknown or unconfigured stored override logs a warning and falls through to
+the env default. API keys are never written to Firestore.
+
+A call pins the first provider it resolves for all sockets that belong to that
+call (callee join, reconnect, `swap_languages` re-init). The pin has a sliding
+2-hour TTL and is capped in memory. An admin switch applies to new calls;
+existing calls stay on their pinned provider. If the pinned provider does not
+support a pair (including after a mid-call language change), the relay sends
+`LANG_UNSUPPORTED` before any upstream session starts, so the call stays direct
+voice and is not billed.
+
+## Layout
 
 ```
 backend/services/translation/
-  index.js      provider switch + status
-  languages.js  app language code -> Gemini target + Azure locale
-  azure.js      Azure Speech Translation session (dormant)
-  transport.js  IPv4-first Gemini socket (1007 workaround)
-  routing.js    translated audio -> peer socket
-  probe.js      one-shot Gemini handshake smoke test
-backend/server.js  /ws/live-call  (protocol identical for both providers)
+  index.js                 registry imports, active provider resolution, capabilities
+  registry.js              pure selection / validation / capability helpers
+  provider_setting.js      Firestore setting + 30 s cache
+  pinning.js               per-call provider pin store (2 h sliding TTL, capped)
+  app_languages.js         76 canonical app language codes
+  languages.js             Gemini target-language map
+  providers/gemini.js      Gemini descriptor, session and probe
+  providers/palabra.js     Palabra descriptor, session and probe
+  providers/palabra_languages.js  Palabra source/target language map
+  transport.js             IPv4-first Gemini socket (1007 workaround)
+  routing.js               translated audio -> peer socket
+  probe.js                 Gemini boot-probe setup/close helpers
+backend/server.js          /ws/live-call (protocol identical for every provider)
+backend/pages/admin_translation_provider.js  admin provider page
 ```
 
-## Protocols the app sees (unchanged)
+## App-facing protocol (unchanged)
 
 | Message | Meaning |
 |---|---|
 | `ready` | upstream is live, billing metering started |
-| `audio_out` | base64 PCM16 of the translated voice |
+| `audio_out` | base64 PCM16 of the translated voice (24 kHz) |
 | `transcript` | translated text for the subtitle |
 | `interrupted` | barge-in |
-| `error` | provider error (app falls back to direct voice) |
+| `error` | provider error (`LANG_UNSUPPORTED`, `TRANSLATION_UNAVAILABLE`, `TRANSLATION_CAPACITY`, `TRANSLATION_PROVIDER_ERROR`); app falls back to direct voice |
 
-## Any two languages
+## Capabilities endpoint and "coming soon" behavior
 
-The app registry has 76 languages. 72 resolve to a documented Gemini 4 Live
-Translate target; the remaining four (`as`, `or`, `ps`, `yo`) are direct-voice
-only because Gemini has no target for them. Gemini codes are exact:
-`bn-IN → bn`, `zh → zh-Hans`, `zh-TW → zh-Hant`, `pt → pt-BR`,
-`pt-PT → pt-PT`, `tl → fil`, `no → no`. Run `npm run test:languages` to verify
-that every app language is either mapped to a supported target or explicitly
-direct-voice only, and that 70+ languages translate.
+`GET /api/translation/capabilities` requires a Firebase ID token and is
+rate-limited (`apiLimiter`). Responses are sent with `Cache-Control: no-store`:
 
-The only case that falls back to direct voice is when the pair has no
-supported Gemini target or the provider is not configured.
+```json
+{
+  "success": true,
+  "provider": "gemini",
+  "languages": ["bn", "bn-IN", "en", "en-GB", "..."],
+  "updatedAt": "2026-12-20T10:00:00.000Z"
+}
+```
+
+- `provider` is the active provider id (`gemini`, `palabra`, or `null`).
+- `languages` lists the active provider's supported canonical app codes. It is
+  empty when no provider is configured.
+- Provider env/key names are never exposed.
+
+The app refreshes capabilities on launch, on incoming ring/answer and after an
+admin switch (next call). Language rows the active provider cannot translate
+are marked with the localized "coming soon" tag. When call participants use a
+pair the active provider does not support (for example Palabra with Bangla),
+the app shows the localized coming-soon/direct-voice notice and keeps the call
+as direct voice. The relay stays the final authority: unsupported pairs return
+`LANG_UNSUPPORTED` before `onReady`, so no minutes are charged. Older app
+builds still fall back to direct voice on that error.
 
 ## Spoken language (call routing)
 
 Each user chooses one spoken language at registration; they can change it in
 Settings and the change applies to future calls only. Calls use both profiles:
-same language family (bn/bn-IN, zh/zh-TW, pt/pt-PT) dials as a free direct
-voice call, while different languages dial with automatic Gemini translation.
-There is no in-call language picker or translation toggle. The four app
-languages without a Gemini target (`as`, `or`, `ps`, `yo`) are not offered as
-translation languages; existing users with those codes are prompted to choose
-a supported language and fall back to direct voice until they do.
+same-language-family calls (bn/bn-IN, zh/zh-TW, pt/pt-PT) dial as a free direct
+voice call, while different supported languages dial with automatic
+translation. There is no in-call language picker or translation toggle. The
+four app languages without a Gemini target (`as`, `or`, `ps`, `yo`) stay
+direct-voice only and are marked coming soon for translation.
 
-## Azure specifics
+## Admin switch
 
-- One `TranslationRecognizer` per speaker direction (Azure allows a single
-  target language per recogniser).
-- **Voice-to-voice** requires `voiceName`; without it Azure returns text only.
-  `services/translation/azure.js` always sets it from `AZURE_LANGUAGES`.
-- Output format: raw 24 kHz PCM16 mono (the format the app already plays).
-- Input: 16 kHz PCM16 mono pushed into `AudioInputStream`.
-- Languages Azure cannot pair (the app has 73, Azure fewer) return
-  `LANG_UNSUPPORTED`; the app keeps the call as direct voice.
+Sign in to the admin dashboard (`/admin/login`, admin session/TOTP as
+configured), then open **Translation Provider**
+(`/admin/translation-provider`, linked from the sidebar):
 
-## Environment
+- Each registered provider card shows configured/not configured status,
+  required env var name, language coverage (`supportedCount / totalCount`),
+  notes and limits. Unconfigured providers have their radio disabled.
+- Saving validates that the selected provider is registered and configured,
+  writes `system_config/realtime_translation_provider`, invalidates the cache,
+  re-runs the boot probe, and logs a
+  `translation_provider_update` admin audit event.
+- **Use environment default** (`action=reset`) deletes the stored setting,
+  invalidates the cache, and logs `translation_provider_reset`; resolution
+  falls back to the `TRANSLATION_PROVIDER` env default.
 
+No server restart is needed. Active calls keep their pinned provider; the next
+new call uses the new provider.
+
+## Health and operations
+
+- Public `GET /health` includes `translationProbe` (never keys or upstream
+  URLs): `{ provider, state, code?, reason?, at }`.
+  - Gemini runs a real one-shot Live handshake at boot (after ~3 s, no audio
+    generated) with states `ready`, `closed` + close `code`, `running`,
+    `timeout`, `error`, `disabled`, `no_key`.
+  - Palabra does not open a billed upstream session on boot; its probe reports
+    `configured` or `no_key` without network access.
+  - No configured provider reports `{ provider: null, state: 'no_key', at }`;
+    an unexpected probe failure reports `state: 'error'`.
+  - Set `GEMINI_BOOT_PROBE=false` to disable the Gemini handshake probe
+    (`state: 'disabled'`).
+- Private `GET /api/ops/health-detail` (requires `x-deploy-key:
+  RULES_DEPLOY_SECRET`) exposes the active provider and registry summary:
+
+```json
+{
+  "translation": {
+    "active": "gemini",
+    "source": "env",
+    "providers": [
+      {
+        "id": "gemini",
+        "configured": true,
+        "supportedCount": 72,
+        "notes": "Gemini 4 Live Translate covers 72 of 76 app languages..."
+      },
+      {
+        "id": "palabra",
+        "configured": false,
+        "supportedCount": 47,
+        "notes": "Bangla is not supported as a translation target yet..."
+      }
+    ]
+  }
+}
 ```
-TRANSLATION_PROVIDER=azure
-AZURE_SPEECH_KEY=...
-AZURE_SPEECH_REGION=eastus
-# optional: AZURE_SPEECH_ENDPOINT=https://eastus.api.cognitive.microsoft.com/
+
+Provider `notes` come from each descriptor; no secret values or environment variable names are returned by this endpoint.
+
+## Environment variables
+
+```env
+# Environment default when no admin override is stored. "gemini" is the
+# built-in default; "palabra" selects Palabra.ai when its key is configured.
+# An unknown/unconfigured value falls through to the first configured provider
+# in registry order (gemini, then palabra).
+TRANSLATION_PROVIDER=gemini
+
+# Required to configure/select Gemini voice translation and text translation.
+GEMINI_API_KEY=
+
+# Optional: required to configure/select Palabra.ai realtime voice translation.
+# Keep server-side only; never embed in the app.
+PALABRA_API_KEY=
+
+# Optional Palabra WebSocket base URL override (default:
+# wss://streaming.palabra.ai/streaming-api). Useful for a local mock/test server.
+PALABRA_WS_URL=wss://streaming.palabra.ai/streaming-api
+
+# Live model used by Gemini calls/probes. The relay currently pins
+# models/gemini-4-live-translate (DEFAULT_MODEL in server.js / providers/gemini.js);
+# keep this Render value aligned with that pinned model.
+GEMINI_LIVE_MODEL=models/gemini-4-live-translate
+
+# Set "false" to disable the Gemini boot handshake probe (default: enabled).
+GEMINI_BOOT_PROBE=true
+
+# Optional Gemini live voice and text-translation model settings.
+DEFAULT_VOICE=Aoede
+GEMINI_TEXT_MODEL=gemini-3.5-flash
 ```
 
-## Proof script
+## Palabra limits
 
-```bash
-cd backend
-node scripts/test_azure_speech.cjs --from bn --to en
-```
+- **47 of 76 app languages** (`providers/palabra_languages.js`); a language is
+  listed only when Palabra supports it as both speech source and translation
+  target (with TTS).
+- **No Bangla target**: `bn` and `bn-IN` are absent, so any Bangla pair falls
+  back to direct voice with the coming-soon notice. Keep Gemini active when
+  Bangla calls need translation.
+- **10 concurrent streams per account** (~5 two-way calls). Capacity or quota
+  errors map to `TRANSLATION_CAPACITY`; the call continues on direct voice.
+- **Privacy/legal**: both Gemini and Palabra process audio in real time with
+  zero data retention. If Palabra becomes the active provider, update the
+  Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md` before
+  rollout.
 
-It synthesises a Bengali sentence, translates it to English, writes
-`tmp/azure-translated-en.wav`, and prints the audio byte count. PASS means the
-voice actually came back.
+## Adding a provider
 
-## Going back to Gemini
-
-1. `TRANSLATION_PROVIDER=gemini` in Render → Save (the service restarts).
-2. `GEMINI_API_KEY` must be present.
-3. Nothing else changes; `azure.js` stays for later.
+1. Add a language map if needed (for example
+   `providers/<id>_languages.js`) and derive supported canonical app codes
+   from `app_languages.js`.
+2. Create `backend/services/translation/providers/<id>.js` exporting a
+   descriptor with:
+   - `id`, `displayName`, `requiredEnv`, `isConfigured(env)`;
+   - `supportsCode(code)` and `supportedCodes()` (canonical app codes);
+   - `createSession({ fromLang, toLang, voice, model, callbacks, env })`
+     returning a session with `start()`, `sendAudio(buffer)` and `stop()`,
+     wired to the generic callbacks (`onReady`, `onAudio`, `onTranscript`,
+     `onPartial`, `onSourceTranscript`, `onInterrupted`, `onError`,
+     `onClosed`);
+   - optional `probe()` returning `{ state, ... }`, plus `notes()` and
+     `limits` for the admin card and health detail.
+3. Register the descriptor in `PROVIDERS` in
+   `backend/services/translation/index.js`. Registry order drives admin
+   display and fallback order.
+4. Add tests: descriptor and language-map assertions
+   (`test_translation_registry.js` or a dedicated script), a mock-WebSocket
+   adapter test like `test_palabra_provider.js`, and update
+   `test_translation_capabilities.js` / `test_provider_runtime.js` for the new
+   provider. Add any new script to `backend/package.json` and
+   `.github/workflows/flutter_ci.yml`.
+5. Document its env vars in `.env.example`, `render.yaml`, and this file; if
+   it processes user audio or text, update the privacy policy HTML, test
+   `test_privacy_provider_copy.js`, and `docs/DATA_SAFETY.md`.
+6. No relay route changes are needed: `initTranslationSession()` resolves the
+   provider generically, and the admin page/health detail are built from the
+   registry descriptors.

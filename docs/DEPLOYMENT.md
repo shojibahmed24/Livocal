@@ -11,9 +11,13 @@ Set these Environment variables (Render Dashboard → Environment):
 
 | Key | Required | Notes |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | **yes** | Google AI Studio key. Never commit it. |
-| `GEMINI_LIVE_MODEL` | yes | Default `models/gemini-3.5-live-translate-preview`. Set to a model your key can access. |
-| `GEMINI_TEXT_MODEL` | yes | Default `gemini-2.5-flash` for chat translation. |
+| `GEMINI_API_KEY` | **yes** | Google AI Studio key. Never commit it. Also powers text translation and AI summaries. |
+| `GEMINI_LIVE_MODEL` | in Render config | Current live model is pinned to `models/gemini-4-live-translate`; keep this value aligned. |
+| `GEMINI_TEXT_MODEL` | yes | Default `gemini-3.5-flash` for chat translation, call summaries and proposals. |
+| `TRANSLATION_PROVIDER` | default | Environment default/fallback for the realtime voice provider (`gemini` default; `palabra` when configured). Admin override at `/admin/translation-provider` wins. |
+| `PALABRA_API_KEY` | optional | Owner action: set to enable selecting Palabra.ai from the admin provider switch. Leave unset to keep Gemini only. Never commit it. |
+| `PALABRA_WS_URL` | optional | Default `wss://streaming.palabra.ai/streaming-api`; override only for testing. |
+| `GEMINI_BOOT_PROBE` | optional | Default `true`. Set `false` to skip the Gemini boot handshake probe (`translationProbe.state: "disabled"`). |
 | `FIREBASE_SERVICE_ACCOUNT` | **yes** | Service-account JSON as a single-line string. |
 | `FIREBASE_STORAGE_BUCKET` | yes | `livocal24.firebasestorage.app` (or your project's bucket). |
 | `ADMIN_SECRET` | **yes** | 16+ characters; server refuses to start without it. |
@@ -32,16 +36,49 @@ Expected:
 ```json
 {
   "status": "ok",
-  "hasApiKey": true,
-  "hasTurn": true,
-  "liveModel": "models/gemini-3.5-live-translate-preview",
-  "textModel": "gemini-2.5-flash"
+  "service": "Livocal Live Relay Gateway",
+  "uptime": 42,
+  "commit": "abc12345",
+  "translationProbe": {
+    "provider": "gemini",
+    "state": "ready",
+    "at": "2026-12-20T10:00:00.000Z"
+  },
+  "timestamp": "2026-12-20T10:00:00.000Z"
 }
 ```
 
-- `hasApiKey:false` → live translation returns `4403 MISSING_API_KEY`.
-- `hasTurn:false` → calls may fail on symmetric NAT / mobile data.
+- `translationProbe.provider` is the active provider id (`gemini` or `palabra`), or `null` when none is configured.
+- `translationProbe.state`: Gemini reports `ready`, `closed` (with `code`/`reason`), `running`, `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`; Palabra reports `configured` or `no_key` without opening a billed upstream session.
+- `state: "no_key"` with `provider: null` → no provider key is configured; calls continue on direct voice and emit `TRANSLATION_UNAVAILABLE` (no minutes deducted). Add `GEMINI_API_KEY` (and/or `PALABRA_API_KEY`) or check the admin override.
+- A Gemini `closed` state with close code `1008` is an owner billing item on the Google Cloud project; do not treat it as a relay outage.
+- `/health` stays public-safe and does not expose keys, models or config booleans. Check TURN and registry details via the private monitor endpoint with `RULES_DEPLOY_SECRET`:
+  ```bash
+  curl -H "x-deploy-key: $RULES_DEPLOY_SECRET" \
+    https://livocal-relay.onrender.com/api/ops/health-detail
+  ```
+  Expect `hasTurn: true` and a `translation` block:
+  ```json
+  {
+    "translation": {
+      "active": "gemini",
+      "source": "env",
+      "providers": [
+        { "id": "gemini", "configured": true, "supportedCount": 72, "notes": "..." },
+        { "id": "palabra", "configured": false, "supportedCount": 47, "notes": "..." }
+      ]
+    }
+  }
+  ```
+  `hasTurn:false` → calls may fail on symmetric NAT / mobile data. Use `/api/ops/health-detail` for TURN and translation configuration details; `/health` exposes only the public-safe fields shown above.
 - `uptime` just after deploy is small; the app now warms the relay at startup.
+
+### Switching providers (owner)
+
+1. Optional: set `PALABRA_API_KEY` in Render (Environment → sync:false secret) and redeploy/restart so Palabra shows as configured.
+2. Sign in to the admin dashboard with admin TOTP, open **Translation Provider** (`/admin/translation-provider`), and select the configured provider. Saving writes `system_config/realtime_translation_provider` and applies to new calls; active calls keep their pinned provider.
+3. **Use environment default** resets the override to `TRANSLATION_PROVIDER`.
+4. Palabra supports 47 of 76 app languages (no Bangla target) and 10 concurrent streams/account. Before making Palabra the production active provider, update the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`.
 
 ## 2. Firebase rules
 

@@ -61,5 +61,5 @@ releases/
 
 #
 ios/build
-# Local test artefacts (Azure/Gemini proof clips)
+# Local test artefacts (Palabra/Gemini proof clips)
 backend/tmp/

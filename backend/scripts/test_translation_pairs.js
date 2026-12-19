@@ -188,26 +188,16 @@ for (const code of codes) {
 assert.equal(providerForPair(gemini, 'as', 'en'), null);
 assert.equal(providerForPair(gemini, 'en', 'yo'), null);
 
-// Azure is gone from the relay and its SDK is not a dependency. The privacy
-// policy HTML still mentions Azure until Task 8 updates the legal copy, so
-// scan the relay code outside that page here.
-const serverSource = fs.readFileSync(
+// Azure is gone from the relay and its SDK is not a dependency. Assert the
+// whole server file, including the public privacy policy copy.
+const relaySource = fs.readFileSync(
   new URL('../server.js', import.meta.url),
   'utf8'
 );
-const privacyRouteStart = serverSource.indexOf(
-  "app.get(['/privacy-policy', '/privacy']"
-);
-assert.ok(privacyRouteStart > 0, 'privacy route block must exist');
-const privacyRouteEnd = serverSource.indexOf('\n});', privacyRouteStart);
-assert.ok(privacyRouteEnd > privacyRouteStart, 'privacy route block must close');
-const relaySource =
-  serverSource.slice(0, privacyRouteStart) +
-  serverSource.slice(privacyRouteEnd + 4);
 assert.doesNotMatch(
   relaySource,
   /azure/i,
-  'server relay code must not reference Azure'
+  'server code must not reference Azure'
 );
 
 // Relay wiring: pin-aware provider resolution, pre-session pair check (so

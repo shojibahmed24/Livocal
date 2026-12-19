@@ -89,6 +89,12 @@ jobs:
       - name: Translation & media unit checks
         run: |
           node scripts/test_translation_pairs.js
+          node scripts/test_translation_registry.js
+          node scripts/test_gemini_provider.js
+          node scripts/test_palabra_provider.js
+          node scripts/test_provider_runtime.js
+          node scripts/test_translation_capabilities.js
+          node scripts/test_admin_translation_provider.js
           node scripts/test_gemini_ipv4.js
           node scripts/test_gemini_probe.js
           node scripts/test_translation_routing.js

@@ -1,9 +1,10 @@
 /**
- * Guards the public privacy policy's voice-engine disclosure.
+ * Guards the public privacy policy's translation provider disclosure.
  *
- * The product translates calls with Gemini 4 Live Translate. Azure is
- * dormant/opt-in only, so the live policy must never name Azure as the primary
- * processor of user audio.
+ * Realtime voice translation can run on either registered provider, Google
+ * Gemini 4 Live Translate or Palabra.ai, selected by the operator/admin. The
+ * live policy must disclose both, keep text translation / AI summaries on
+ * Google Gemini, and never mention the retired Microsoft Azure engine.
  *
  * Run: node scripts/test_privacy_provider_copy.js
  */
@@ -15,35 +16,91 @@ const source = fs.readFileSync(
   'utf8'
 );
 
+const englishStart = source.indexOf('<!-- English Content -->');
+const bengaliStart = source.indexOf('<!-- Bengali Content -->');
+const footerStart = source.indexOf('<footer>', bengaliStart);
+assert.ok(englishStart >= 0, 'English privacy block must exist');
+assert.ok(bengaliStart > englishStart, 'Bengali privacy block must exist');
+assert.ok(footerStart > bengaliStart, 'Bengali privacy block must close');
+const englishBlock = source.slice(englishStart, bengaliStart);
+const bengaliBlock = source.slice(bengaliStart, footerStart);
+
 assert.match(
-  source,
-  /Voice-to-voice translation is performed by <strong>Google Gemini 4 Live Translate<\/strong>/,
-  'privacy policy must name Gemini 4 Live Translate as the voice engine'
+  englishBlock,
+  /Voice-to-voice translation is performed by the third-party AI speech translation provider configured by Livocal/,
+  'privacy policy must disclose the configured third-party voice translation provider'
 );
 assert.match(
-  source,
-  /Microsoft Azure Speech is dormant and disabled by default/,
-  'privacy policy must state that Azure is dormant'
+  englishBlock,
+  /Google Gemini 4 Live Translate/,
+  'privacy policy must name Gemini 4 Live Translate'
 );
+assert.match(
+  englishBlock,
+  /Palabra\.ai/,
+  'privacy policy must name Palabra.ai as a possible voice translation provider'
+);
+assert.match(
+  englishBlock,
+  /Both process audio in real time and do not store or train on it\./,
+  'privacy policy must state both providers are realtime and do not store/train'
+);
+assert.match(
+  englishBlock,
+  /Text translation and AI summaries are currently processed by Google Gemini\./,
+  'privacy policy must keep text translation and AI summaries on Google Gemini'
+);
+assert.match(
+  englishBlock,
+  /Google Gemini \/ Google Cloud<\/strong> — voice-to-voice translation \(Gemini 4 Live Translate\) when selected/,
+  'subprocessor list must scope Gemini voice translation to when selected'
+);
+assert.match(
+  englishBlock,
+  /Palabra\.ai<\/strong> — voice-to-voice translation when selected as the active live translation provider\./,
+  'subprocessor list must include Palabra.ai when selected'
+);
+assert.match(
+  bengaliBlock,
+  /ভয়েস-টু-ভয়েস অনুবাদ Livocal-এর কনফিগার করা তৃতীয় পক্ষের AI স্পিচ অনুবাদ প্রোভাইডার \(বর্তমানে Google Gemini 4 Live Translate অথবা Palabra\.ai\) করে/,
+  'Bengali privacy block must disclose the configured third-party providers'
+);
+assert.match(
+  bengaliBlock,
+  /Google Gemini 4 Live Translate/,
+  'Bengali privacy block must name Gemini 4 Live Translate'
+);
+assert.match(
+  bengaliBlock,
+  /Palabra\.ai/,
+  'Bengali privacy block must name Palabra.ai'
+);
+
 assert.doesNotMatch(
   source,
-  /Voice-to-voice translation is performed by <strong>Microsoft Azure Speech Translation<\/strong>/,
-  'privacy policy must not name Azure as the primary voice engine'
+  /Azure|AZURE_|Microsoft Azure Speech/,
+  'privacy policy and server copy must not mention Azure'
 );
 
-console.log('OK: privacy policy names Gemini 4 Live Translate as the voice engine.');
+console.log(
+  'OK: privacy policy discloses Gemini + Palabra voice translation and removes Azure.'
+);
 
-// The Play Data Safety spec must match the same engine and the real 2FA model.
+// The Play Data Safety spec must match the same engine disclosure and the real 2FA model.
 const dataSafety = fs.readFileSync(
   new URL('../../docs/DATA_SAFETY.md', import.meta.url),
   'utf8'
 );
 assert.match(dataSafety, /Gemini 4 Live Translate/);
+assert.match(dataSafety, /Palabra\.ai/);
 assert.match(dataSafety, /TOTP/);
 assert.doesNotMatch(
   dataSafety,
-  /powered by Microsoft Azure Speech with a Google Gemini Live fallback/
+  /Azure/,
+  'Data Safety spec must not mention Azure'
 );
 assert.doesNotMatch(dataSafety, /Hardware-Backed PIN Protection/);
 
-console.log('OK: Data Safety spec matches the Gemini-first/TOTP implementation.');
+console.log(
+  'OK: Data Safety spec covers Gemini + Palabra with TOTP and no Azure.'
+);

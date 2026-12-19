@@ -2374,10 +2374,10 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
 
       <h2>1. Ephemeral Real-Time Voice Translation</h2>
       <div class="card">
-        <p><strong>Strict Ephemeral Processing:</strong> During live cross-lingual calls, spoken audio is streamed ephemerally in-memory through our secure gateway. Voice-to-voice translation is performed by <strong>Google Gemini 4 Live Translate</strong>. Microsoft Azure Speech is dormant and disabled by default; it is used only when explicitly enabled for a specific language pair. Text translation and call summaries use Google Gemini.</p>
+        <p><strong>Strict Ephemeral Processing:</strong> During live cross-lingual calls, spoken audio is streamed ephemerally in-memory through our secure gateway. Voice-to-voice translation is performed by the third-party AI speech translation provider configured by Livocal for the call — currently <strong>Google Gemini 4 Live Translate</strong> or <strong>Palabra.ai</strong>. Both process audio in real time and do not store or train on it. Text translation and AI summaries are currently processed by Google Gemini.</p>
         <ul>
           <li>Audio frames are processed entirely in volatile RAM and are <strong>never written to persistent disk storage</strong>.</li>
-          <li>Livocal does <strong>not</strong> use voice data for AI model training or profiling; upstream processing is governed by Google Gemini API terms (and Microsoft Azure Speech terms only when Azure is explicitly enabled).</li>
+          <li>Livocal does <strong>not</strong> use voice data for AI model training or profiling; upstream processing is governed by the active provider's API terms (Google Gemini or Palabra.ai), and both process audio in real time without storing or training on it.</li>
           <li>When both participants speak the same language, the AI interpreter is automatically bypassed for 100% direct peer-to-peer WebRTC audio.</li>
           <li><strong>Temporary transcripts:</strong> Live captions/transcripts (the text of spoken content) may be stored for up to 24 hours so participants can follow the call; audio itself is never stored. Call summaries are saved only when a participant chooses.</li>
         </ul>
@@ -2404,8 +2404,8 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       <p>All network traffic between Livocal and backend services is encrypted using <strong>TLS</strong>. Peer-to-peer audio streams use <strong>DTLS-SRTP</strong> encryption. App security PINs are protected using hardware-backed keychains (Android Keystore / iOS Keychain) and stored only as salted hashes.</p>
       <h2>5. Service Providers</h2>
       <ul>
-        <li><strong>Google Gemini / Google Cloud</strong> — voice-to-voice translation (Gemini 4 Live Translate), text translation and AI summaries.</li>
-        <li><strong>Microsoft Azure Speech</strong> — dormant, opt-in only for an explicit language-pair fallback.</li>
+        <li><strong>Google Gemini / Google Cloud</strong> — voice-to-voice translation (Gemini 4 Live Translate) when selected, text translation and AI summaries.</li>
+        <li><strong>Palabra.ai</strong> — voice-to-voice translation when selected as the active live translation provider.</li>
         <li><strong>Cloudinary</strong> — public profile and portfolio media.</li>
         <li><strong>Supabase</strong> — private chat, status and voice-note storage.</li>
         <li><strong>Firebase / Google Cloud</strong> — authentication, Firestore and push notifications.</li>
@@ -2429,10 +2429,10 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
 
       <h2>১. ক্ষণস্থায়ী লাইভ ভয়েস অনুবাদ</h2>
       <div class="card">
-        <p><strong>সম্পূর্ণ ক্ষণস্থায়ী প্রসেসিং:</strong> লাইভ দ্বিভাষিক কলের সময়, ব্যবহারকারীর কথ্য অডিও শুধুমাত্র ক্ষণস্থায়ী সুরক্ষিত র‍্যামে (RAM) প্রক্রিয়া করা হয়। ভয়েস-টু-ভয়েস অনুবাদ করে <strong>Google Gemini 4 Live Translate</strong>। Microsoft Azure Speech ডিফল্টে নিষ্ক্রিয়; শুধুমাত্র স্পষ্টভাবে চালু করা হলে নির্দিষ্ট ভাষা জোড়ার জন্য ব্যবহৃত হয়। টেক্সট অনুবাদ ও কল সারাংশে Google Gemini ব্যবহৃত হয়।</p>
+        <p><strong>সম্পূর্ণ ক্ষণস্থায়ী প্রসেসিং:</strong> লাইভ দ্বিভাষিক কলের সময়, ব্যবহারকারীর কথ্য অডিও শুধুমাত্র ক্ষণস্থায়ী সুরক্ষিত র‍্যামে (RAM) প্রক্রিয়া করা হয়। ভয়েস-টু-ভয়েস অনুবাদ Livocal-এর কনফিগার করা তৃতীয় পক্ষের AI স্পিচ অনুবাদ প্রোভাইডার (বর্তমানে Google Gemini 4 Live Translate অথবা Palabra.ai) করে। উভয়ই রিয়েল টাইমে অডিও প্রক্রিয়া করে এবং তা সংরক্ষণ বা প্রশিক্ষণে ব্যবহার করে না। টেক্সট অনুবাদ ও AI সারাংশ বর্তমানে Google Gemini দ্বারা প্রক্রিয়া করা হয়।</p>
         <ul>
           <li>কথোপকথনের অডিও ফ্রেম কখনোই <strong>কোনো স্থায়ী ডিস্ক স্টোরেজে সংরক্ষণ বা রেকর্ড করা হয় না</strong>।</li>
-          <li>Livocal আপনার ভয়েস ডেটা <strong>এআই মডেল প্রশিক্ষণ বা প্রোফাইলিং-এ ব্যবহার করে না</strong>; আপনার কথা Google Gemini API শর্তাবলী অনুযায়ী প্রক্রিয়া হয় (Azure স্পষ্টভাবে চালু থাকলে Azure Speech শর্তাবলীও প্রযোজ্য)।</li>
+          <li>Livocal আপনার ভয়েস ডেটা <strong>এআই মডেল প্রশিক্ষণ বা প্রোফাইলিং-এ ব্যবহার করে না</strong>; আপনার কথা সক্রিয় প্রোভাইডারের (Google Gemini বা Palabra.ai) API শর্তাবলী অনুযায়ী প্রক্রিয়া হয়, এবং উভয়ই রিয়েল টাইমে অডিও প্রক্রিয়া করে ও তা সংরক্ষণ বা প্রশিক্ষণে ব্যবহার করে না।</li>
           <li>কলের উভয় পক্ষ একই ভাষায় কথা বললে, এআই অনুবাদক স্বয়ংক্রিয়ভাবে বাইপাস হয়ে ১০০% সরাসরি P2P WebRTC সংযোগে চলে।</li>
           <li><strong>সাময়িক ট্রান্সক্রিপ্ট:</strong> লাইভ ক্যাপশন/ট্রান্সক্রিপ্ট (বলা কথার টেক্সট) সর্বোচ্চ ২৪ ঘণ্টা সংরক্ষিত থাকতে পারে, যাতে অংশগ্রহণকারীরা কল অনুসরণ করতে পারেন; অডিও কখনো সংরক্ষিত হয় না। কল সারাংশ শুধু অংশগ্রহণকারী চাইলে সংরক্ষিত হয়।</li>
         </ul>
@@ -2460,8 +2460,8 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
 
       <h2>৫. সেবা প্রদানকারী</h2>
       <ul>
-        <li><strong>Google Gemini / Google Cloud</strong> — ভয়েস-টু-ভয়েস অনুবাদ (Gemini 4 Live Translate), টেক্সট অনুবাদ ও এআই সারাংশ।</li>
-        <li><strong>Microsoft Azure Speech</strong> — ডিফল্টে নিষ্ক্রিয়; শুধুমাত্র স্পষ্টভাবে চালু করা হলে।</li>
+        <li><strong>Google Gemini / Google Cloud</strong> — নির্বাচিত হলে ভয়েস-টু-ভয়েস অনুবাদ (Gemini 4 Live Translate), টেক্সট অনুবাদ ও এআই সারাংশ।</li>
+        <li><strong>Palabra.ai</strong> — সক্রিয় লাইভ অনুবাদ প্রোভাইডার হিসেবে নির্বাচিত হলে ভয়েস-টু-ভয়েস অনুবাদ।</li>
         <li><strong>Cloudinary</strong> — পাবলিক প্রোফাইল ও পোর্টফোলিও মিডিয়া।</li>
         <li><strong>Supabase</strong> — প্রাইভেট চ্যাট, স্ট্যাটাস ও ভয়েস-নোট স্টোরেজ।</li>
         <li><strong>Firebase / Google Cloud</strong> — authentication, Firestore ও পুশ নোটিফিকেশন।</li>

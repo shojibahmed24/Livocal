@@ -1,6 +1,6 @@
 # Livocal — Ops Runbook (health, load, backup)
 
-**Updated:** 2026-12-13
+**Updated:** 2026-12-20
 
 ## 1. Relay health alert
 
@@ -8,15 +8,18 @@ Workflow: `.github/workflows/health-alert.yml`
 Runs every 10 minutes (and on demand).
 
 - Probes `https://livocal.app/health`.
+- Reads `translationProbe.state` (plus `translationProbe.provider` in the issue body) from `/health`.
 - Opens/updates a GitHub issue labeled `health-alert` if HTTP ≠ 200 or `status ≠ ok`.
 - Closes the issue automatically when the probe recovers.
-- Does **not** alert on `geminiProbe=1008`; that is an owner billing item.
+- Does **not** alert on `translationProbe.state=closed` with code `1008`; that is an owner billing item on the Gemini Google Cloud project.
 
 Manual check:
 
 ```bash
-curl -fsS https://livocal.app/health | jq '{commit,status,geminiProbe}'
+curl -fsS https://livocal.app/health | jq '{commit,status,translationProbe}'
 ```
+
+`translationProbe.provider` is the active provider (`gemini` or `palabra`, or `null` when none is configured). Gemini probe states are `ready`, `closed` (with `code`/`reason`), `running`, `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`; Palabra reports `configured` or `no_key` without a billed upstream handshake.
 
 ## 2. Load test
 
@@ -46,7 +49,8 @@ Render free cold starts can exceed this; run against the paid instance before la
 ## 3. Error alerting
 
 - Relay error webhook: `ERROR_WEBHOOK_URL` (Render env).
-- `/api/ops/health-detail` is private (`RULES_DEPLOY_SECRET`).
+- `/api/ops/health-detail` is private (`x-deploy-key: RULES_DEPLOY_SECRET`). It reports `hasTurn` and a `translation` block (`active`, `source`, and `providers: [{ id, configured, supportedCount, notes }]`); `translation.source` is `admin`, `env`, `env_fallback`, `fallback`, or `none`.
+- Runtime provider switch: admin dashboard **Translation Provider** (`/admin/translation-provider`, admin TOTP session required). Selecting Palabra requires the owner to add `PALABRA_API_KEY` in Render (secret, `sync: false`); saving applies to new calls and re-runs the boot probe. **Use environment default** resets the override to `TRANSLATION_PROVIDER` (default `gemini`). If Palabra becomes the active provider, update the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`.
 - Admin audit/support inbox: `/admin/support`, `/admin/security`.
 
 ## 4. Firestore backup restore drill
