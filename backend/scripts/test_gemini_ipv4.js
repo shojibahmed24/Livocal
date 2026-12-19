@@ -2,8 +2,9 @@
  * Guards the IPv4 egress workaround for Gemini Live 1007.
  *
  * Google's edge geolocates some hosting IPv6 ranges as unsupported even when
- * the same machine reaches Gemini fine over IPv4. Live calls must pin the
- * upstream socket to IPv4 and the server must prefer IPv4 for DNS lookups.
+ * the same machine reaches Gemini fine over IPv4. Provider adapters must pin
+ * their upstream socket to IPv4 and the server must prefer IPv4 for DNS
+ * lookups.
  *
  * Run: node scripts/test_gemini_ipv4.js
  */
@@ -27,12 +28,27 @@ if (typeof dns.getDefaultResultOrder === 'function') {
   assert.equal(dns.getDefaultResultOrder(), 'ipv4first');
 }
 
-// The relay must actually use the workaround on its upstream socket.
+// The relay must prefer IPv4 at startup; the Gemini adapter must own the
+// socket workaround for its upstream connection.
 const serverSource = fs.readFileSync(
   new URL('../server.js', import.meta.url),
   'utf8'
 );
 assert.match(serverSource, /preferIpv4Egress\(\);/);
-assert.match(serverSource, /new WebSocket\(geminiUrl, geminiSocketOptions\(\)\)/);
+assert.doesNotMatch(
+  serverSource,
+  /geminiSocketOptions/,
+  'upstream socket options belong to the Gemini provider adapter'
+);
+
+const geminiSource = fs.readFileSync(
+  new URL('../services/translation/providers/gemini.js', import.meta.url),
+  'utf8'
+);
+assert.match(
+  geminiSource,
+  /new\s+(?:this\.)?WebSocket(?:Impl)?\([^;\n]*geminiSocketOptions\(\)\)/,
+  'Gemini provider must open its upstream WebSocket with geminiSocketOptions()'
+);
 
 console.log('OK: Gemini Live transport prefers IPv4.');

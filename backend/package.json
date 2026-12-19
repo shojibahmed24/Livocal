@@ -33,6 +33,10 @@
     "test:refund": "node scripts/test_recharge_refund.js",
     "test:email": "node scripts/test_email.js",
     "test:languages": "node scripts/test_translation_pairs.js",
+    "test:registry": "node scripts/test_translation_registry.js",
+    "test:gemini-provider": "node scripts/test_gemini_provider.js",
+    "test:palabra-provider": "node scripts/test_palabra_provider.js",
+    "test:runtime": "node scripts/test_provider_runtime.js",
     "test:ipv4": "node scripts/test_gemini_ipv4.js",
     "test:probe": "node scripts/test_gemini_probe.js",
     "test:routing": "node scripts/test_translation_routing.js",
@@ -66,7 +70,6 @@
     "firebase-admin": "^14.5.1",
     "google-auth-library": "^9.15.1",
     "helmet": "^8.3.0",
-    "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
     "qrcode": "^1.5.4",
     "ws": "^8.23.0",
     "zod": "^4.6.7"

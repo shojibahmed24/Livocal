@@ -2,15 +2,12 @@
  * Translation provider runtime: ordered provider registry, active-provider
  * resolution, language capabilities, admin validation and per-provider
  * descriptions.
- *
- * Also temporarily re-exports the legacy 2-arg pair selector and Azure
- * helpers used by the not-yet-migrated server.js / test_translation_pairs.js;
- * those are removed in Task 5.
  */
 import {
   describeProvider,
   pickActiveProvider,
   providerCapabilities,
+  providerForPair,
   validateProviderSelection as validateSelection,
 } from './registry.js';
 import { geminiProvider } from './providers/gemini.js';
@@ -31,18 +28,6 @@ import {
   pinCallProvider,
   sweepCallProviderPins,
 } from './pinning.js';
-
-// Temporary legacy imports for the old relay/tests until Task 5 removes Azure.
-import {
-  azureConfigured,
-  AzureTranslationSession,
-  azureStatus,
-} from './azure.js';
-import {
-  azureLanguage,
-  azurePairSupported,
-  geminiLanguageCode,
-} from './languages.js';
 
 /** Ordered provider descriptors; order drives admin display and fallback. */
 export const PROVIDERS = [geminiProvider, palabraProvider];
@@ -131,60 +116,8 @@ export {
   invalidateStoredProviderCache,
   pinCallProvider,
   providerCapabilities,
+  providerForPair,
   resetStoredProvider,
   saveStoredProvider,
   sweepCallProviderPins,
-};
-
-// --- Temporary legacy exports (delete in Task 5) --------------------------
-
-/** Legacy: Azure is dormant and opt-in only. */
-export function azureEnabled() {
-  const requested =
-    (process.env.TRANSLATION_PROVIDER || '').trim().toLowerCase() === 'azure';
-  return (
-    requested &&
-    process.env.AZURE_TRANSLATION_ENABLED === 'true' &&
-    azureConfigured()
-  );
-}
-
-/** Legacy 2-arg selector used by the old relay until Task 5. */
-export function activeProvider() {
-  return azureEnabled() ? 'azure' : 'gemini';
-}
-
-export function geminiConfigured() {
-  return Boolean(process.env.GEMINI_API_KEY?.trim());
-}
-
-/**
- * Legacy 2-arg pair selector kept until Task 5.
- *
- * Returns 'gemini' | 'azure' | null for the old server/tests. The registry's
- * 3-arg providerForPair(provider, from, to) is deliberately not re-exported
- * here until Task 5 switches those callers.
- */
-export function providerForPair(fromCode, toCode) {
-  if (azureEnabled() && azurePairSupported(fromCode, toCode)) return 'azure';
-  if (!geminiConfigured()) return null;
-  if (!geminiLanguageCode(fromCode) || !geminiLanguageCode(toCode)) return null;
-  return 'gemini';
-}
-
-export function providerStatus() {
-  return {
-    provider: activeProvider(),
-    azure: { ...azureStatus(), enabled: azureEnabled() },
-    geminiConfigured: geminiConfigured(),
-    fallback: azureEnabled() ? 'gemini' : null,
-  };
-}
-
-export {
-  AzureTranslationSession,
-  azureConfigured,
-  azureLanguage,
-  azurePairSupported,
-  geminiLanguageCode,
 };

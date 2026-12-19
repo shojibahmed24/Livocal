@@ -29,9 +29,17 @@ import {
   supportReplyEmail,
   waitlistEmail,
 } from './services/email/index.js';
-import { activeProvider, AzureTranslationSession, azurePairSupported, geminiLanguageCode } from './services/translation/index.js';
-import { geminiSocketOptions, preferIpv4Egress } from './services/translation/transport.js';
-import { buildProbeSetup, probeCloseState } from './services/translation/probe.js';
+import {
+  clearCallProviderPin,
+  describeProviders,
+  getCallProviderPin,
+  getProvider,
+  pinCallProvider,
+  providerForPair,
+  resolveActiveProvider,
+  sweepCallProviderPins,
+} from './services/translation/index.js';
+import { preferIpv4Egress } from './services/translation/transport.js';
 import { selectTranslationTarget } from './services/translation/routing.js';
 import {
   deleteCloudinaryUrls,
@@ -192,7 +200,7 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 dotenv.config();
 
 // Gemini Live can misclassify hosting IPv6 ranges as unsupported (close 1007).
-// Keep every outbound lookup on IPv4 and pin the live socket in initGeminiSession().
+// Keep every outbound lookup on IPv4; provider adapters pin their upstream sockets.
 preferIpv4Egress();
 
 let firebaseApp = null;
@@ -250,14 +258,12 @@ const PUBLIC_ASSET_VERSION = (
   'dev'
 ).slice(0, 8);
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim() || '';
-// azure | gemini — switch engines from the Render environment, no code change.
-const TRANSLATION_PROVIDER = activeProvider();
-// Locked to the current Live Translate model. Change this line when the
-// model changes; the app's model preset mirrors it.
+// Default realtime model/voice for provider sessions and probes. The active
+// translation provider is resolved at runtime per call.
 const DEFAULT_MODEL = 'models/gemini-4-live-translate';
 const DEFAULT_VOICE = process.env.DEFAULT_VOICE?.trim() || 'Aoede';
-// Last boot smoke-test result for Gemini Live (gated by GEMINI_BOOT_PROBE).
-let geminiProbe = { state: 'disabled' };
+// Last provider-agnostic translation probe result for /health.
+let translationProbe = { state: 'disabled' };
 // Text translation model (chat messages, call summaries, demos).
 // Google retires older Flash models for new keys, so a stale env value is
 // ignored instead of silently breaking every text feature.
@@ -1696,11 +1702,21 @@ async function checkSupabaseBucket() {
 
 async function buildHealthDetail() {
   const supabaseBucket = await checkSupabaseBucket();
+  const active = await resolveActiveProvider({ db: firestoreDb });
   return {
     status: 'ok',
     service: 'Livocal Live Relay Gateway',
     uptime: Math.round(process.uptime()),
-    hasApiKey: Boolean(GEMINI_API_KEY),
+    translation: {
+      active: active.provider?.id || null,
+      source: active.source,
+      providers: describeProviders().map((provider) => ({
+        id: provider.id,
+        configured: provider.configured,
+        supportedCount: provider.supportedCount,
+        notes: provider.notes,
+      })),
+    },
     hasTurn: Boolean(
       METERED_API_KEY ||
         (process.env.TURN_URL &&
@@ -1708,15 +1724,6 @@ async function buildHealthDetail() {
             (process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL)))
     ),
     turnProvider: METERED_API_KEY ? 'metered' : 'static',
-    liveModel: DEFAULT_MODEL,
-    translationProvider: TRANSLATION_PROVIDER,
-    azureTranslationEnabled: TRANSLATION_PROVIDER === 'azure',
-    azureConfigured: Boolean(
-      process.env.AZURE_SPEECH_KEY?.trim() &&
-        process.env.AZURE_SPEECH_REGION?.trim()
-    ),
-    geminiConfigured: Boolean(GEMINI_API_KEY),
-    translationFallback: TRANSLATION_PROVIDER === 'azure' ? 'gemini' : null,
     textModel: TEXT_MODEL,
     proposalProvider: OPENROUTER_API_KEY
       ? 'openrouter'
@@ -1758,7 +1765,7 @@ app.get('/health', (req, res) => {
     service: 'Livocal Live Relay Gateway',
     uptime: Math.round(process.uptime()),
     commit: process.env.RENDER_GIT_COMMIT?.slice(0, 8) || null,
-    geminiProbe,
+    translationProbe,
     timestamp: new Date().toISOString(),
   });
 });
@@ -12118,6 +12125,7 @@ const linkedCalleeSockets = new Map();
 
 function finalizeBillingSession(key) {
   if (!key) return;
+  clearCallProviderPin(key);
   pendingCalleeSockets.delete(key);
   const linked = linkedCalleeSockets.get(key);
   if (!linked || linked.readyState !== WebSocket.OPEN) {
@@ -12199,22 +12207,6 @@ function sanitizeLanguage(lang, fallback) {
   return fallback;
 }
 
-/**
- * Builds the strict, low-latency simultaneous voice interpreter system prompt.
- */
-function buildInterpreterPrompt(targetLang) {
-  const target = sanitizeLanguage(targetLang, DEFAULT_LANG_B);
-  return `
-SYSTEM ROLE: REAL-TIME VOICE INTERPRETER.
-
-Translate every utterance you hear into ${target.englishName} (${target.nativeName}) and speak only that translation.
-- Never answer questions, never add commentary or meta text.
-- Keep names, numbers and the speaker's tone intact.
-- If the speech is already in ${target.englishName}, repeat it naturally (passthrough).
-- Stay completely silent for background noise or silence.
-`.trim();
-}
-
 wss.on('connection', (clientWs, req) => {
   const clientIp = requestClientIp(req) || req.socket.remoteAddress || 'unknown';
 
@@ -12240,9 +12232,8 @@ wss.on('connection', (clientWs, req) => {
   const clientId = `client_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   console.log(`[${clientId}] Client connected from ${clientIp}`);
 
-  let geminiWs = null;
-  let azureSession = null;
-  let isGeminiReady = false;
+  let translationSession = null;
+  let isTranslationReady = false;
   let isClosing = false;
   let sessionConfig = {
     langA: { ...DEFAULT_LANG_A },
@@ -12317,12 +12308,13 @@ wss.on('connection', (clientWs, req) => {
     clearInterval(heartbeatInterval);
     clearTimeout(sessionLimitTimer);
 
-    if (azureSession) {
+    if (translationSession) {
       try {
-        azureSession.stop();
+        translationSession.stop();
       } catch (_) {}
-      azureSession = null;
+      translationSession = null;
     }
+    isTranslationReady = false;
 
     if (minuteMeteringInterval) {
       clearInterval(minuteMeteringInterval);
@@ -12392,18 +12384,6 @@ wss.on('connection', (clientWs, req) => {
       if (userSessions.size === 0) {
         activeUserSessions.delete(authenticatedUid);
       }
-    }
-
-    // Terminate upstream Gemini WebSocket unconditionally if CONNECTING or OPEN to prevent zombie sessions
-    if (geminiWs && (geminiWs.readyState === WebSocket.OPEN || geminiWs.readyState === WebSocket.CONNECTING)) {
-      console.log(`[${clientId}] Terminating upstream Gemini session (state: ${geminiWs.readyState})`);
-      try {
-        geminiWs.removeAllListeners();
-        geminiWs.terminate();
-      } catch (wsErr) {
-        console.warn(`[${clientId}] Error terminating upstream Gemini socket:`, wsErr.message);
-      }
-      geminiWs = null;
     }
 
     activeSessionsCount = Math.max(0, activeSessionsCount - 1);
@@ -12603,26 +12583,6 @@ wss.on('connection', (clientWs, req) => {
         userSessions.add(clientWs);
         activeUserSessions.set(authenticatedUid, userSessions);
 
-        if (!GEMINI_API_KEY) {
-          console.warn(`[${clientId}] GEMINI_API_KEY is not set in backend .env!`);
-          clientWs.send(
-            JSON.stringify({
-              type: 'error',
-              code: 'MISSING_API_KEY',
-              message:
-                'Backend GEMINI_API_KEY is not configured yet. Please configure GEMINI_API_KEY in the backend server .env file.',
-            })
-          );
-          setTimeout(() => {
-            try {
-              clientWs.close(4403, 'MISSING_API_KEY');
-            } catch (closeErr) {
-              console.warn('[Gemini Live Relay] Could not close client WebSocket after MISSING_API_KEY:', closeErr.message);
-            }
-          }, 50);
-          return;
-        }
-
         // Security: Lock model to DEFAULT_MODEL on server. Client CANNOT override model.
         // Validate voice against Gemini Live whitelist with upstream compatibility aliases.
         const voiceAliases = { Sularis: 'Autonoe', Perseus: 'Umbriel' };
@@ -12778,7 +12738,7 @@ wss.on('connection', (clientWs, req) => {
 
         // 1.5. SERVER-SIDE PRE-CALL MINUTE & WALLET METERING GUARD:
         // Callees are exempt from billing under telecom caller-pays model.
-        // For Callers / Standalone interpreters: Verify sufficient prepaid / trial balance before opening Gemini Live upstream session.
+        // For Callers / Standalone interpreters: Verify sufficient prepaid / trial balance before opening a translation session.
         if (!isCallee && firestoreDb) {
           try {
             const walletRef = firestoreDb.collection('users').doc(authenticatedUid).collection('wallet').doc('current');
@@ -12830,7 +12790,7 @@ wss.on('connection', (clientWs, req) => {
               return;
             }
 
-            console.log(`[${clientId}] Caller ${authenticatedUid} authorized for Gemini Live. Usable balance: ${totalEffectiveMinutes} min(s).`);
+            console.log(`[${clientId}] Caller ${authenticatedUid} authorized for live translation. Usable balance: ${totalEffectiveMinutes} min(s).`);
           } catch (walletCheckErr) {
             console.error(`[${clientId}] Fail-Closed: Error validating wallet balance for ${authenticatedUid}:`, walletCheckErr.message);
             if (clientWs.readyState === WebSocket.OPEN) {
@@ -12848,7 +12808,7 @@ wss.on('connection', (clientWs, req) => {
           }
         }
 
-        await initGeminiSession();
+        await initTranslationSession();
         return;
       }
 
@@ -12865,23 +12825,9 @@ wss.on('connection', (clientWs, req) => {
           return; // Drop excessive audio chunks to protect quota
         }
 
-        if (isGeminiReady && azureSession) {
-          azureSession.sendAudio(Buffer.from(data));
-          return;
-        }
-
-        if (geminiWs && geminiWs.readyState === WebSocket.OPEN && isGeminiReady) {
+        if (isTranslationReady && translationSession) {
           if (!firstAudioChunkAt) firstAudioChunkAt = Date.now();
-          const base64Audio = Buffer.from(data).toString('base64');
-          const realtimeFrame = {
-            realtimeInput: {
-              audio: {
-                mimeType: 'audio/pcm;rate=16000',
-                data: base64Audio,
-              },
-            },
-          };
-          geminiWs.send(JSON.stringify(realtimeFrame));
+          translationSession.sendAudio(Buffer.from(data));
         }
         return;
       }
@@ -12901,22 +12847,9 @@ wss.on('connection', (clientWs, req) => {
           return; // Drop excessive audio chunks
         }
 
-        if (isGeminiReady && azureSession && msg.data) {
-          azureSession.sendAudio(Buffer.from(msg.data, 'base64'));
-          return;
-        }
-
-        if (geminiWs && geminiWs.readyState === WebSocket.OPEN && isGeminiReady && msg.data) {
+        if (isTranslationReady && translationSession && msg.data) {
           if (!firstAudioChunkAt) firstAudioChunkAt = Date.now();
-          const realtimeFrame = {
-            realtimeInput: {
-              audio: {
-                mimeType: 'audio/pcm;rate=16000',
-                data: msg.data,
-              },
-            },
-          };
-          geminiWs.send(JSON.stringify(realtimeFrame));
+          translationSession.sendAudio(Buffer.from(msg.data, 'base64'));
         }
       } else if (msg.type === 'swap_languages') {
         const temp = sessionConfig.langA;
@@ -12926,7 +12859,7 @@ wss.on('connection', (clientWs, req) => {
           `[${clientId}] Swapped languages: ${sessionConfig.langA.englishName} <-> ${sessionConfig.langB.englishName}`
         );
         // Re-initialize upstream session with updated roles
-        await initGeminiSession();
+        await initTranslationSession();
       } else if (msg.type === 'ping') {
         // Client heartbeat: keeps Render/Cloudflare from closing an idle
         // live-call socket during long pauses in speech.
@@ -12952,6 +12885,7 @@ wss.on('connection', (clientWs, req) => {
           );
           console.log(`[${clientId}] Forwarded call_ended to peer on ${sessionKey}`);
         }
+        clearCallProviderPin(activeCallId || sessionKey);
         finalizeBillingSession(sessionKey);
         cleanup(1000);
         try {
@@ -12967,8 +12901,7 @@ wss.on('connection', (clientWs, req) => {
   /** Runs once the upstream translator is ready: starts metering and
    *  tells the client the session is live. Shared by every provider. */
   async function handleUpstreamReady() {
-  console.log(`[${clientId}] Gemini setup completed! Ready for bidirectional audio.`);
-  isGeminiReady = true;
+  console.log(`[${clientId}] Translation upstream ready`);
 
   // Server-authoritative start of a billable translated session. Clients may
   // write connectedAt for WebRTC, but only the relay writes this field.
@@ -13369,11 +13302,6 @@ wss.on('connection', (clientWs, req) => {
   return;
   }
 
-  /**
-   * Azure Speech Translation (voice-to-voice).
-   * One recogniser per speaker direction; the translated voice comes back
-   * through the SDK's `synthesizing` event as 24 kHz PCM.
-   */
   /** Sends playback frames to the listener, never back to the speaker. */
   function sendTranslationFrame(payload) {
     const session = sessionKey ? callBillingSessions.get(sessionKey) : null;
@@ -13393,342 +13321,205 @@ wss.on('connection', (clientWs, req) => {
     }
   }
 
-  async function initAzureSession() {
-    if (azureSession) {
+  async function initTranslationSession() {
+    if (translationSession) {
       try {
-        azureSession.stop();
+        translationSession.stop();
       } catch (_) {}
-      azureSession = null;
+      translationSession = null;
     }
-    if (geminiWs) {
-      try {
-        geminiWs.close();
-      } catch (_) {}
-      geminiWs = null;
-    }
-    isGeminiReady = false;
+    isTranslationReady = false;
 
-    if (
-      !azurePairSupported(sessionConfig.langA.code, sessionConfig.langB.code)
-    ) {
+    let provider = null;
+    let providerSource = null;
+    if (activeCallId) {
+      const pinnedId = getCallProviderPin(activeCallId);
+      if (pinnedId) {
+        const pinnedProvider = getProvider(pinnedId);
+        if (pinnedProvider) {
+          provider = pinnedProvider;
+          providerSource = 'pinned';
+        }
+      }
+    }
+    if (!provider) {
+      const resolved = await resolveActiveProvider({ db: firestoreDb });
+      provider = resolved.provider;
+      providerSource = resolved.source;
+      if (activeCallId && provider) {
+        pinCallProvider(activeCallId, provider.id);
+      }
+    }
+
+    if (!provider) {
       console.warn(
-        `[${clientId}] Azure cannot translate ${sessionConfig.langA.code} -> ${sessionConfig.langB.code}`
+        `[${clientId}] No translation provider is configured; using direct voice`
       );
       if (clientWs.readyState === WebSocket.OPEN) {
         clientWs.send(
           JSON.stringify({
             type: 'error',
-            code: 'LANG_UNSUPPORTED',
-            message: `Translation is not available for ${sessionConfig.langA.englishName} ⇄ ${sessionConfig.langB.englishName}. Call continues with direct voice.`,
+            code: 'TRANSLATION_UNAVAILABLE',
+            message:
+              'Translation is not available right now. Call continues with direct voice.',
           })
         );
       }
       return;
     }
 
-    azureSession = new AzureTranslationSession({
-      fromCode: sessionConfig.langA.code,
-      toCode: sessionConfig.langB.code,
-      onReady: () => {
-        isGeminiReady = true;
-        handleUpstreamReady();
-      },
-      onAudio: (buffer) => {
-        sendTranslationFrame({
-          type: 'audio_out',
-          mimeType: 'audio/pcm;rate=24000',
-          data: buffer.toString('base64'),
-        });
-      },
-      onTranscript: (text) => {
-        sendTranslationFrame({
-          type: 'transcript',
-          speaker: 'ai_translated',
-          text,
-        });
-      },
-      onPartial: () => {},
-      onError: (err) => {
-        const raw = String(err?.message || 'Translation error');
-        const capacity = /concurren|quota|too many|429/i.test(raw);
-        const code = capacity
-          ? 'TRANSLATION_CAPACITY'
-          : err?.code || 'TRANSLATION_ERROR';
-        const message = capacity
-          ? 'Translation capacity is full. The call continues with direct voice; upgrade Azure Speech to S0 for two-way translation.'
-          : raw;
-        console.warn(`[${clientId}] Azure error:`, code, raw);
-        if (clientWs.readyState !== WebSocket.OPEN) return;
-        clientWs.send(
-          JSON.stringify({
-            type: 'error',
-            code,
-            message,
-          })
-        );
-      },
-      onClosed: () => {},
-    });
-
-    try {
-      await azureSession.start();
-    } catch (err) {
-      const raw = String(err?.message || 'Translation start failed');
-      const capacity = /concurren|quota|too many|429/i.test(raw);
-      console.warn(`[${clientId}] Azure start failed:`, raw);
-      if (clientWs.readyState === WebSocket.OPEN) {
-        clientWs.send(
-          JSON.stringify({
-            type: 'error',
-            code: capacity ? 'TRANSLATION_CAPACITY' : 'TRANSLATION_START_FAILED',
-            message: capacity
-              ? 'Translation capacity is full. The call continues with direct voice; upgrade Azure Speech to S0 for two-way translation.'
-              : raw,
-          })
-        );
-      }
-    }
-  }
-
-  async function initGeminiSession() {
-    // Gemini 4 Live Translate is the product default for every pair. Azure is
-    // dormant and only reachable when AZURE_TRANSLATION_ENABLED=true; in that
-    // case activeProvider() already returned 'azure' for this process.
-    if (TRANSLATION_PROVIDER === 'azure') {
-      if (azurePairSupported(sessionConfig.langA.code, sessionConfig.langB.code)) {
-        return initAzureSession();
-      }
-      console.log(
-        `[${clientId}] Azure pair unsupported (${sessionConfig.langA.code} -> ${sessionConfig.langB.code}); using Gemini Live`
-      );
-    }
-
-    if (!GEMINI_API_KEY) {
-      if (clientWs.readyState === WebSocket.OPEN) {
-        clientWs.send(
-          JSON.stringify({
-            type: 'error',
-            code: 'LANG_UNSUPPORTED',
-            message: `Translation is not available for ${sessionConfig.langA.englishName} ⇄ ${sessionConfig.langB.englishName}. Call continues with direct voice.`,
-          })
-        );
-      }
-      return;
-    }
-
-    const targetCode = geminiLanguageCode(sessionConfig.langB.code);
-    if (!geminiLanguageCode(sessionConfig.langA.code) || !targetCode) {
-      console.warn(
-        `[${clientId}] Gemini Live has no target for ${sessionConfig.langA.code} -> ${sessionConfig.langB.code}; using direct voice`
-      );
-      if (clientWs.readyState === WebSocket.OPEN) {
-        clientWs.send(
-          JSON.stringify({
-            type: 'error',
-            code: 'LANG_UNSUPPORTED',
-            message: `Translation is not available for ${sessionConfig.langA.englishName} ⇄ ${sessionConfig.langB.englishName}. Call continues with direct voice.`,
-          })
-        );
-      }
-      return;
-    }
-
-    if (azureSession) {
-      try {
-        azureSession.stop();
-      } catch (_) {}
-      azureSession = null;
-    }
-    isGeminiReady = false;
-
-    if (geminiWs) {
-      try {
-        geminiWs.close();
-      } catch (err) {
-        console.warn(`[${clientId}] geminiWs.close error:`, err.message);
-      }
-      geminiWs = null;
-      isGeminiReady = false;
-    }
-
-    const geminiUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${GEMINI_API_KEY}`;
-    console.log(`[${clientId}] Connecting upstream to Gemini Live: ${sessionConfig.model}...`);
-
-    clientWs.send(
-      JSON.stringify({
-        type: 'status',
-        state: 'connecting',
-        message: 'Connecting to Gemini Live Multimodal API...',
-      })
+    const pairProvider = providerForPair(
+      provider,
+      sessionConfig.langA.code,
+      sessionConfig.langB.code
     );
+    if (!pairProvider) {
+      console.warn(
+        `[${clientId}] ${provider.id} cannot translate ${sessionConfig.langA.code} -> ${sessionConfig.langB.code}; using direct voice`
+      );
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(
+          JSON.stringify({
+            type: 'error',
+            code: 'LANG_UNSUPPORTED',
+            message: `Translation is not available for ${sessionConfig.langA.englishName} ⇄ ${sessionConfig.langB.englishName}. Call continues with direct voice.`,
+          })
+        );
+      }
+      return;
+    }
+
+    console.log(
+      `[${clientId}] Connecting upstream translation: ${provider.id} (${providerSource})`
+    );
+    if (clientWs.readyState === WebSocket.OPEN) {
+      clientWs.send(
+        JSON.stringify({
+          type: 'status',
+          state: 'connecting',
+          message: 'Connecting to live translation...',
+        })
+      );
+    }
+
+    const sendProviderError = (err) => {
+      const code = err?.code || 'TRANSLATION_PROVIDER_ERROR';
+      const message = String(
+        err?.message || 'Translation error occurred. Please try again.'
+      )
+        .replace(/key=[^&\s]+/gi, 'key=[redacted]')
+        .replace(/token=[^&\s]+/gi, 'token=[redacted]')
+        .slice(0, 200);
+      console.warn(
+        `[${clientId}] Translation provider error (${provider.id}):`,
+        code,
+        message
+      );
+      if (clientWs.readyState === WebSocket.OPEN) {
+        try {
+          clientWs.send(JSON.stringify({ type: 'error', code, message }));
+          clientWs.close(4502, 'Translation provider error');
+        } catch (_) {}
+      }
+      cleanup();
+    };
 
     try {
-      geminiWs = new WebSocket(geminiUrl, geminiSocketOptions());
-      const geminiConnectStartedAt = Date.now();
-      const activeGeminiWs = geminiWs;
-
-      geminiWs.on('open', () => {
-        if (geminiWs !== activeGeminiWs) return;
-        console.log(`[${clientId}] Connected to Gemini Live upstream! Sending setup handshake...`);
-
-        const systemPrompt = buildInterpreterPrompt(sessionConfig.langB);
-
-        const setupPayload = {
-          setup: {
-            model: sessionConfig.model,
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: {
-                    voiceName: sessionConfig.voice,
-                  },
-                },
-              },
-              // Required by gemini-4-live-translate. Each session
-              // carries one speaker, so the target is always the peer's
-              // language: the translated audio is forwarded to that peer.
-              translationConfig: {
-                targetLanguageCode: targetCode,
-                echoTargetLanguage: true,
-              },
-            },
-            systemInstruction: {
-              parts: [{ text: systemPrompt }],
-            },
-            inputAudioTranscription: {},
-            outputAudioTranscription: {},
-          },
-        };
-
-        geminiWs.send(JSON.stringify(setupPayload));
-      });
-
-      geminiWs.on('message', (geminiData) => {
-        if (geminiWs !== activeGeminiWs) return;
-        try {
-          const raw = geminiData.toString('utf8');
-          const resp = JSON.parse(raw);
-
-          // Setup complete confirmation
-          if (resp.setupComplete) {
-            isGeminiReady = true;
-            console.log(
-              `[${clientId}] Gemini setupComplete in ${Date.now() - geminiConnectStartedAt}ms`
-            );
+      translationSession = provider.createSession({
+        fromLang: sessionConfig.langA,
+        toLang: sessionConfig.langB,
+        voice: sessionConfig.voice,
+        model: sessionConfig.model,
+        callbacks: {
+          onReady: () => {
+            isTranslationReady = true;
             handleUpstreamReady();
-            return;
-          }
-
-          // Handle server audio & transcription output
-          if (resp.serverContent) {
-            const sc = resp.serverContent;
-
-            if (sc.interrupted) {
-              sendTranslationFrame({ type: 'interrupted' });
+          },
+          onAudio: (buffer) => {
+            if (!firstTranslatedAt && firstAudioChunkAt) {
+              firstTranslatedAt = Date.now();
+              console.log(
+                `[${clientId}] First translated audio after ${firstTranslatedAt - firstAudioChunkAt}ms`
+              );
             }
-
-            // Live Translate returns transcripts on serverContent, not on
-            // modelTurn parts. Two-phone calls only forward the translated
-            // line to the listener; the speaker's own input transcript stays
-            // local to standalone demos so the listener sees one bubble.
-            if (sc.inputTranscription?.text && !activeCallId) {
+            sendTranslationFrame({
+              type: 'audio_out',
+              mimeType: 'audio/pcm;rate=24000',
+              data: buffer.toString('base64'),
+            });
+          },
+          onTranscript: (text) => {
+            sendTranslationFrame({
+              type: 'transcript',
+              speaker: 'ai_translated',
+              text,
+            });
+          },
+          onPartial: () => {},
+          onSourceTranscript: (text) => {
+            // Two-phone calls only forward the translated line to the listener;
+            // the speaker's own input transcript stays local to standalone demos.
+            if (!activeCallId && clientWs.readyState === WebSocket.OPEN) {
               clientWs.send(
                 JSON.stringify({
                   type: 'transcript',
                   speaker: 'input',
-                  text: sc.inputTranscription.text,
+                  text,
                 })
               );
             }
-            if (sc.outputTranscription?.text) {
-              sendTranslationFrame({
-                type: 'transcript',
-                speaker: 'ai_translated',
-                text: sc.outputTranscription.text,
-              });
-            }
-
-            if (sc.modelTurn && sc.modelTurn.parts) {
-              for (const part of sc.modelTurn.parts) {
-                // Translated Audio output (24kHz PCM16)
-                if (part.inlineData && part.inlineData.mimeType?.startsWith('audio/pcm')) {
-                  if (!firstTranslatedAt && firstAudioChunkAt) {
-                    firstTranslatedAt = Date.now();
-                    console.log(
-                      `[${clientId}] First translated audio after ${firstTranslatedAt - firstAudioChunkAt}ms`
-                    );
-                  }
-                  sendTranslationFrame({
-                    type: 'audio_out',
-                    mimeType: part.inlineData.mimeType,
-                    data: part.inlineData.data, // base64
-                  });
+          },
+          onInterrupted: () => {
+            sendTranslationFrame({ type: 'interrupted' });
+          },
+          onError: (err) => {
+            sendProviderError(err);
+          },
+          onClosed: (info) => {
+            const wasReady = isTranslationReady;
+            isTranslationReady = false;
+            const code = Number(info?.code) || null;
+            const reason = String(info?.reason || 'normal')
+              .replace(/key=[^&\s]+/gi, 'key=[redacted]')
+              .replace(/token=[^&\s]+/gi, 'token=[redacted]')
+              .slice(0, 160);
+            console.log(
+              `[${clientId}] Translation provider closed (${provider.id} ${code ?? 'unknown'}: ${reason})`
+            );
+            if (clientWs.readyState === WebSocket.OPEN) {
+              try {
+                if (!wasReady) {
+                  clientWs.send(
+                    JSON.stringify({
+                      type: 'error',
+                      code: 'TRANSLATION_PROVIDER_ERROR',
+                      message:
+                        'Translation service closed before the session was ready. Call continues with direct voice.',
+                    })
+                  );
+                  clientWs.close(4502, 'Translation provider closed');
+                } else {
+                  clientWs.send(
+                    JSON.stringify({
+                      type: 'status',
+                      state: 'disconnected',
+                      message: `Translation upstream closed (${code ?? 'unknown'}: ${reason})`,
+                    })
+                  );
+                  clientWs.close(1011, 'Translation upstream closed');
                 }
-
-                // Subtitle transcripts are delivered by outputTranscription.
-                // Do not forward part.text as well: it duplicates the same
-                // caption as a second bubble.
-              }
+              } catch (_) {}
             }
-          }
-        } catch (err) {
-          console.error(`[${clientId}] Error parsing Gemini message:`, err);
-        }
+            cleanup();
+          },
+        },
       });
-
-      geminiWs.on('error', (err) => {
-        if (geminiWs !== activeGeminiWs) return;
-        console.error(`[${clientId}] Upstream Gemini error:`, err);
-        if (clientWs.readyState === WebSocket.OPEN) {
-          try {
-            clientWs.send(
-              JSON.stringify({
-                type: 'error',
-                code: 'GEMINI_UPSTREAM_ERROR',
-                message: err?.message || 'Translation service error occurred. Please try again.',
-              })
-            );
-            clientWs.close(4502, 'Gemini Upstream Error');
-          } catch (e) {}
-        }
-        cleanup();
-      });
-
-      geminiWs.on('close', (code, reason) => {
-        if (geminiWs !== activeGeminiWs) return;
-        const reasonText = reason ? reason.toString() : 'normal';
-        console.log(`[${clientId}] Gemini upstream closed (${code}: ${reasonText})`);
-        isGeminiReady = false;
-        if (clientWs.readyState === WebSocket.OPEN) {
-          try {
-            clientWs.send(
-              JSON.stringify({
-                type: 'status',
-                state: 'disconnected',
-                message: `Gemini upstream closed (${code}: ${reasonText})`,
-              })
-            );
-            clientWs.close(1011, 'Upstream closed');
-          } catch (e) {}
-        }
-        cleanup();
-      });
+      await translationSession.start();
     } catch (err) {
-      console.error(`[${clientId}] Failed to connect to Gemini:`, err);
-      if (clientWs.readyState === WebSocket.OPEN) {
-        try {
-          clientWs.send(
-            JSON.stringify({
-              type: 'error',
-              code: 'CONNECTION_FAILED',
-              message: 'Failed to establish connection with translation service.',
-            })
-          );
-          clientWs.close(4503, 'Connection failed');
-        } catch (e) {}
-      }
-      cleanup();
+      sendProviderError({
+        code: err?.code || 'TRANSLATION_PROVIDER_ERROR',
+        message: err?.message || 'Translation start failed',
+      });
     }
   }
 });
@@ -13819,6 +13610,11 @@ setInterval(() => {
   cleanupExpiredBuyerLinks(firestoreDb).catch(() => {});
 }, 10 * 60 * 1000).unref();
 
+// Drop expired per-call provider pins left behind by abandoned ringing calls.
+setInterval(() => {
+  sweepCallProviderPins();
+}, 10 * 60 * 1000).unref?.();
+
 async function runBookingReminderJob() {
   if (!firestoreDb || !emailConfigured()) return;
   const now = Date.now();
@@ -13862,70 +13658,59 @@ async function runBookingReminderJob() {
   }
 }
 
-function runGeminiBootProbe() {
-  if (process.env.GEMINI_BOOT_PROBE === 'false') return;
-  if (!GEMINI_API_KEY) {
-    geminiProbe = { state: 'no_key', at: new Date().toISOString() };
-    return;
-  }
+async function runTranslationProbe() {
+  const now = () => new Date().toISOString();
+  try {
+    const active = await resolveActiveProvider({
+      db: firestoreDb,
+      fresh: true,
+    });
+    const provider = active.provider;
 
-  geminiProbe = { state: 'running', at: new Date().toISOString() };
-  const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${GEMINI_API_KEY}`;
-  const ws = new WebSocket(url, geminiSocketOptions());
-  let settled = false;
+    if (!provider) {
+      translationProbe = { provider: null, state: 'no_key', at: now() };
+      return translationProbe;
+    }
 
-  const finish = (next) => {
-    if (settled) return;
-    settled = true;
-    geminiProbe = { ...next, at: new Date().toISOString() };
-    try {
-      ws.close();
-    } catch (_) {}
-  };
+    if (typeof provider.probe === 'function') {
+      const result =
+        (await provider.probe({ model: DEFAULT_MODEL, env: process.env })) || {};
+      translationProbe = {
+        provider: provider.id,
+        ...result,
+        at: result.at || now(),
+      };
+      return translationProbe;
+    }
 
-  const timer = setTimeout(() => finish({ state: 'timeout' }), 15000);
-  timer.unref?.();
-
-  ws.on('open', () => {
-    ws.send(JSON.stringify(buildProbeSetup(DEFAULT_MODEL)));
-  });
-
-  ws.on('message', (raw) => {
-    try {
-      const resp = JSON.parse(raw.toString('utf8'));
-      if (resp.setupComplete) finish({ state: 'ready' });
-    } catch (_) {}
-  });
-
-  ws.on('close', (code, reason) => {
-    clearTimeout(timer);
-    if (settled) return;
-    settled = true;
-    geminiProbe = {
-      ...probeCloseState(code, reason?.toString()),
-      at: new Date().toISOString(),
+    translationProbe = {
+      provider: provider.id,
+      state: 'configured',
+      at: now(),
     };
-  });
-
-  ws.on('error', () => {
-    clearTimeout(timer);
-    // Never surface raw socket errors: they can contain the upstream URL/key.
-    finish({ state: 'error' });
-  });
+    return translationProbe;
+  } catch (err) {
+    const message = String(err?.message || 'probe failed')
+      .replace(/key=[^&\s]+/gi, 'key=[redacted]')
+      .replace(/token=[^&\s]+/gi, 'token=[redacted]')
+      .slice(0, 160);
+    console.warn('[TranslationProbe] failed:', message);
+    translationProbe = { provider: null, state: 'error', at: now() };
+    return translationProbe;
+  }
 }
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log('===============================================================');
-  console.log(`🚀 Livocal Gemini Live Relay Gateway running on port ${PORT}`);
+  console.log(`🚀 Livocal Live Relay Gateway running on port ${PORT}`);
   console.log(`🌐 HTTP Health Check: http://0.0.0.0:${PORT}/health`);
   console.log(`⚡ WebSocket URL: ws://0.0.0.0:${PORT}/ws/live-call`);
-  console.log(`🔑 Gemini API Key configured: ${Boolean(GEMINI_API_KEY) ? 'YES ✅' : 'NO ⚠️ (Set in .env)'}`);
   console.log(`🎙️ Default Voice Profile: ${DEFAULT_VOICE}`);
   console.log(`🧠 Default Model: ${DEFAULT_MODEL}`);
   console.log('===============================================================');
 
-  // Phase 1 smoke test: prove the Gemini Live handshake works from this host.
-  setTimeout(() => { void runGeminiBootProbe(); }, 3000).unref?.();
+  // Provider-agnostic boot smoke test: probe the active translation provider.
+  setTimeout(() => { void runTranslationProbe(); }, 3000).unref?.();
 
   // Trigger one-time legacy user payment PII scrub and isolation
   autoRunPaymentPiiMigrationOnBoot();

@@ -1,5 +1,5 @@
 /**
- * Guards the Gemini Live boot smoke test (Phase 1 diagnostics).
+ * Guards the generic translation boot probe (Phase 1 diagnostics).
  *
  * The probe sends no audio: it opens one session, waits for setupComplete and
  * records the close code so /health can prove whether 1007 is gone.
@@ -35,12 +35,20 @@ const redacted = probeCloseState(1008, 'bad key=SECRET&x=1');
 assert.equal(redacted.reason.includes('SECRET'), false);
 assert.match(redacted.reason, /key=\[redacted\]/);
 
-// The relay must actually wire the probe into startup and /health.
+// The relay must wire the generic probe into startup and /health; the Gemini
+// adapter owns the provider-specific probe setup.
 const serverSource = fs.readFileSync(
   new URL('../server.js', import.meta.url),
   'utf8'
 );
-assert.match(serverSource, /runGeminiBootProbe\(\)/);
-assert.match(serverSource, /geminiProbe,/);
+assert.match(serverSource, /runTranslationProbe\(\)/);
+assert.match(serverSource, /translationProbe,/);
+assert.doesNotMatch(serverSource, /geminiProbe/);
 
-console.log('OK: Gemini boot probe setup and close state are valid.');
+const geminiSource = fs.readFileSync(
+  new URL('../services/translation/providers/gemini.js', import.meta.url),
+  'utf8'
+);
+assert.match(geminiSource, /buildProbeSetup/);
+
+console.log('OK: generic translation boot probe and close state are valid.');

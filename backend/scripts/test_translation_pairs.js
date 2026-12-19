@@ -1,9 +1,9 @@
 /**
- * Guards the Gemini-first translation contract for live calls.
+ * Guards the provider-agnostic translation contract for live calls.
  *
- * Gemini 4 Live Translate is the product engine for every advertised app
- * language. Azure is dormant and opt-in only: a stale TRANSLATION_PROVIDER
- * value left on a deployed service must never switch calls back to Microsoft.
+ * Gemini 4 Live Translate is the default engine and covers 72 of the 76 app
+ * languages; Palabra.ai covers 47 and is selected through the runtime
+ * registry/admin setting. Unsupported pairs stay on direct voice.
  *
  * Run: node scripts/test_translation_pairs.js
  */
@@ -18,9 +18,10 @@ import {
   normaliseCode,
 } from '../services/translation/languages.js';
 import {
-  activeProvider,
-  geminiConfigured,
+  PROVIDERS,
+  getProvider,
   providerForPair,
+  resolveActiveProvider,
 } from '../services/translation/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -61,12 +62,22 @@ for (const code of codes) {
   );
 }
 
-// The product promise is 70+ translated languages, not just 70+ picker rows.
+// Gemini covers exactly the 72 app codes outside the direct-voice-only set.
 const translatedCodes = codes.filter((code) => geminiLanguageCode(code));
-assert.ok(
-  translatedCodes.length >= 70,
-  `expected 70+ translated app languages, found ${translatedCodes.length}`
+assert.equal(
+  translatedCodes.length,
+  72,
+  `expected 72 Gemini-translated app languages, found ${translatedCodes.length}`
 );
+for (const code of codes) {
+  if (DIRECT_VOICE_ONLY.has(code)) continue;
+  assert.ok(
+    translatedCodes.includes(code),
+    `${code} must be a Gemini app target`
+  );
+}
+assert.ok(translatedCodes.includes('bn'));
+assert.ok(translatedCodes.includes('bn-IN'));
 
 // ISO aliases and script variants must resolve to the documented codes.
 assert.equal(geminiLanguageCode('bn-IN'), 'bn');
@@ -79,22 +90,53 @@ assert.equal(geminiLanguageCode('pt-PT'), 'pt-PT');
 assert.equal(geminiLanguageCode('tl'), 'fil');
 assert.equal(geminiLanguageCode('no'), 'no');
 
-// Product default: Gemini, even when no provider env is set at all.
-delete process.env.TRANSLATION_PROVIDER;
-delete process.env.AZURE_TRANSLATION_ENABLED;
-assert.equal(activeProvider(), 'gemini', 'default provider must be Gemini');
-
-// Regression: an old dashboard value alone must not bring Azure back.
-process.env.TRANSLATION_PROVIDER = 'azure';
-assert.equal(
-  activeProvider(),
-  'gemini',
-  'Azure must require AZURE_TRANSLATION_ENABLED=true'
+// Registered providers and their capability counts.
+assert.deepEqual(
+  PROVIDERS.map((provider) => provider.id),
+  ['gemini', 'palabra']
 );
+const gemini = getProvider('gemini');
+const palabra = getProvider('palabra');
+assert.ok(gemini, 'gemini provider must be registered');
+assert.ok(palabra, 'palabra provider must be registered');
 
-// With the key present every app language translates through Gemini.
-process.env.GEMINI_API_KEY = process.env.GEMINI_API_KEY || 'test-gemini-key';
-assert.ok(geminiConfigured(), 'Gemini must be configured for this test');
+assert.equal(gemini.supportedCodes().length, 72);
+assert.equal(gemini.supportedCodes().includes('bn'), true);
+assert.equal(gemini.supportedCodes().includes('bn-IN'), true);
+assert.equal(palabra.supportedCodes().length, 47);
+assert.equal(palabra.supportedCodes().includes('bn'), false);
+assert.equal(palabra.supportedCodes().includes('bn-IN'), false);
+
+// Default runtime resolution: Gemini from env when TRANSLATION_PROVIDER is unset.
+{
+  const resolved = await resolveActiveProvider({
+    env: { GEMINI_API_KEY: 'test-gemini-key' },
+  });
+  assert.equal(
+    resolved.provider,
+    gemini,
+    'default provider must be Gemini when configured'
+  );
+  assert.equal(resolved.source, 'env');
+}
+
+// A stale dashboard/env value alone must not bring Azure back.
+{
+  const resolved = await resolveActiveProvider({
+    env: { GEMINI_API_KEY: 'test-gemini-key', TRANSLATION_PROVIDER: 'azure' },
+  });
+  assert.equal(resolved.provider, gemini);
+  assert.equal(resolved.source, 'fallback');
+}
+
+// Pair capabilities are per provider, never global.
+assert.equal(providerForPair(palabra, 'bn', 'en'), null);
+assert.equal(providerForPair(palabra, 'en', 'bn'), null);
+assert.equal(providerForPair(palabra, 'bn-IN', 'en'), null);
+assert.equal(providerForPair(palabra, 'hi', 'en'), palabra);
+assert.equal(providerForPair(palabra, 'en', 'hi'), palabra);
+assert.equal(providerForPair(gemini, 'bn', 'en'), gemini);
+assert.equal(providerForPair(gemini, 'bn-IN', 'en'), gemini);
 
 const pairs = [
   ['bn', 'en'],
@@ -119,33 +161,121 @@ const pairs = [
 
 for (const [from, to] of pairs) {
   assert.equal(
-    providerForPair(from, to),
-    'gemini',
-    `${from} -> ${to} must use Gemini`
+    providerForPair(gemini, from, to),
+    gemini,
+    `${from} -> ${to} must be translatable by Gemini`
   );
 }
 
-// Any supported app language <-> English must resolve to Gemini in both directions.
+// Any non-direct-voice app language <-> English must resolve to Gemini in both
+// directions.
 for (const code of codes) {
   if (normaliseCode(code) === 'en') continue;
   if (DIRECT_VOICE_ONLY.has(code)) continue;
   assert.equal(
-    providerForPair(code, 'en'),
-    'gemini',
-    `${code} -> en must use Gemini`
+    providerForPair(gemini, code, 'en'),
+    gemini,
+    `${code} -> en must be translatable by Gemini`
   );
   assert.equal(
-    providerForPair('en', code),
-    'gemini',
-    `en -> ${code} must use Gemini`
+    providerForPair(gemini, 'en', code),
+    gemini,
+    `en -> ${code} must be translatable by Gemini`
   );
 }
 
 // Unsupported targets must fall back to direct voice instead of a failed setup.
-assert.equal(providerForPair('as', 'en'), null);
-assert.equal(providerForPair('en', 'yo'), null);
+assert.equal(providerForPair(gemini, 'as', 'en'), null);
+assert.equal(providerForPair(gemini, 'en', 'yo'), null);
+
+// Azure is gone from the relay and its SDK is not a dependency. The privacy
+// policy HTML still mentions Azure until Task 8 updates the legal copy, so
+// scan the relay code outside that page here.
+const serverSource = fs.readFileSync(
+  new URL('../server.js', import.meta.url),
+  'utf8'
+);
+const privacyRouteStart = serverSource.indexOf(
+  "app.get(['/privacy-policy', '/privacy']"
+);
+assert.ok(privacyRouteStart > 0, 'privacy route block must exist');
+const privacyRouteEnd = serverSource.indexOf('\n});', privacyRouteStart);
+assert.ok(privacyRouteEnd > privacyRouteStart, 'privacy route block must close');
+const relaySource =
+  serverSource.slice(0, privacyRouteStart) +
+  serverSource.slice(privacyRouteEnd + 4);
+assert.doesNotMatch(
+  relaySource,
+  /azure/i,
+  'server relay code must not reference Azure'
+);
+
+// Relay wiring: pin-aware provider resolution, pre-session pair check (so
+// unsupported pairs stay direct voice and unbilled), generic session audio
+// forwarding and pin cleanup.
+assert.match(relaySource, /async function initTranslationSession\(/);
+assert.match(relaySource, /getCallProviderPin\(activeCallId\)/);
+assert.match(relaySource, /pinCallProvider\(activeCallId, provider\.id\)/);
+assert.ok(
+  relaySource.indexOf('providerForPair(') <
+    relaySource.indexOf('provider.createSession('),
+  'pair capability check must run before creating a provider session'
+);
+assert.match(relaySource, /onReady: \(\) => \{\s*isTranslationReady = true;\s*handleUpstreamReady\(\);/);
+assert.match(relaySource, /code: 'TRANSLATION_UNAVAILABLE'/);
+assert.ok(
+  (relaySource.match(/translationSession\.sendAudio\(/g) || []).length >= 2,
+  'binary and base64 audio must both forward through translationSession'
+);
+assert.match(relaySource, /clearCallProviderPin\(key\)/);
+assert.match(relaySource, /sweepCallProviderPins\(\)/);
+const packageJson = JSON.parse(
+  fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+);
+assert.equal(
+  Object.prototype.hasOwnProperty.call(
+    packageJson.dependencies || {},
+    'microsoft-cognitiveservices-speech-sdk'
+  ),
+  false,
+  'Azure Speech SDK must not be a dependency'
+);
+assert.equal(
+  Object.prototype.hasOwnProperty.call(
+    packageJson.devDependencies || {},
+    'microsoft-cognitiveservices-speech-sdk'
+  ),
+  false,
+  'Azure Speech SDK must not be a dev dependency'
+);
+
+// Provider adapters own their upstream socket creation and URLs.
+const geminiSource = fs.readFileSync(
+  new URL('../services/translation/providers/gemini.js', import.meta.url),
+  'utf8'
+);
+assert.match(
+  geminiSource,
+  /geminiSocketOptions\(\)/,
+  'Gemini provider must pin its upstream socket to IPv4'
+);
+assert.match(
+  geminiSource,
+  /generativelanguage\.googleapis\.com/,
+  'Gemini provider must own the upstream URL'
+);
+const palabraSource = fs.readFileSync(
+  new URL('../services/translation/providers/palabra.js', import.meta.url),
+  'utf8'
+);
+assert.match(
+  palabraSource,
+  /streaming\.palabra\.ai/,
+  'Palabra provider must own the upstream URL'
+);
 
 console.log(
   `OK: ${codes.length} app languages, ${translatedCodes.length} Gemini targets, ` +
-    `${DIRECT_VOICE_ONLY.size} direct-voice only; ${pairs.length} sample pairs verified.`
+    `47 Palabra targets, ${DIRECT_VOICE_ONLY.size} direct-voice only; ` +
+    `${pairs.length} sample pairs verified.`
 );
