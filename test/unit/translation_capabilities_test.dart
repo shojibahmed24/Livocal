@@ -77,6 +77,58 @@ void main() {
     expect(TranslationCapabilities.instance.supports('bn'), isFalse);
   });
 
+  test('explicit headers reject missing or blank tokens without a request',
+      () async {
+    var requests = 0;
+    final client = MockClient((_) async {
+      requests++;
+      return http.Response(
+        '{"success":true,"provider":"gemini","languages":["en"]}',
+        200,
+      );
+    });
+
+    for (final token in const <String?>[null, '', '   ']) {
+      final ok = await TranslationCapabilities.instance.refresh(
+        client: client,
+        idToken: token,
+        headers: const {},
+      );
+      expect(ok, isFalse, reason: 'token=$token');
+    }
+
+    expect(requests, 0);
+    expect(TranslationCapabilities.instance.isLoaded, isFalse);
+  });
+
+  test('empty capabilities from refresh and init disable translation',
+      () async {
+    final client = MockClient(
+      (_) async => http.Response(
+        '{"success":true,"provider":null,"languages":[]}',
+        200,
+        headers: {'content-type': 'application/json'},
+      ),
+    );
+
+    final ok = await TranslationCapabilities.instance.refresh(
+      client: client,
+      idToken: 't',
+      headers: const {},
+    );
+
+    expect(ok, isTrue);
+    expect(TranslationCapabilities.instance.isLoaded, isTrue);
+    expect(TranslationCapabilities.instance.supports('bn'), isFalse);
+
+    TranslationCapabilities.instance.resetForTests();
+    expect(TranslationCapabilities.instance.isLoaded, isFalse);
+    await TranslationCapabilities.instance.init();
+    expect(TranslationCapabilities.instance.isLoaded, isTrue);
+    expect(TranslationCapabilities.instance.supportedCodes, isEmpty);
+    expect(TranslationCapabilities.instance.supports('bn'), isFalse);
+  });
+
   test('failed refresh returns false and keeps previous codes', () async {
     final capabilities = TranslationCapabilities.instance;
     capabilities.applySupportedCodes(['en', 'hi']);

@@ -45,8 +45,8 @@ class TranslationCapabilities {
       if (raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return;
-      final languages = _parseLanguages(decoded['languages']);
-      if (languages == null || languages.isEmpty) return;
+      if (decoded['languages'] is! List) return;
+      final languages = _parseLanguages(decoded['languages'])!;
       _supported
         ..clear()
         ..addAll(languages);
@@ -70,13 +70,14 @@ class TranslationCapabilities {
     try {
       final Map<String, String> requestHeaders;
       if (headers != null) {
+        if (idToken == null || idToken.trim().isEmpty) return false;
         requestHeaders = {
           'Authorization': 'Bearer $idToken',
           ...headers,
         };
       } else {
         final token = await FirebaseAuth.instance.currentUser?.getIdToken();
-        if (token == null || token.isEmpty) return false;
+        if (token == null || token.trim().isEmpty) return false;
         requestHeaders = await AppCheckService.withAppCheck({
           'Authorization': 'Bearer $token',
         });
