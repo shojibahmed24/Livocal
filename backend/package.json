@@ -41,6 +41,7 @@
     "test:probe": "node scripts/test_gemini_probe.js",
     "test:routing": "node scripts/test_translation_routing.js",
     "test:capabilities": "node scripts/test_translation_capabilities.js",
+    "test:admin-provider": "node scripts/test_admin_translation_provider.js",
     "test:health-version": "node scripts/test_health_version.js",
     "test:privacy-copy": "node scripts/test_privacy_provider_copy.js",
     "test:media": "node scripts/test_media_cleanup.js",

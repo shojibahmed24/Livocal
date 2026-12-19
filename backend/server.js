@@ -37,8 +37,11 @@ import {
   getProvider,
   pinCallProvider,
   providerForPair,
+  resetStoredProvider,
   resolveActiveProvider,
+  saveStoredProvider,
   sweepCallProviderPins,
+  validateProviderSelection,
 } from './services/translation/index.js';
 import { preferIpv4Egress } from './services/translation/transport.js';
 import { selectTranslationTarget } from './services/translation/routing.js';
@@ -98,6 +101,7 @@ import { renderAdminLogin } from './pages/admin_login.js';
 import { renderAdminSecurity } from './pages/admin_security.js';
 import { renderAdminSupport } from './pages/admin_support.js';
 import { renderAdminPacks } from './pages/admin_packs.js';
+import { renderAdminTranslationProvider } from './pages/admin_translation_provider.js';
 import {
   renderBookingDetail,
   renderBookings,
@@ -8380,6 +8384,69 @@ app.post(
     } catch (err) {
       console.error('[MinutePacks] save failed:', err.message);
       return res.redirect(303, '/admin/minute-packs?error=save_failed');
+    }
+  }
+);
+
+// ── Admin: realtime translation provider setting ───────────────────────────
+app.get('/admin/translation-provider', async (req, res) => {
+  if (!process.env.ADMIN_SECRET) return res.status(404).end();
+  if (!currentAdminSession(req)) return res.redirect('/admin/login');
+  if (!firestoreDb) return res.status(503).send('unavailable');
+  const active = await resolveActiveProvider({ db: firestoreDb, fresh: true });
+  const providers = describeProviders();
+  const csrf = loginCsrf(req, res);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.type('html').send(renderAdminTranslationProvider({
+    providers, active, activeSource: active.source, csrf,
+    saved: req.query.saved === '1', reset: req.query.reset === '1',
+    error: String(req.query.error || ''),
+  }));
+});
+
+app.post(
+  '/admin/translation-provider',
+  express.urlencoded({ extended: false, limit: '16kb' }),
+  async (req, res) => {
+    if (!process.env.ADMIN_SECRET) return res.status(404).end();
+    if (!currentAdminSession(req)) return res.redirect('/admin/login');
+    if (!firestoreDb) return res.status(503).send('unavailable');
+    if (!verifyCsrf(req, req.body?.csrf)) {
+      return res.status(400).send('Session expired');
+    }
+
+    if (String(req.body?.action || '') === 'reset') {
+      try {
+        await resetStoredProvider(firestoreDb);
+        logAdminAuthEvent(req, 'translation_provider_reset', 'success');
+        console.log('[TranslationProvider] reset to environment default by admin');
+        return res.redirect(303, '/admin/translation-provider?reset=1');
+      } catch (err) {
+        console.error('[TranslationProvider] reset failed:', err.message);
+        return res.redirect(303, '/admin/translation-provider?error=save_failed');
+      }
+    }
+
+    const choice = validateProviderSelection(
+      String(req.body?.provider || '').trim().toLowerCase()
+    );
+    if (!choice.ok) {
+      console.warn('[TranslationProvider] rejected admin selection:', choice.error);
+      return res.redirect(
+        303,
+        `/admin/translation-provider?error=${encodeURIComponent(choice.error)}`
+      );
+    }
+
+    try {
+      await saveStoredProvider(firestoreDb, choice.provider.id);
+      void runTranslationProbe();
+      logAdminAuthEvent(req, 'translation_provider_update', 'success');
+      console.log('[TranslationProvider] updated by admin:', choice.provider.id);
+      return res.redirect(303, '/admin/translation-provider?saved=1');
+    } catch (err) {
+      console.error('[TranslationProvider] save failed:', err.message);
+      return res.redirect(303, '/admin/translation-provider?error=save_failed');
     }
   }
 );
