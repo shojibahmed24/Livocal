@@ -29,6 +29,7 @@ import 'package:livocal/shared/utils/app_localizations.dart';
 import 'firebase_options.dart';
 
 import 'package:livocal/features/calls/services/gemini_live_translator.dart';
+import 'package:livocal/features/calls/services/translation_capabilities.dart';
 import 'package:livocal/features/freelancer/services/reminder_router.dart';
 import 'package:livocal/features/freelancer/services/reminder_service.dart';
 import 'package:livocal/features/settings/services/block_service.dart';
@@ -146,6 +147,10 @@ Future<void> _bootstrapDeferred() async {
     _safeBootstrap(GeminiLiveTranslator.initSecureStorage, 'secure storage'),
     _safeBootstrap(AppVersion.load, 'app version'),
     _safeBootstrap(DeviceStorage.init, 'device storage'),
+    _safeBootstrap(
+      TranslationCapabilities.instance.init,
+      'translation capabilities',
+    ),
   ]);
 
   // App-scoped Play purchase recovery: verifies and consumes purchases even

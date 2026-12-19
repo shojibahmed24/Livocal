@@ -102,6 +102,9 @@ class AppConfig {
 
   static String get translateUrl => '$relayHttpBaseUrl/api/translate';
 
+  static String get translationCapabilitiesUrl =>
+      '$relayHttpBaseUrl/api/translation/capabilities';
+
   static String get callSummaryUrl => '$relayHttpBaseUrl/api/call/summary';
 
   static String get callReviewUrl => '$relayHttpBaseUrl/api/call/review';
