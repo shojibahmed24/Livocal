@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/calls/models/call_language.dart';
 import 'package:livocal/features/calls/repositories/call_repository.dart';
+import 'package:livocal/features/calls/services/call_translation_policy.dart';
+import 'package:livocal/features/calls/services/translation_capabilities.dart';
 import 'package:livocal/features/calls/views/outgoing_call_screen.dart';
 import 'package:livocal/features/calls/views/widgets/spoken_language_gate.dart';
 import 'package:livocal/shared/models/user.dart';
@@ -20,6 +22,8 @@ Future<void> initiateSmartCall(
   required User callee,
   required String calleeDisplayName,
 }) async {
+  await TranslationCapabilities.instance.refresh();
+  if (!context.mounted) return;
   final confirmedMyLang = await ensureSpokenLanguage(context);
   if (!context.mounted || confirmedMyLang == null) return;
 
@@ -55,16 +59,18 @@ Future<void> initiateSmartCall(
   callerLangCode = CallLanguageRegistry.normalizeCode(callerLangCode);
   calleeLangCode = CallLanguageRegistry.normalizeCode(calleeLangCode);
 
-  final canTranslate =
-      CallRepository.isTranslatableLanguage(callerLangCode) &&
-          CallRepository.isTranslatableLanguage(calleeLangCode);
+  final sameLanguage = CallLanguageRegistry.isSameLanguageFamily(
+    callerLangCode,
+    calleeLangCode,
+  );
+  final canTranslate = canTranslatePair(callerLangCode, calleeLangCode);
   final translate = canTranslate &&
       CallRepository.resolveCallTranslation(
         callerLangCode,
         calleeLangCode,
       );
 
-  if (!canTranslate && context.mounted) {
+  if (!sameLanguage && !canTranslate && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(

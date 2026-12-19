@@ -10,6 +10,7 @@ Future<CallLanguage?> showUniversalLanguagePicker(
   required String title,
   required String selectedCode,
   List<CallLanguage>? languages,
+  Set<String> unsupportedCodes = const {},
 }) {
   return showModalBottomSheet<CallLanguage>(
     context: context,
@@ -19,6 +20,7 @@ Future<CallLanguage?> showUniversalLanguagePicker(
       title: title,
       selectedCode: selectedCode,
       languages: languages,
+      unsupportedCodes: unsupportedCodes,
     ),
   );
 }
@@ -27,11 +29,13 @@ class _UniversalLanguagePickerSheet extends StatefulWidget {
   final String title;
   final String selectedCode;
   final List<CallLanguage>? languages;
+  final Set<String> unsupportedCodes;
 
   const _UniversalLanguagePickerSheet({
     required this.title,
     required this.selectedCode,
     this.languages,
+    this.unsupportedCodes = const {},
   });
 
   @override
@@ -223,6 +227,8 @@ class _UniversalLanguagePickerSheetState
                     final lang = filtered[index];
                     final isSelected = lang.code.toLowerCase() ==
                         widget.selectedCode.toLowerCase();
+                    final isUnsupported =
+                        widget.unsupportedCodes.contains(lang.code);
                     return ListTile(
                       onTap: () => Navigator.of(context).pop(lang),
                       leading: Text(
@@ -237,12 +243,33 @@ class _UniversalLanguagePickerSheetState
                               isSelected ? FontWeight.bold : FontWeight.w500,
                         ),
                       ),
-                      subtitle: Text(
-                        lang.region,
-                        style: TextStyle(
-                          color: colorTheme.greyColor,
-                          fontSize: 12,
-                        ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            lang.region,
+                            style: TextStyle(
+                              color: colorTheme.greyColor,
+                              fontSize: 12,
+                            ),
+                          ),
+                          if (isUnsupported)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                AppStrings.get(
+                                  'translationComingSoon',
+                                  langCode,
+                                ),
+                                style: TextStyle(
+                                  color: colorTheme.greenColor,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                       trailing: isSelected
                           ? Icon(Icons.check_circle_rounded,

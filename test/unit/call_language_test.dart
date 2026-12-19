@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:livocal/features/calls/models/call_language.dart';
 import 'package:livocal/features/calls/repositories/call_repository.dart';
+import 'package:livocal/features/calls/services/translation_capabilities.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 
 void main() {
@@ -9,6 +10,17 @@ void main() {
     TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues({});
     await SharedPref.init();
+  });
+
+  setUp(() async {
+    TranslationCapabilities.instance.resetForTests();
+    await SharedPref.instance.remove(CallRepository.prefMyLang);
+    await SharedPref.instance.remove(CallRepository.prefHasExplicitLang);
+    await SharedPref.instance.remove(CallRepository.prefPeerLang);
+  });
+
+  tearDown(() {
+    TranslationCapabilities.instance.resetForTests();
   });
 
   group('CallLanguageRegistry Tests', () {
@@ -22,9 +34,9 @@ void main() {
       expect(en.nativeName, equals('English'));
     });
 
-    test('Supported languages list is not empty and codes are unique', () {
+    test('All languages registry contains 76 languages with unique codes', () {
       const all = CallLanguageRegistry.allLanguages;
-      expect(all, isNotEmpty);
+      expect(all.length, equals(76));
 
       final codes = all.map((l) => l.code).toSet();
       expect(codes.length, equals(all.length));
@@ -39,19 +51,6 @@ void main() {
     test('Language inference falls back to English for unknown names', () {
       final lang = CallRepository.inferPeerLanguageCode('user_456', 'John Doe');
       expect(lang, equals('en'));
-    });
-
-    test('Translatable languages exclude direct-voice-only codes', () {
-      final codes =
-          CallLanguageRegistry.translatableLanguages.map((l) => l.code).toSet();
-      expect(codes.length, equals(72));
-      for (final code in const ['as', 'or', 'ps', 'yo']) {
-        expect(codes.contains(code), isFalse, reason: '$code is direct-only');
-      }
-      expect(
-        codes.length + CallLanguageRegistry.directVoiceOnlyCodes.length,
-        equals(CallLanguageRegistry.allLanguages.length),
-      );
     });
 
     test('Same language family is a direct call, different translates', () {
@@ -80,26 +79,31 @@ void main() {
       expect(CallRepository.getMyLanguageCode(), 'bn');
     });
 
-    test('Unsupported saved languages require setup', () async {
-      await CallRepository.setMyLanguageCode('as', isExplicit: true);
+    test('Explicit unsupported language does not require setup again',
+        () async {
       expect(CallRepository.needsSpokenLanguageSetup(), isTrue);
+
+      await CallRepository.setMyLanguageCode('as', isExplicit: true);
+      expect(CallRepository.hasExplicitLanguage(), isTrue);
+      expect(CallRepository.needsSpokenLanguageSetup(), isFalse);
       expect(CallRepository.isTranslatableLanguage('as'), isFalse);
-      expect(CallRepository.isTranslatableLanguage('bn-IN'), isTrue);
 
       await CallRepository.setMyLanguageCode('bn', isExplicit: true);
       expect(CallRepository.needsSpokenLanguageSetup(), isFalse);
     });
 
-    test('Gemini target codes follow the documented mapping', () {
-      expect(CallLanguageRegistry.fromCode('zh').geminiCode, 'zh-Hans');
-      expect(CallLanguageRegistry.fromCode('zh-TW').geminiCode, 'zh-Hant');
-      expect(CallLanguageRegistry.fromCode('pt').geminiCode, 'pt-BR');
-      expect(CallLanguageRegistry.fromCode('pt-PT').geminiCode, 'pt-PT');
-      expect(CallLanguageRegistry.fromCode('tl').geminiCode, 'fil');
-      expect(CallLanguageRegistry.fromCode('no').geminiCode, 'no');
-      expect(CallLanguageRegistry.fromCode('bn-IN').geminiCode, 'bn');
-      expect(CallLanguageRegistry.fromCode('as').geminiCode, '');
-      expect(CallLanguageRegistry.fromCode('yo').geminiCode, '');
+    test('isTranslatableLanguage follows cached server capabilities', () {
+      TranslationCapabilities.instance
+          .applySupportedCodes(['bn', 'bn-IN', 'en']);
+
+      expect(CallRepository.isTranslatableLanguage('bn'), isTrue);
+      expect(CallRepository.isTranslatableLanguage('bn-IN'), isTrue);
+      expect(CallRepository.isTranslatableLanguage('en'), isTrue);
+      expect(CallRepository.isTranslatableLanguage('hi'), isFalse);
+
+      TranslationCapabilities.instance.resetForTests();
+      expect(CallRepository.isTranslatableLanguage('bn'), isTrue);
+      expect(CallRepository.isTranslatableLanguage('as'), isFalse);
     });
 
     test('Device/legacy aliases resolve to canonical app codes', () {

@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
 import 'package:livocal/features/calls/models/call_language.dart';
 import 'package:livocal/features/calls/repositories/call_repository.dart';
+import 'package:livocal/features/calls/services/translation_capabilities.dart';
 import 'package:livocal/features/calls/views/widgets/language_picker_sheet.dart';
 import 'package:livocal/features/settings/views/change_number_screen.dart';
 import 'package:livocal/features/settings/views/change_password_screen.dart';
@@ -57,11 +58,19 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
   }
 
   Future<void> _changeSpokenLanguage() async {
+    await TranslationCapabilities.instance.refresh();
+    if (!mounted) return;
+    final unsupportedCodes = <String>{
+      for (final language in CallLanguageRegistry.allLanguages)
+        if (!TranslationCapabilities.instance.supports(language.code))
+          language.code,
+    };
     final picked = await showUniversalLanguagePicker(
       context,
       title: AppStrings.tr(ref, 'selectYourSpokenLanguage'),
       selectedCode: CallRepository.getMyLanguageCode(),
-      languages: CallLanguageRegistry.translatableLanguages,
+      languages: CallLanguageRegistry.allLanguages,
+      unsupportedCodes: unsupportedCodes,
     );
     if (picked == null) return;
     final synced = await CallRepository.setMyLanguageCode(

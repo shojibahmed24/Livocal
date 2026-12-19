@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/calls/controllers/call_controller.dart';
+import 'package:livocal/features/calls/models/call_language.dart';
 import 'package:livocal/features/calls/models/call_model.dart';
+import 'package:livocal/features/calls/services/call_translation_policy.dart';
+import 'package:livocal/features/calls/services/translation_capabilities.dart';
 import 'package:livocal/features/calls/views/widgets/call_info_pill.dart';
 import 'package:livocal/features/calls/views/widgets/call_scaffold.dart';
 import 'package:livocal/features/calls/views/widgets/call_setup_sheet.dart';
@@ -29,7 +32,8 @@ class IncomingCallScreen extends ConsumerStatefulWidget {
 class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _pulseController;
-  bool _answerWithTranslation = true;
+  bool _answerWithTranslation = false;
+  bool _translationUnsupportedNoticeShown = false;
   bool _navigated = false;
   bool _ringtoneMuted = false;
 
@@ -41,6 +45,43 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1600),
     )..repeat(reverse: true);
+
+    final activeSession = ref.read(callControllerProvider).activeSession;
+    final sameLanguage = activeSession != null &&
+        CallLanguageRegistry.isSameLanguageFamily(
+          activeSession.callerLangCode,
+          activeSession.myLangCode,
+        );
+    final canTranslate = activeSession != null &&
+        canTranslatePair(
+          activeSession.callerLangCode,
+          activeSession.myLangCode,
+        );
+    _answerWithTranslation =
+        (activeSession?.translationEnabled ?? false) && canTranslate;
+    if (activeSession != null && !sameLanguage && !canTranslate) {
+      _scheduleTranslationUnsupportedNotice();
+    }
+    unawaited(TranslationCapabilities.instance.refresh().then((_) {
+      if (!mounted) return;
+      final session = ref.read(callControllerProvider).activeSession;
+      if (session == null) return;
+      final supported = canTranslatePair(
+        session.callerLangCode,
+        session.myLangCode,
+      );
+      final isSameFamily = CallLanguageRegistry.isSameLanguageFamily(
+        session.callerLangCode,
+        session.myLangCode,
+      );
+      setState(() {
+        _answerWithTranslation =
+            session.translationEnabled && supported;
+      });
+      if (!isSameFamily && !supported) {
+        _scheduleTranslationUnsupportedNotice();
+      }
+    }));
 
     // Rule: foreground -> in-app screen rings; background/locked -> native
     // CallKit rings. Never both. If CallKit is already showing, dismiss it
@@ -55,6 +96,22 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
       final callerId = ref.read(callControllerProvider).activeSession?.callerId;
       unawaited(RingtoneManager().startIncomingRingtone(contactId: callerId));
     }
+  }
+
+  void _scheduleTranslationUnsupportedNotice() {
+    if (_translationUnsupportedNoticeShown) return;
+    _translationUnsupportedNoticeShown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            AppStrings.ctx(context, 'translationNotSupportedForLanguage'),
+          ),
+        ),
+      );
+    });
   }
 
   @override
@@ -147,13 +204,16 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
   }
 
   Future<void> _openSetupSheet() async {
+    final session = ref.read(callControllerProvider).activeSession;
+    final canTranslate = session != null &&
+        canTranslatePair(session.callerLangCode, session.myLangCode);
     await showCallSetupSheet(
       context,
       interactive: false,
       initialTranslationEnabled: _answerWithTranslation,
       onTranslationChanged: (value) {
         if (!mounted) return;
-        setState(() => _answerWithTranslation = value);
+        setState(() => _answerWithTranslation = canTranslate && value);
       },
     );
   }

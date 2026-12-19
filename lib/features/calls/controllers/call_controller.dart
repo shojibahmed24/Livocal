@@ -22,6 +22,8 @@ import 'package:livocal/features/calls/models/call_language.dart';
 import 'package:livocal/features/calls/models/call_model.dart';
 import 'package:livocal/features/calls/repositories/call_repository.dart';
 import 'package:livocal/features/calls/services/call_audio_pipeline.dart';
+import 'package:livocal/features/calls/services/call_translation_policy.dart';
+import 'package:livocal/features/calls/services/translation_capabilities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:livocal/features/calls/services/call_kit_service.dart';
 import 'package:livocal/features/calls/services/ringtone_manager.dart';
@@ -663,6 +665,7 @@ class CallController extends StateNotifier<CallControllerState> {
     required String newMyLang,
     required String newPeerLang,
   }) async {
+    await TranslationCapabilities.instance.refresh();
     final langA = CallLanguageRegistry.fromCode(newMyLang);
     final langB = CallLanguageRegistry.fromCode(newPeerLang);
 
@@ -699,12 +702,17 @@ class CallController extends StateNotifier<CallControllerState> {
       );
     }
 
-    if (langA.code == langB.code) {
-      // Both users speak the same language: disconnect Gemini, switch to original voice!
+    final isSameLanguage = CallLanguageRegistry.isSameLanguageFamily(
+        langA.code, langB.code);
+    final canTranslate = canTranslatePair(newMyLang, newPeerLang);
+
+    if (isSameLanguage) {
+      // Both users speak the same language: disconnect AI translation and
+      // switch to original voice.
       await _geminiTranslator.disconnect();
-      setAudioMode(CallAudioMode.originalOnly);
+      await setAudioMode(CallAudioMode.originalOnly);
       _webrtcClient.setRemoteAudioVolume(1.0);
-    } else if (state.translationEnabled) {
+    } else if (state.translationEnabled && canTranslate) {
       await _ensureTranslationAudio();
       if (!_geminiTranslator.isConnected) {
         await _geminiTranslator.connect(
@@ -720,7 +728,13 @@ class CallController extends StateNotifier<CallControllerState> {
           bidirectional: state.isBidirectionalSingleDevice,
         );
       }
-      setAudioMode(CallAudioMode.translatedOnly);
+      await setAudioMode(CallAudioMode.translatedOnly);
+    } else {
+      // Unsupported pair or translation turned off: stay on direct voice.
+      await _geminiTranslator.disconnect();
+      _webrtcClient.setMicrophoneMute(state.isMuted);
+      _webrtcClient.setRemoteAudioVolume(1.0);
+      await setAudioMode(CallAudioMode.originalOnly);
     }
   }
 
@@ -962,14 +976,17 @@ class CallController extends StateNotifier<CallControllerState> {
       if (state.activeSession?.status == CallStateStatus.connected) {
         final langA = CallLanguageRegistry.fromCode(state.myLangCode);
         final langB = CallLanguageRegistry.fromCode(remotePeerLang);
+        final isSameLanguage = CallLanguageRegistry.isSameLanguageFamily(
+            langA.code, langB.code);
+        final canTranslate = canTranslatePair(state.myLangCode, remotePeerLang);
 
-        if (langA.code == langB.code) {
+        if (isSameLanguage) {
           debugPrint(
-              '[CallController] Bypass activated: Both users speak ${langA.code}. Disconnecting Gemini.');
+              '[CallController] Bypass activated: Both users speak ${langA.code}. Disconnecting translation.');
           _geminiTranslator.disconnect();
           setAudioMode(CallAudioMode.originalOnly);
           _webrtcClient.setRemoteAudioVolume(1.0);
-        } else if (state.translationEnabled) {
+        } else if (state.translationEnabled && canTranslate) {
           if (!_geminiTranslator.isConnected) {
             _geminiTranslator.connect(
               langA: langA,
@@ -985,6 +1002,33 @@ class CallController extends StateNotifier<CallControllerState> {
             );
           }
           setAudioMode(CallAudioMode.translatedOnly);
+        } else {
+          debugPrint(
+              '[CallController] Remote language pair is not translatable; using direct voice.');
+          _geminiTranslator.disconnect();
+          setAudioMode(CallAudioMode.originalOnly);
+          _webrtcClient.setRemoteAudioVolume(1.0);
+          _webrtcClient.setMicrophoneMute(state.isMuted);
+          if (!isSameLanguage) {
+            final noticeBubble = LiveTranscriptEntry(
+              id: DateTime.now().millisecondsSinceEpoch.toString(),
+              speakerId: 'system',
+              speakerName: 'Direct Voice Call',
+              isSelf: false,
+              sourceLangCode: langA.code,
+              targetLangCode: langB.code,
+              originalText:
+                  'AI translation is not available for this language pair yet. Continuing with direct WebRTC voice.',
+              translatedText: AppStrings.get(
+                'translationNotSupportedForLanguage',
+                _currentAppLang,
+              ),
+              timestamp: DateTime.now(),
+            );
+            state = state.copyWith(
+              transcripts: [...state.transcripts, noticeBubble],
+            );
+          }
         }
       }
     }
@@ -1021,6 +1065,7 @@ class CallController extends StateNotifier<CallControllerState> {
     required String callerAvatar,
     required String callerPhone,
     required String callerLangCode,
+    required bool translationEnabled,
     String? callId,
   }) {
     // A fresh incoming call must always be able to replace the incoming screen
@@ -1039,7 +1084,11 @@ class CallController extends StateNotifier<CallControllerState> {
       calleePhone: self.phone.getFormattedNumber(),
       callerLangCode: callerLangCode,
       calleeLangCode: state.myLangCode,
-      translationEnabled: true,
+      translationEnabled: translationEnabled &&
+          !CallLanguageRegistry.isSameLanguageFamily(
+            callerLangCode,
+            state.myLangCode,
+          ),
       status: CallStateStatus.ringing,
       isIncoming: true,
       createdAt: DateTime.now(),
@@ -1175,7 +1224,14 @@ class CallController extends StateNotifier<CallControllerState> {
     _callTimeoutTimer?.cancel();
     _callTimeoutTimer = null;
 
-    final enableTrans = withTranslation ?? state.translationEnabled;
+    await TranslationCapabilities.instance.refresh();
+    final enableTrans = (withTranslation ?? state.translationEnabled) &&
+        canTranslatePair(
+          state.myLangCode,
+          current.isIncoming
+              ? current.callerLangCode
+              : current.calleeLangCode,
+        );
     final connectedSession = current.copyWith(
       status: CallStateStatus.connected,
       translationEnabled: enableTrans,
@@ -1460,13 +1516,18 @@ class CallController extends StateNotifier<CallControllerState> {
       state = state.copyWith(elapsedSeconds: actualElapsed);
     });
 
-    final hasGeminiKey = GeminiLiveTranslator.getSavedApiKey().isNotEmpty;
-    final hasRelay = GeminiLiveTranslator.getSavedRelayUrl().isNotEmpty;
-    final hasTranslationEngine = hasGeminiKey || hasRelay;
+    // Refresh capabilities at call start, then gate translation on the active
+    // provider's supported languages. Best-effort: cached values remain usable.
+    await TranslationCapabilities.instance.refresh();
     final isSameLanguage = CallLanguageRegistry.isSameLanguageFamily(
         state.myLangCode, state.peerLangCode);
-    final shouldTranslate =
-        state.translationEnabled && !isSameLanguage && hasTranslationEngine;
+    final shouldTranslate = shouldTranslateCall(
+      requested: state.translationEnabled,
+      myLang: state.myLangCode,
+      peerLang: state.peerLangCode,
+    );
+    final isLanguageUnsupported =
+        !isSameLanguage && !canTranslatePair(state.myLangCode, state.peerLangCode);
 
     if (!shouldTranslate) {
       // 100% Direct P2P Audio Call - WebRTC handles native mic & speaker with hardware AEC
@@ -1478,16 +1539,16 @@ class CallController extends StateNotifier<CallControllerState> {
         speakerId: 'system',
         speakerName: isSameLanguage
             ? 'Direct Voice Call'
-            : (!hasTranslationEngine
-                ? 'Direct Call (Relay/API Key Not Set)'
+            : (isLanguageUnsupported
+                ? 'Direct Call (AI Translation Coming Soon)'
                 : 'Direct Call (Translation Off)'),
         isSelf: false,
         sourceLangCode: myLang.code,
         targetLangCode: peerLang.code,
         originalText: isSameLanguage
             ? '📞 Direct Voice Call Active: Both participants speak ${myLang.nativeName} (${myLang.englishName}). WebRTC audio streaming directly with zero AI translation.'
-            : (!hasGeminiKey
-                ? '📞 Direct Voice Call Active: Gemini API key not configured yet. Calling directly over WebRTC voice with zero delay.'
+            : (isLanguageUnsupported
+                ? '📞 Direct Voice Call Active: AI translation is not available for this language pair yet. Calling directly over WebRTC voice with zero delay.'
                 : '📞 Direct Voice Call Active: AI translation is turned off. Direct WebRTC audio active.'),
         translatedText: isSameLanguage
             ? AppStrings.get(
@@ -1495,10 +1556,15 @@ class CallController extends StateNotifier<CallControllerState> {
                 _currentAppLang,
                 args: {'lang': myLang.nativeName},
               )
-            : AppStrings.get(
-                'directVoiceCallActiveNotice',
-                _currentAppLang,
-              ),
+            : (isLanguageUnsupported
+                ? AppStrings.get(
+                    'translationNotSupportedForLanguage',
+                    _currentAppLang,
+                  )
+                : AppStrings.get(
+                    'directVoiceCallActiveNotice',
+                    _currentAppLang,
+                  )),
         timestamp: DateTime.now(),
       );
 
@@ -1506,7 +1572,7 @@ class CallController extends StateNotifier<CallControllerState> {
         geminiState: GeminiLiveState.ready,
         audioMode: CallAudioMode.originalOnly,
         transcripts: [directBubble],
-        hasApiKey: hasGeminiKey,
+        hasApiKey: GeminiLiveTranslator.getSavedApiKey().isNotEmpty,
       );
       return;
     }
@@ -1528,16 +1594,17 @@ class CallController extends StateNotifier<CallControllerState> {
       _webrtcClient.setMicrophoneMute(state.isMuted);
     }
 
-    // 3. Connect Gemini Live WebSocket Engine for (myLanguage <-> peerLanguage)
+    // 3. Connect the live translation WebSocket relay for (myLanguage <-> peerLanguage)
     _geminiStateSub = _geminiTranslator.stateStream.listen((gState) {
       _audioPipeline.setAiSpeakingState(gState == GeminiLiveState.speaking);
       state = state.copyWith(geminiState: gState);
 
       final isCallConnected =
           state.activeSession?.status == CallStateStatus.connected;
+      final languageUnsupported = _geminiTranslator.isLanguageUnsupported;
 
       if (gState == GeminiLiveState.error &&
-          _geminiTranslator.isLanguageUnsupported &&
+          languageUnsupported &&
           state.translationEnabled) {
         state = state.copyWith(translationEnabled: false);
       }
@@ -1563,6 +1630,8 @@ class CallController extends StateNotifier<CallControllerState> {
                     (last.id.startsWith('reconnecting_') &&
                         gState == GeminiLiveState.connecting));
             if (!hasRecentFallback) {
+              final showComingSoon = languageUnsupported &&
+                  gState != GeminiLiveState.connecting;
               final fallbackBubble = LiveTranscriptEntry(
                 id: (gState == GeminiLiveState.connecting)
                     ? 'reconnecting_${DateTime.now().millisecondsSinceEpoch}'
@@ -1570,15 +1639,26 @@ class CallController extends StateNotifier<CallControllerState> {
                 speakerId: 'system',
                 speakerName: (gState == GeminiLiveState.connecting)
                     ? 'AI Reconnecting — Direct Voice Active'
-                    : 'AI Offline — Direct Voice Active',
+                    : (showComingSoon
+                        ? 'Direct Call (AI Translation Coming Soon)'
+                        : 'AI Offline — Direct Voice Active'),
                 isSelf: false,
                 sourceLangCode: myLang.code,
                 targetLangCode: peerLang.code,
                 originalText: (gState == GeminiLiveState.connecting)
                     ? 'AI Interpreter reconnecting. Switched to direct WebRTC voice.'
-                    : 'AI Interpreter unavailable. Connected via direct WebRTC voice.',
-                translatedText: AppStrings.get(
-                    'aiUnavailableDirectFallback', _currentAppLang),
+                    : (showComingSoon
+                        ? 'AI translation is not available for this language pair yet. Connected via direct WebRTC voice.'
+                        : 'AI Interpreter unavailable. Connected via direct WebRTC voice.'),
+                translatedText: showComingSoon
+                    ? AppStrings.get(
+                        'translationNotSupportedForLanguage',
+                        _currentAppLang,
+                      )
+                    : AppStrings.get(
+                        'aiUnavailableDirectFallback',
+                        _currentAppLang,
+                      ),
                 timestamp: DateTime.now(),
               );
               state = state.copyWith(
@@ -1746,7 +1826,7 @@ class CallController extends StateNotifier<CallControllerState> {
 
     if (!connectedWs) {
       debugPrint(
-          '[CallController] Gemini connection failed/missing key. Falling back to direct WebRTC audio.');
+          '[CallController] Live translation relay connection failed. Falling back to direct WebRTC audio.');
       _webrtcClient.setMicrophoneMute(state.isMuted);
       _webrtcClient.setRemoteAudioVolume(1.0);
       setAudioMode(CallAudioMode.originalOnly);
@@ -1760,7 +1840,7 @@ class CallController extends StateNotifier<CallControllerState> {
           sourceLangCode: myLang.code,
           targetLangCode: peerLang.code,
           originalText:
-              'AI Interpreter unavailable (missing key/relay). Connected via direct WebRTC voice.',
+              'AI Interpreter unavailable. Connected via direct WebRTC voice.',
           translatedText:
               AppStrings.get('aiUnavailableDirectFallback', _currentAppLang),
           timestamp: DateTime.now(),

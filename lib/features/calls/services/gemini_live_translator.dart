@@ -294,20 +294,12 @@ CRITICAL OPERATING RULES:
     required CallLanguage langA,
     required CallLanguage langB,
     bool bidirectional = true,
-    bool forceDirect = false,
     String? callId,
     bool isReconnect = false,
   }) async {
     _langA = langA;
     _langB = langB;
     _bidirectionalMode = bidirectional;
-    if (_langB.geminiCode.isEmpty) {
-      debugPrint(
-          '[GeminiLiveTranslator] No Gemini target for ${_langB.code}; '
-          'translation unavailable.');
-      _stateController.add(GeminiLiveState.error);
-      return false;
-    }
     if (callId != null && callId.isNotEmpty) {
       _callId = callId;
     }
@@ -331,143 +323,44 @@ CRITICAL OPERATING RULES:
     final modelId = getSavedModelId();
     final voiceName = getSavedVoiceName();
     final relayUrl = getSavedRelayUrl();
-    final apiKey = getSavedApiKey();
     final appCheckToken = await AppCheckService.token();
 
-    // 1. Try Backend Relay Server first (Zero-Trust Architecture) unless forced direct
-    if (!forceDirect && relayUrl.isNotEmpty) {
-      try {
-        debugPrint('Connecting to Gemini Live Backend Relay: $relayUrl');
-        final idToken = await getAuthToken();
-        final headers = <String, dynamic>{
-          if (idToken != null) 'Authorization': 'Bearer $idToken',
-        };
-        _ws = await WebSocket.connect(
-          relayUrl,
-          headers: headers,
-        ).timeout(
-          // Render free instances can cold-start in ~10-30s. A 4s timeout made
-          // the first translated call fail, so allow more time for the relay
-          // to wake up before falling back to the direct Gemini endpoint.
-          const Duration(seconds: 15),
-        );
-        _ws!.pingInterval = const Duration(seconds: 15);
-        _isConnected = true;
-        _isUsingRelay = true;
-        // Start pinging immediately: if the relay is slow to send 'ready',
-        // the proxy can otherwise drop the idle socket before we ever arm it.
-        _startHeartbeat();
-
-        _wsSubscription = _ws!.listen(
-          _handleServerFrame,
-          onError: (err) {
-            debugPrint('Gemini Relay WS Error: $err');
-            if (!_disposed && !_isExplicitDisconnect) {
-              _triggerReconnect();
-            }
-          },
-          onDone: () {
-            _isConnected = false;
-            _setupCompleted = false;
-            final code = _ws?.closeCode;
-            debugPrint('Relay WS closed (code: $code)');
-            if (!_disposed && !_isExplicitDisconnect) {
-              if (code == 4402) {
-                debugPrint(
-                    '[GeminiLiveTranslator] Relay closed with code 4402 (MINUTES_EXHAUSTED / INSUFFICIENT_BALANCE)');
-                _emitExhausted();
-                _stateController.add(GeminiLiveState.disconnected);
-              } else if (code == 4403) {
-                debugPrint(
-                    '[GeminiLiveTranslator] Relay rejected with code 4403 (MISSING_API_KEY)');
-                _stateController.add(GeminiLiveState.error);
-                if (apiKey.isNotEmpty) {
-                  debugPrint(
-                      'Attempting auto-fallback to direct Gemini endpoint with saved API key');
-                  connect(
-                      langA: _langA,
-                      langB: _langB,
-                      forceDirect: true,
-                      callId: _callId);
-                  return;
-                }
-              } else if (code == 1000 ||
-                  code == 4408 ||
-                  code == 4409 ||
-                  code == 4429) {
-                // Clean end, duration cap, multi-device eviction or global
-                // session cap: reconnect would bypass the limit.
-                _stateController.add(GeminiLiveState.disconnected);
-              } else {
-                _triggerReconnect();
-              }
-            }
-          },
-        );
-
-        // Send setup handshake to Backend Relay with verified user token
-        final setupPayload = {
-          'type': 'setup',
-          if (idToken != null) 'token': idToken,
-          if (appCheckToken != null && appCheckToken.isNotEmpty)
-            'appCheckToken': appCheckToken,
-          if (_callId != null && _callId!.isNotEmpty) 'callId': _callId,
-          'model': modelId,
-          'voice': voiceName,
-          'autoDetect': true,
-          'langA': {
-            'code': _langA.code,
-            'englishName': _langA.englishName,
-            'nativeName': _langA.nativeName,
-            'speechStyleHint': _langA.speechStyleHint,
-          },
-          'langB': {
-            'code': _langB.code,
-            'englishName': _langB.englishName,
-            'nativeName': _langB.nativeName,
-            'speechStyleHint': _langB.speechStyleHint,
-          },
-        };
-
-        _ws!.add(jsonEncode(setupPayload));
-        debugPrint('Sent setup handshake to Backend Relay');
-        return true;
-      } catch (relayErr) {
-        debugPrint('Backend Relay connection attempt failed: $relayErr');
-        // If relay failed and no direct API key is set, set error state
-        if (apiKey.isEmpty) {
-          if (!isReconnect) {
-            _stateController.add(GeminiLiveState.error);
-          }
-          return false;
-        }
-      }
-    }
-
-    // 2. Direct Fallback to Google Live endpoint if API key exists locally
-    if (apiKey.isEmpty) {
+    // The backend relay is the only live translation transport. It enforces
+    // the active provider, supported languages and billing before any
+    // upstream session starts.
+    if (relayUrl.isEmpty) {
+      debugPrint('[GeminiLiveTranslator] Relay URL is not configured.');
       if (!isReconnect) {
         _stateController.add(GeminiLiveState.error);
       }
       return false;
     }
 
-    _isUsingRelay = false;
-    final uriV1Beta = Uri.parse(
-      'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$apiKey',
-    );
-
     try {
-      _ws = await WebSocket.connect(uriV1Beta.toString()).timeout(
-        const Duration(seconds: 8),
+      debugPrint('Connecting to Live Translation Backend Relay: $relayUrl');
+      final idToken = await getAuthToken();
+      final headers = <String, dynamic>{
+        if (idToken != null) 'Authorization': 'Bearer $idToken',
+      };
+      _ws = await WebSocket.connect(
+        relayUrl,
+        headers: headers,
+      ).timeout(
+        // Render free instances can cold-start in ~10-30s. Allow extra time
+        // for the relay to wake up before giving up on translation.
+        const Duration(seconds: 15),
       );
       _ws!.pingInterval = const Duration(seconds: 15);
       _isConnected = true;
+      _isUsingRelay = true;
+      // Start pinging immediately: if the relay is slow to send 'ready',
+      // the proxy can otherwise drop the idle socket before we ever arm it.
+      _startHeartbeat();
 
       _wsSubscription = _ws!.listen(
         _handleServerFrame,
         onError: (err) {
-          debugPrint('Gemini Live WS Error: $err');
+          debugPrint('Relay WS Error: $err');
           if (!_disposed && !_isExplicitDisconnect) {
             _triggerReconnect();
           }
@@ -476,8 +369,23 @@ CRITICAL OPERATING RULES:
           _isConnected = false;
           _setupCompleted = false;
           final code = _ws?.closeCode;
+          debugPrint('Relay WS closed (code: $code)');
           if (!_disposed && !_isExplicitDisconnect) {
-            if (code == 1000) {
+            if (code == 4402) {
+              debugPrint(
+                  '[GeminiLiveTranslator] Relay closed with code 4402 (MINUTES_EXHAUSTED / INSUFFICIENT_BALANCE)');
+              _emitExhausted();
+              _stateController.add(GeminiLiveState.disconnected);
+            } else if (code == 4403) {
+              debugPrint(
+                  '[GeminiLiveTranslator] Relay rejected connection with code 4403');
+              _stateController.add(GeminiLiveState.error);
+            } else if (code == 1000 ||
+                code == 4408 ||
+                code == 4409 ||
+                code == 4429) {
+              // Clean end, duration cap, multi-device eviction or global
+              // session cap: reconnect would bypass the limit.
               _stateController.add(GeminiLiveState.disconnected);
             } else {
               _triggerReconnect();
@@ -486,46 +394,35 @@ CRITICAL OPERATING RULES:
         },
       );
 
-      // Send setup frame
+      // Send setup handshake to Backend Relay with verified user token
       final setupPayload = {
-        'setup': {
-          'model': modelId,
-          'generationConfig': {
-            'responseModalities': ['AUDIO'],
-            'translationConfig': {
-              'targetLanguageCode': _langB.geminiCode,
-              'echoTargetLanguage': true,
-            },
-            'speechConfig': {
-              'voiceConfig': {
-                'prebuiltVoiceConfig': {
-                  'voiceName': (voiceName == 'Sularis'
-                      ? 'Autonoe'
-                      : (voiceName == 'Perseus' ? 'Umbriel' : voiceName)),
-                },
-              },
-            },
-          },
-          'systemInstruction': {
-            'parts': [
-              {
-                'text': buildUniversalInterpreterPrompt(
-                  langA: _langA,
-                  langB: _langB,
-                  bidirectional: _bidirectionalMode,
-                ),
-              },
-            ],
-          },
-          'inputAudioTranscription': {},
-          'outputAudioTranscription': {},
+        'type': 'setup',
+        if (idToken != null) 'token': idToken,
+        if (appCheckToken != null && appCheckToken.isNotEmpty)
+          'appCheckToken': appCheckToken,
+        if (_callId != null && _callId!.isNotEmpty) 'callId': _callId,
+        'model': modelId,
+        'voice': voiceName,
+        'autoDetect': true,
+        'langA': {
+          'code': _langA.code,
+          'englishName': _langA.englishName,
+          'nativeName': _langA.nativeName,
+          'speechStyleHint': _langA.speechStyleHint,
+        },
+        'langB': {
+          'code': _langB.code,
+          'englishName': _langB.englishName,
+          'nativeName': _langB.nativeName,
+          'speechStyleHint': _langB.speechStyleHint,
         },
       };
 
       _ws!.add(jsonEncode(setupPayload));
+      debugPrint('Sent setup handshake to Backend Relay');
       return true;
-    } catch (e) {
-      debugPrint('Failed to connect Gemini Live WS: $e');
+    } catch (relayErr) {
+      debugPrint('Backend Relay connection attempt failed: $relayErr');
       _isConnected = false;
       if (!isReconnect) {
         _stateController.add(GeminiLiveState.error);
@@ -784,7 +681,10 @@ CRITICAL OPERATING RULES:
           return;
         } else if (eventType == 'error') {
           final errCode = data['code']?.toString();
-          if (errCode == 'LANG_UNSUPPORTED') _langUnsupported = true;
+          if (errCode == 'LANG_UNSUPPORTED' ||
+              errCode == 'TRANSLATION_UNAVAILABLE') {
+            _langUnsupported = true;
+          }
           debugPrint(
               'Backend Relay Error: ${data['message']} (code: $errCode)');
           if (errCode == 'MINUTES_EXHAUSTED' ||
@@ -792,25 +692,6 @@ CRITICAL OPERATING RULES:
             _emitExhausted();
           }
           _stateController.add(GeminiLiveState.error);
-          if (errCode == 'MISSING_API_KEY') {
-            final savedKey = getSavedApiKey();
-            if (savedKey.isNotEmpty) {
-              debugPrint(
-                  'MISSING_API_KEY received: falling back to direct API key');
-              _wsSubscription?.cancel();
-              _wsSubscription = null;
-              try {
-                _ws?.close();
-              } catch (_) {}
-              _ws = null;
-              connect(
-                  langA: _langA,
-                  langB: _langB,
-                  bidirectional: _bidirectionalMode,
-                  forceDirect: true,
-                  callId: _callId);
-            }
-          }
           return;
         }
       }

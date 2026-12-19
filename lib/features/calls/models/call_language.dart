@@ -24,45 +24,6 @@ class CallLanguage {
   String get shortBadge => '$flagEmoji $nativeName';
   String get codeUpper => code.toUpperCase();
 
-  /// Exact BCP-47 target Gemini 4 Live Translate expects, or '' when the
-  /// language has no translation target (direct-voice only).
-  String get geminiCode {
-    final lower = code.toLowerCase();
-    if (CallLanguageRegistry.directVoiceOnlyCodes.contains(lower)) {
-      return '';
-    }
-    switch (lower) {
-      case 'zh':
-      case 'zh-hans':
-      case 'zh-cn':
-      case 'zh-sg':
-        return 'zh-Hans';
-      case 'zh-tw':
-      case 'zh-hant':
-      case 'zh-hk':
-        return 'zh-Hant';
-      case 'pt':
-      case 'pt-br':
-        return 'pt-BR';
-      case 'pt-pt':
-        return 'pt-PT';
-      case 'tl':
-      case 'fil':
-        return 'fil';
-      case 'no':
-      case 'nb':
-        return 'no';
-      case 'he':
-      case 'iw':
-        return 'he';
-    }
-    final base = lower.split('-').first;
-    if (base == 'bn') return 'bn';
-    if (base == 'en') return 'en';
-    if (base == 'es') return 'es';
-    return base;
-  }
-
   Map<String, dynamic> toMap() => {
         'code': code,
         'bcp47': bcp47,
@@ -75,7 +36,7 @@ class CallLanguage {
       };
 }
 
-/// Universal Registry of all languages supported by Gemini Live Native Audio / Translation.
+/// Universal Registry of all languages available for Livocal voice calls.
 /// Supports N x N Any-to-Any Language Pairing (any language can be paired with any other language).
 class CallLanguageRegistry {
   static const List<CallLanguage> allLanguages = [
@@ -756,7 +717,7 @@ class CallLanguageRegistry {
       region: 'Africa',
       speechStyleHint: 'natural conversational Afrikaans',
     ),
-    // --- Additional Gemini Live Translate languages ---
+    // --- Additional languages ---
     CallLanguage(
       code: 'jv',
       bcp47: 'jv-ID',
@@ -798,11 +759,6 @@ class CallLanguageRegistry {
   static List<CallLanguage> get popularLanguages =>
       allLanguages.where((l) => l.isPopular).toList();
 
-  /// Languages Gemini 4 Live Translate cannot target yet. They remain
-  /// available for direct voice calls but must not be offered as translated
-  /// call languages.
-  static const Set<String> directVoiceOnlyCodes = {'as', 'or', 'ps', 'yo'};
-
   /// Device/legacy aliases -> the registry's canonical app code.
   static const Map<String, String> _codeAliases = {
     'fil': 'tl',
@@ -832,11 +788,6 @@ class CallLanguageRegistry {
         _codeAliases[lower.split('-').first] ??
         raw;
   }
-
-  /// The 72 languages that can be used for automatic AI translation.
-  static List<CallLanguage> get translatableLanguages => allLanguages
-      .where((language) => !directVoiceOnlyCodes.contains(language.code))
-      .toList();
 
   static CallLanguage fromCode(String? code) {
     final normalized = normalizeCode(code);

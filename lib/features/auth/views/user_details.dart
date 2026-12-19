@@ -1,5 +1,6 @@
 import 'package:livocal/features/calls/repositories/call_repository.dart';
 import 'package:livocal/features/calls/models/call_language.dart';
+import 'package:livocal/features/calls/services/translation_capabilities.dart';
 import 'package:livocal/features/calls/views/widgets/language_picker_sheet.dart';
 import 'package:livocal/theme/app_colors.dart';
 import 'dart:async';
@@ -48,12 +49,20 @@ class _UserProfileCreationPageState
   bool _languageConfirmed = CallRepository.hasExplicitLanguage();
 
   Future<void> _openSpokenLanguagePicker() async {
+    await TranslationCapabilities.instance.refresh();
+    if (!mounted) return;
     final currentCode = CallRepository.getMyLanguageCode();
+    final unsupportedCodes = <String>{
+      for (final language in CallLanguageRegistry.allLanguages)
+        if (!TranslationCapabilities.instance.supports(language.code))
+          language.code,
+    };
     final picked = await showUniversalLanguagePicker(
       context,
       title: AppStrings.tr(ref, 'selectYourSpokenLanguage'),
       selectedCode: currentCode,
-      languages: CallLanguageRegistry.translatableLanguages,
+      languages: CallLanguageRegistry.allLanguages,
+      unsupportedCodes: unsupportedCodes,
     );
     if (picked == null) return;
     final synced = await CallRepository.setMyLanguageCode(

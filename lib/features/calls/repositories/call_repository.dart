@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/calls/models/call_language.dart';
 import 'package:livocal/features/calls/models/call_model.dart';
+import 'package:livocal/features/calls/services/translation_capabilities.dart';
 import 'package:livocal/shared/utils/phone_normalizer.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 
@@ -54,25 +55,12 @@ class CallRepository {
     );
   }
 
-  /// True when the code has a Gemini Live Translate target.
-  static bool isTranslatableLanguage(String code) {
-    final normalized = CallLanguageRegistry.normalizeCode(code).toLowerCase();
-    if (normalized.isEmpty) return false;
-    final base = normalized.split('-').first;
-    return CallLanguageRegistry.translatableLanguages.any(
-      (language) =>
-          language.code.toLowerCase() == normalized ||
-          language.bcp47.toLowerCase() == normalized ||
-          language.code.toLowerCase() == base ||
-          language.bcp47.toLowerCase() == base,
-    );
-  }
+  /// True when the active translation provider supports [code].
+  static bool isTranslatableLanguage(String code) =>
+      TranslationCapabilities.instance.supports(code);
 
-  /// Existing users must confirm a supported spoken language before a call.
-  static bool needsSpokenLanguageSetup() {
-    if (!hasExplicitLanguage()) return true;
-    return !isTranslatableLanguage(getMyLanguageCode());
-  }
+  /// Existing users must confirm a spoken language before a call.
+  static bool needsSpokenLanguageSetup() => !hasExplicitLanguage();
 
   static Future<bool> setMyLanguageCode(String code,
       {bool isExplicit = true}) async {

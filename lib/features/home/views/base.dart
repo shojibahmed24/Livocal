@@ -359,6 +359,7 @@ class _HomePageState extends ConsumerState<HomePage>
             callerAvatar: incomingSession.callerAvatar,
             callerPhone: incomingSession.callerPhone,
             callerLangCode: incomingSession.callerLangCode,
+            translationEnabled: incomingSession.translationEnabled,
             callId: incomingSession.callId,
           );
       if (!mounted) return;

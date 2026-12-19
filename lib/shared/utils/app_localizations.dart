@@ -49,7 +49,7 @@ class AppStrings {
       'appDatabaseIsar': "• App Database (Isar): ",
       'appInfo': "App info",
       'appInfoDesc':
-          "Real-Time AI Voice Translation & Secure Messaging powered by WebRTC, Gemini Multimodal Live API, and Flutter.",
+          "Real-Time AI Voice Translation & Secure Messaging powered by WebRTC, live AI, and Flutter.",
       'appLanguage': "App language",
       'appLanguageSub': "English, বাংলা, हिन्दी, العربية...",
       'biometricCancelled': "Biometric verification cancelled.",
@@ -149,13 +149,13 @@ class AppStrings {
       'enterValid6DigitPin': "Please enter a valid 6-digit PIN",
       'everyone': "Everyone",
       'faqApiKeyA':
-          "Go to Settings > Gemini Live Voice Translation. You can enter your personal Gemini API key from Google AI Studio, select your preferred voice (Puck, Charon, Kore, Fenrir, Aoede), and save securely.",
-      'faqApiKeyQ': "How do I configure my Gemini API Key?",
+          "Live AI voice translation is set up automatically by Livocal. Choose your spoken language in Settings; no personal API key is needed.",
+      'faqApiKeyQ': "How do I set up AI voice translation?",
       'faqContactsA':
           "Tap the floating action button on the home screen to open Contacts. You can tap any contact registered on Livocal to chat or call immediately, or tap \"Invite\" to send an SMS invitation.",
       'faqContactsQ': "How do I add or invite contacts?",
       'faqLiveTranslationA':
-          "During a voice call, Livocal streams raw audio via WebRTC. When AI translation is toggled on, speech is streamed to the Gemini Multimodal Live API which translates bidirectional speech with sub-second latency.",
+          "During a voice call, Livocal streams audio via WebRTC. When AI translation is on, the live translation provider configured by Livocal translates speech in real time with sub-second latency.",
       'faqLiveTranslationQ': "How does Real-Time AI Live Translation work?",
       'faqSecurityA':
           "Yes! All WebRTC audio streams use DTLS-SRTP encryption, and all chat messages are authenticated with zero-trust Firestore security rules.",
@@ -331,7 +331,7 @@ class AppStrings {
           "Select which voice persona speaks translated speech to you during live phone and VoIP calls.",
       'livocalContact': "Livocal Contact",
       'privacyPrinciplesBody':
-          "Livocal values your privacy:\n\n1. Private Encryption: Your 1-on-1 calls and messages are strictly protected.\n\n2. Gemini Live Translation: Voice streams are processed in ephemeral secure memory during active calls and are never stored or trained on.\n\n3. Zero Phonebook Harvesting: Contact matching occurs via cryptographic hash lookups without uploading your unhashed address book.",
+          "Livocal values your privacy:\n\n1. Private Encryption: Your 1-on-1 calls and messages are strictly protected.\n\n2. AI Live Translation: Voice streams are processed in ephemeral secure memory during active calls by the live translation provider configured by Livocal (Google Live Translate or Palabra.ai) and are never stored or trained on.\n\n3. Zero Phonebook Harvesting: Contact matching occurs via cryptographic hash lookups without uploading your unhashed address book.",
       'selectedVoice': "Selected Voice",
       'shareQrInviteText':
           "Connect with me on Livocal: {link}\nDownload the app to chat and make live translated voice calls!",
@@ -350,7 +350,7 @@ class AppStrings {
       'translationRateNotice': "AI translation 1 min/min • Free local calls",
       'recharge': "Recharge",
       'rechargePlus': "+ Recharge",
-      'geminiLiveVoiceTranslation': "Gemini 3.5 Live Voice Translation",
+      'geminiLiveVoiceTranslation': "AI Live Voice Translation",
       'universalLanguagePairSub':
           "{count}+ Languages • Universal Any-to-Any Pair",
       'myLanguageLabel': "MY LANGUAGE (SPEAK & HEAR)",
@@ -379,7 +379,7 @@ class AppStrings {
           "Paid balance never expires (Lifetime validity)",
       'sameLanguageFreeRule':
           "🗣️ Same language local calls 100% free (No minutes deducted)",
-      'geminiAiRateRule': "🤖 Gemini 3.5 Live AI translated calls: 1 min/min",
+      'geminiAiRateRule': "🤖 AI Live translated calls: 1 min/min",
       'selectMinutePack': "Select Minute Pack",
       'starterPackTitle': "Starter Pack (60 Mins)",
       'starterPackDesc':
@@ -779,7 +779,7 @@ class AppStrings {
       'callStatusBusy': "User busy",
       'callStatusNoAnswer': "No answer",
       'callBadgeDirect': "Free direct call • DTLS-SRTP",
-      'callBadgeTranslated': "AI translated call • Gemini Live",
+      'callBadgeTranslated': "AI translated call • Live AI",
       'callChipFree': "Free direct call",
       'callChipAiOn': "AI translation ON",
       'notifRationaleBody':
@@ -868,7 +868,7 @@ class AppStrings {
       'noAnswer': "No answer",
       'talkedFor': "Talked for {duration}",
       'languagesSupported':
-          "{count}+ Gemini Live Languages Supported (Any-to-Any)",
+          "{count}+ AI Live Languages Supported (Any-to-Any)",
       'popularLanguages': "POPULAR LANGUAGES",
       'aiInterpreterVoicePreferences': "AI Interpreter Voice & Preferences",
       'aiVoicePrefsDesc':
@@ -905,14 +905,14 @@ class AppStrings {
       'encryptionDesc':
           "Messages and calls use secure TLS/SRTP transport and ephemeral translation",
       'reportContactName': "Report {name}",
-      'geminiAiLiveTranslation': "Gemini AI Live Translation",
+      'geminiAiLiveTranslation': "Live AI Translation",
       'startTranslatedVoiceCall': "Start Translated Voice Call",
       'reportForwardWarning':
           "The last 5 messages from this contact will be forwarded to Livocal for security review. The contact will not be notified.",
       'reasonForReport': "Reason for report:",
       'blockContactClearMessages': "Block contact and clear messages",
       'inChatAiTranslation': "In-Chat AI Live Translation",
-      'poweredByGeminiFor': "Powered by Gemini Live API for {name}",
+      'poweredByGeminiFor': "Powered by live AI translation for {name}",
       'languagePreferences': "Language Preferences",
       'myLanguage': "My Language",
       'autoTranslateIncoming': "Auto-translate incoming messages",
@@ -946,7 +946,7 @@ class AppStrings {
       'welcomeTitle1': "Welcome to Livocal",
       'welcomeDesc1':
           "Ultra-fast, private messaging and crystal-clear voice communication engineered for seamless daily connectivity.",
-      'welcomeBadge2': "GEMINI LIVE AI",
+      'welcomeBadge2': "AI LIVE TRANSLATION",
       'welcomeTitle2': "Real-Time Voice Translation",
       'welcomeDesc2':
           "Break language barriers in real-time. Speak in বাংলা or English with sub-second bidirectional live audio translation during calls.",
@@ -1005,7 +1005,7 @@ class AppStrings {
       'messageHint': "Message",
       'recentUpdates': "Recent updates",
       'aiTranslatedVoiceCall': "Livocal AI translated call",
-      'answerWithAiTranslation': "Answer with Gemini Live AI translation",
+      'answerWithAiTranslation': "Answer with live AI translation",
       'callerSpeaks': "Caller speaks",
       'youHearSpeak': "You hear & speak",
       'swipeToAnswer': "Swipe to answer",
@@ -1100,7 +1100,7 @@ class AppStrings {
       'appDatabaseIsar': "• অ্যাপ ডাটাবেস (Isar): ",
       'appInfo': "অ্যাপ পরিচিতি",
       'appInfoDesc':
-          "WebRTC এবং জেমিনি লাইভ এআই চালিত রিয়েল-টাইম ভয়েস অনুবাদ ও নিরাপদ মেসেজিং প্ল্যাটফর্ম।",
+          "WebRTC এবং লাইভ এআই চালিত রিয়েল-টাইম ভয়েস অনুবাদ ও নিরাপদ মেসেজিং প্ল্যাটফর্ম।",
       'appLanguage': "অ্যাপের ভাষা",
       'appLanguageSub': "ইংরেজি, বাংলা, হিন্দি, আরবি...",
       'biometricCancelled': "বায়োমেট্রিক যাচাই বাতিল করা হয়েছে।",
@@ -1201,13 +1201,13 @@ class AppStrings {
       'enterValid6DigitPin': "দয়া করে একটি সঠিক ৬ ডিজিটের পিন লিখুন",
       'everyone': "সকলে",
       'faqApiKeyA':
-          "সেটিংস > জেমিনি লাইভ অপশনে গিয়ে গুগল এআই স্টুডিওর কি যুক্ত করতে ও পছন্দের ভয়েস নির্বাচন করতে পারেন।",
-      'faqApiKeyQ': "কীভাবে জেমিনি এপিআই কি কনফিগার করবেন?",
+          "লাইভ এআই ভয়েস অনুবাদ Livocal স্বয়ংক্রিয়ভাবে সেটআপ করে। সেটিংসে আপনার কথ্য ভাষা বেছে নিন; আলাদা এপিআই কি লাগবে না।",
+      'faqApiKeyQ': "কীভাবে এআই ভয়েস অনুবাদ সেটআপ করবেন?",
       'faqContactsA':
           "কন্টাক্টস বাটনে ট্যাপ করে লিভোকাল ব্যবহারকারীদের কল করতে পারেন অথবা এসএমএসের মাধ্যমে আমন্ত্রণ জানাতে পারেন।",
       'faqContactsQ': "কীভাবে পরিচিতি যোগ বা আমন্ত্রণ জানাবেন?",
       'faqLiveTranslationA':
-          "কলের সময় WebRTC-এর মাধ্যমে অডিও স্ট্রিম হয় এবং জেমিনি লাইভ এআই তাৎক্ষণিক দ্বিমুখী অনুবাদ সম্পন্ন করে।",
+          "কলের সময় WebRTC-এর মাধ্যমে অডিও স্ট্রিম হয় এবং এআই অনুবাদ চালু থাকলে Livocal-নির্ধারিত লাইভ অনুবাদ প্রোভাইডার অতি দ্রুত দ্বিমুখী অনুবাদ সম্পন্ন করে।",
       'faqLiveTranslationQ': "রিয়েল-টাইম এআই লাইভ অনুবাদ কীভাবে কাজ করে?",
       'faqSecurityA':
           "হ্যাঁ! প্রতিটি অডিও কল DTLS-SRTP এনক্রিপ্ট করা এবং মেসেজ ফায়ারস্টোর সিকিউরিটি রুলস দ্বারা সুরক্ষিত।",
@@ -1377,7 +1377,7 @@ class AppStrings {
           "কল করার সময় অন্য পক্ষের অনুবাদ কোন ভয়েসে শুনতে চান তা সিলেক্ট করুন। নির্বাচিত ভয়েসটি সরাসরি আউটপুট স্পিচে ব্যবহার হবে।",
       'livocalContact': "Livocal কন্টাক্ট",
       'privacyPrinciplesBody':
-          "Livocal আপনার গোপনীয়তাকে সর্বোচ্চ অগ্রাধিকার দেয়:\n\n১. ব্যক্তিগত এনক্রিপশন: আপনার প্রতিটি ব্যক্তিগত কল ও চ্যাট মেসেজ সম্পূর্ণরূপে সুরক্ষিত।\n\n২. জেমিনি লাইভ অনুবাদ: লাইভ ভয়েস অনুবাদ শুধুমাত্র সক্রিয় কলের সময় ক্ষণস্থায়ী সুরক্ষিত মেমরিতে প্রক্রিয়া করা হয়, কখনোই এটি স্থায়ীভাবে রেকর্ড বা এআই প্রশিক্ষণে ব্যবহৃত হয় না।\n\n৩. সুরক্ষিত কন্টাক্ট ম্যাচিং: আপনার সম্পূর্ণ ফোনবুক সার্ভারে আপলোড না করে ক্রিপ্টোগ্রাফিক হ্যাশ লুকআপের মাধ্যমে নিবন্ধিত ব্যবহারকারী শনাক্ত করা হয়।",
+          "Livocal আপনার গোপনীয়তাকে সর্বোচ্চ অগ্রাধিকার দেয়:\n\n১. ব্যক্তিগত এনক্রিপশন: আপনার প্রতিটি ব্যক্তিগত কল ও চ্যাট মেসেজ সম্পূর্ণরূপে সুরক্ষিত।\n\n২. এআই লাইভ অনুবাদ: লাইভ ভয়েস অনুবাদ শুধুমাত্র সক্রিয় কলের সময় Livocal-নির্ধারিত লাইভ অনুবাদ প্রোভাইডার (Google Live Translate বা Palabra.ai)-এর মাধ্যমে ক্ষণস্থায়ী সুরক্ষিত মেমরিতে প্রক্রিয়া করা হয়, কখনোই এটি স্থায়ীভাবে রেকর্ড বা এআই প্রশিক্ষণে ব্যবহৃত হয় না।\n\n৩. সুরক্ষিত কন্টাক্ট ম্যাচিং: আপনার সম্পূর্ণ ফোনবুক সার্ভারে আপলোড না করে ক্রিপ্টোগ্রাফিক হ্যাশ লুকআপের মাধ্যমে নিবন্ধিত ব্যবহারকারী শনাক্ত করা হয়।",
       'selectedVoice': "নির্বাচিত ভয়েস",
       'shareQrInviteText':
           "Livocal-এ আমার সাথে যুক্ত হোন: {link}\nচ্যাট এবং লাইভ অনুবাদিত ভয়েস কল করতে অ্যাপটি ডাউনলোড করুন!",
@@ -1398,7 +1398,7 @@ class AppStrings {
           "অনুবাদিত কল প্রতি মিনিটে ১ মিনিট • লোকাল কল ফ্রি",
       'recharge': "রিচার্জ",
       'rechargePlus': "+ রিচার্জ",
-      'geminiLiveVoiceTranslation': "Gemini 3.5 লাইভ ভয়েস অনুবাদ",
+      'geminiLiveVoiceTranslation': "এআই লাইভ ভয়েস অনুবাদ",
       'universalLanguagePairSub':
           "{count}+ ভাষা • যেকোনো ভাষা থেকে যেকোনো ভাষায়",
       'myLanguageLabel': "আমার ভাষা (বলুন ও শুনুন)",
@@ -1428,7 +1428,7 @@ class AppStrings {
           "পেইড ব্যালেন্স কখনো মেয়াদোত্তীর্ণ হয় না (Lifetime validity)",
       'sameLanguageFreeRule':
           "🗣️ একই ভাষার লোকাল কল ১০০% ফ্রি (কোনো মিনিট কাটবে না)",
-      'geminiAiRateRule': "🤖 Gemini 3.5 Live AI অনুবাদিত কল: ১ মিনিট/মিনিট",
+      'geminiAiRateRule': "🤖 এআই লাইভ অনুবাদিত কল: ১ মিনিট/মিনিট",
       'selectMinutePack': "প্যাকেজ নির্বাচন করুন (Select Minute Pack)",
       'starterPackTitle': "স্টার্টার প্যাক (Starter Pack)",
       'starterPackDesc':
@@ -1830,7 +1830,7 @@ class AppStrings {
       'callStatusBusy': "ব্যবহারকারী ব্যস্ত",
       'callStatusNoAnswer': "উত্তর নেই",
       'callBadgeDirect': "ফ্রি সরাসরি কল • DTLS-SRTP",
-      'callBadgeTranslated': "AI অনুবাদ কল • Gemini Live",
+      'callBadgeTranslated': "এআই অনুবাদ কল • লাইভ এআই",
       'callChipFree': "ফ্রি সরাসরি কল",
       'callChipAiOn': "AI অনুবাদ চালু",
       'notifRationaleBody':
@@ -1919,7 +1919,7 @@ class AppStrings {
       'noAnswer': "কোনো উত্তর নেই",
       'talkedFor': "কথা হয়েছে: {duration}",
       'languagesSupported':
-          "{count}+ জেমিনি লাইভ ভাষা সমর্থিত (যেকোনো থেকে যেকোনো)",
+          "{count}+ এআই লাইভ ভাষা সমর্থিত (যেকোনো থেকে যেকোনো)",
       'popularLanguages': "জনপ্রিয় ভাষা",
       'aiInterpreterVoicePreferences': "এআই ইন্টারপ্রেটার ভয়েস ও পছন্দ",
       'aiVoicePrefsDesc':
@@ -1955,14 +1955,14 @@ class AppStrings {
       'encryptionDesc':
           "বার্তা ও কল নিরাপদ TLS/SRTP ট্রান্সপোর্ট এবং ক্ষণস্থায়ী অনুবাদ ব্যবহার করে",
       'reportContactName': "{name}-কে রিপোর্ট করুন",
-      'geminiAiLiveTranslation': "জেমিনি এআই লাইভ অনুবাদ",
+      'geminiAiLiveTranslation': "লাইভ এআই অনুবাদ",
       'startTranslatedVoiceCall': "অনূদিত ভয়েস কল শুরু করুন",
       'reportForwardWarning':
           "এই যোগাযোগের শেষ ৫টি বার্তা নিরাপত্তা পর্যালোচনার জন্য Livocal-এ পাঠানো হবে। যোগাযোগকে জানানো হবে না।",
       'reasonForReport': "রিপোর্টের কারণ:",
       'blockContactClearMessages': "যোগাযোগ ব্লক করে বার্তা মুছুন",
       'inChatAiTranslation': "চ্যাটে এআই লাইভ অনুবাদ",
-      'poweredByGeminiFor': "{name}-এর জন্য Gemini Live API দ্বারা পরিচালিত",
+      'poweredByGeminiFor': "{name}-এর জন্য লাইভ এআই অনুবাদ দ্বারা পরিচালিত",
       'languagePreferences': "ভাষা পছন্দ",
       'myLanguage': "আমার ভাষা",
       'autoTranslateIncoming': "আগত বার্তা স্বয়ংক্রিয়ভাবে অনুবাদ করুন",
@@ -1993,7 +1993,7 @@ class AppStrings {
       'welcomeTitle1': "Livocal-এ স্বাগতম",
       'welcomeDesc1':
           "দৈনন্দিন নিরবচ্ছিন্ন সংযোগের জন্য অতি-দ্রুত, ব্যক্তিগত মেসেজিং ও স্পষ্ট ভয়েস যোগাযোগ।",
-      'welcomeBadge2': "জেমিনি লাইভ এআই",
+      'welcomeBadge2': "এআই লাইভ অনুবাদ",
       'welcomeTitle2': "রিয়েল-টাইম ভয়েস অনুবাদ",
       'welcomeDesc2':
           "রিয়েল-টাইমে ভাষার বাধা ভাঙুন। কলে বাংলা বা ইংরেজিতে সাব-সেকেন্ড দ্বিমুখী লাইভ অডিও অনুবাদ নিয়ে কথা বলুন।",
@@ -2052,7 +2052,7 @@ class AppStrings {
       'messageHint': "বার্তা",
       'recentUpdates': "সাম্প্রতিক আপডেট",
       'aiTranslatedVoiceCall': "Livocal এআই অনূদিত কল",
-      'answerWithAiTranslation': "জেমিনি লাইভ এআই অনুবাদসহ উত্তর দিন",
+      'answerWithAiTranslation': "লাইভ এআই অনুবাদসহ উত্তর দিন",
       'callerSpeaks': "কলার বলছেন",
       'youHearSpeak': "আপনি শুনছেন ও বলছেন",
       'swipeToAnswer': "উত্তর দিতে স্লাইড করুন",
@@ -2149,7 +2149,7 @@ class AppStrings {
       'appDatabaseIsar': "• ऐप डेटाबेस (Isar): ",
       'appInfo': "ऐप जानकारी",
       'appInfoDesc':
-          "WebRTC और Gemini AI द्वारा संचालित रियल-टाइम वॉयस अनुवाद और मैसेजिंग।",
+          "WebRTC और लाइव AI द्वारा संचालित रियल-टाइम वॉयस अनुवाद और मैसेजिंग।",
       'appLanguage': "ऐप की भाषा",
       'appLanguageSub': "English, বাংলা, हिन्दी, العربية...",
       'biometricCancelled': "बायोमेट्रिक सत्यापन रद्द किया गया।",
@@ -2248,13 +2248,13 @@ class AppStrings {
       'enterValid6DigitPin': "कृपया मान्य ६-अंकों का पिन दर्ज करें",
       'everyone': "सभी",
       'faqApiKeyA':
-          "सेटिंग्स में जाकर अपनी Gemini API key दर्ज करें और पसंदीदा आवाज चुनें।",
-      'faqApiKeyQ': "Gemini API Key कैसे सेट करें?",
+          "लाइव AI वॉयस अनुवाद Livocal द्वारा स्वचालित रूप से सेट होता है। सेटिंग्स में अपनी बोली जाने वाली भाषा चुनें; किसी अलग API key की जरूरत नहीं है।",
+      'faqApiKeyQ': "AI वॉयस अनुवाद कैसे सेट करें?",
       'faqContactsA':
           "संपर्क सूची खोलकर सीधे कॉल करें या एसएमएस द्वारा आमंत्रित करें।",
       'faqContactsQ': "संपर्क कैसे जोड़ें या आमंत्रित करें?",
       'faqLiveTranslationA':
-          "कॉल के दौरान आवाज WebRTC और Gemini Multimodal Live API द्वारा तुरंत अनुवादित की जाती है।",
+          "कॉल के दौरान ऑडियो WebRTC से स्ट्रीम होता है और AI अनुवाद चालू होने पर Livocal द्वारा निर्धारित लाइव अनुवाद प्रदाता रियल-टाइम में अनुवाद करता है।",
       'faqLiveTranslationQ': "रियल-टाइम एआई लाइव अनुवाद कैसे काम करता है?",
       'faqSecurityA':
           "हाँ! सभी ऑडियो कॉल DTLS-SRTP एन्क्रिप्टेड हैं और संदेश सुरक्षित नियमों से संरक्षित हैं।",
@@ -2427,7 +2427,7 @@ class AppStrings {
           "चुनें कि लाइव फोन और वीओआईपी कॉल के दौरान कौन सी वॉयस पर्सोना आपको अनुवादित भाषण सुनाएगी।",
       'livocalContact': "Livocal संपर्क",
       'privacyPrinciplesBody':
-          "Livocal आपकी गोपनीयता को प्राथमिकता देता है:\n\n1. निजी एन्क्रिप्शन: आपके व्यक्तिगत कॉल और संदेश पूरी तरह से सुरक्षित हैं।\n\n2. जेमिनी लाइव अनुवाद: सक्रिय कॉल के दौरान आवाज केवल अस्थायी सुरक्षित मेमोरी में प्रोसेस की जाती है, इसे कभी भी रिकॉर्ड या एआई प्रशिक्षण के लिए संग्रहीत नहीं किया जाता है।\n\n3. सुरक्षित संपर्क मिलान: आपके फोनबुक को सर्वर पर अपलोड किए बिना क्रिप्टोग्राफिक हैश द्वारा उपयोगकर्ताओं की पहचान की जाती है।",
+          "Livocal आपकी गोपनीयता को प्राथमिकता देता है:\n\n1. निजी एन्क्रिप्शन: आपके व्यक्तिगत कॉल और संदेश पूरी तरह से सुरक्षित हैं।\n\n2. AI लाइव अनुवाद: सक्रिय कॉल के दौरान आवाज केवल अस्थायी सुरक्षित मेमोरी में Livocal द्वारा निर्धारित लाइव अनुवाद प्रदाता (Google Live Translate या Palabra.ai) के माध्यम से प्रोसेस की जाती है, इसे कभी भी रिकॉर्ड या AI प्रशिक्षण के लिए संग्रहीत नहीं किया जाता है।\n\n3. सुरक्षित संपर्क मिलान: आपके फोनबुक को सर्वर पर अपलोड किए बिना क्रिप्टोग्राफिक हैश द्वारा उपयोगकर्ताओं की पहचान की जाती है।",
       'selectedVoice': "चयनित आवाज",
       'shareQrInviteText':
           "Livocal पर मुझसे जुड़ें: {link}\nचैट करने और लाइव अनुवादित वॉयस कॉल करने के लिए ऐप डाउनलोड करें!",
@@ -2447,7 +2447,7 @@ class AppStrings {
       'translationRateNotice': "अनुवादित कॉल 1 मि./मिनट • लोकल कॉल मुफ्त",
       'recharge': "रिचार्ज",
       'rechargePlus': "+ रिचार्ज",
-      'geminiLiveVoiceTranslation': "Gemini 3.5 लाइव वॉइस ट्रांसलेशन",
+      'geminiLiveVoiceTranslation': "AI लाइव वॉयस ट्रांसलेशन",
       'universalLanguagePairSub':
           "{count}+ भाषाएं • किसी भी भाषा से किसी भी भाषा में",
       'myLanguageLabel': "मेरी भाषा (बोलें और सुनें)",
@@ -2478,7 +2478,7 @@ class AppStrings {
           "सशुल्क बैलेंस कभी समाप्त नहीं होता (आजीवन वैधता)",
       'sameLanguageFreeRule':
           "🗣️ समान भाषा में लोकल कॉल 100% मुफ्त (कोई मिनट नहीं कटेगा)",
-      'geminiAiRateRule': "🤖 Gemini 3.5 Live AI अनुवादিত कॉल: 1 मिनट/मिनट",
+      'geminiAiRateRule': "🤖 AI लाइव अनुवादित कॉल: 1 मिनट/मिनट",
       'selectMinutePack': "पैकेज चुनें (Select Minute Pack)",
       'starterPackTitle': "स्टार्टर पैक (Starter Pack)",
       'starterPackDesc':
@@ -2876,7 +2876,7 @@ class AppStrings {
       'callStatusBusy': "उपयोगकर्ता व्यस्त",
       'callStatusNoAnswer': "कोई उत्तर नहीं",
       'callBadgeDirect': "मुफ़्त सीधी कॉल • DTLS-SRTP",
-      'callBadgeTranslated': "AI अनुवाद कॉल • Gemini Live",
+      'callBadgeTranslated': "AI अनुवाद कॉल • लाइव AI",
       'callChipFree': "मुफ़्त सीधी कॉल",
       'callChipAiOn': "AI अनुवाद चालू",
       'notifRationaleBody':
@@ -2967,7 +2967,7 @@ class AppStrings {
       'noAnswer': "कोई उत्तर नहीं",
       'talkedFor': "{duration} तक बात हुई",
       'languagesSupported':
-          "{count}+ Gemini Live भाषाएँ समर्थित (किसी से किसी में)",
+          "{count}+ AI लाइव भाषाएँ समर्थित (किसी से किसी में)",
       'popularLanguages': "लोकप्रिय भाषाएँ",
       'aiInterpreterVoicePreferences': "AI इंटरप्रेटर वॉइस और प्राथमिकताएँ",
       'aiVoicePrefsDesc':
@@ -3003,14 +3003,14 @@ class AppStrings {
       'encryptionDesc':
           "संदेश और कॉल सुरक्षित TLS/SRTP ट्रांसपोर्ट और अस्थायी अनुवाद का उपयोग करते हैं",
       'reportContactName': "{name} की रिपोर्ट करें",
-      'geminiAiLiveTranslation': "Gemini AI लाइव अनुवाद",
+      'geminiAiLiveTranslation': "लाइव AI अनुवाद",
       'startTranslatedVoiceCall': "अनुवादित वॉइस कॉल शुरू करें",
       'reportForwardWarning':
           "इस संपर्क के अंतिम 5 संदेश सुरक्षा समीक्षा के लिए Livocal को भेजे जाएँगे। संपर्क को सूचित नहीं किया जाएगा।",
       'reasonForReport': "रिपोर्ट का कारण:",
       'blockContactClearMessages': "संपर्क ब्लॉक करें और संदेश साफ़ करें",
       'inChatAiTranslation': "चैट में AI लाइव अनुवाद",
-      'poweredByGeminiFor': "{name} के लिए Gemini Live API द्वारा संचालित",
+      'poweredByGeminiFor': "{name} के लिए लाइव AI अनुवाद द्वारा संचालित",
       'languagePreferences': "भाषा प्राथमिकताएँ",
       'myLanguage': "मेरी भाषा",
       'autoTranslateIncoming': "आने वाले संदेशों का स्वतः अनुवाद करें",
@@ -3041,7 +3041,7 @@ class AppStrings {
       'welcomeTitle1': "Livocal में आपका स्वागत है",
       'welcomeDesc1':
           "रोज़मर्रा की निर्बाध कनेक्टिविटी के लिए अल्ट्रा-फास्ट, निजी मैसेजिंग और स्पष्ट वॉइस संचार।",
-      'welcomeBadge2': "Gemini Live AI",
+      'welcomeBadge2': "AI लाइव अनुवाद",
       'welcomeTitle2': "रीयल-टाइम वॉइस अनुवाद",
       'welcomeDesc2':
           "रीयल-टाइम में भाषा की बाधाएँ तोड़ें। कॉल के दौरान उप-सेकंड द्विदिश लाइव ऑडियो अनुवाद के साथ बांग्ला या अंग्रेज़ी में बोलें।",
@@ -3098,7 +3098,7 @@ class AppStrings {
       'messageHint': "संदेश",
       'recentUpdates': "हालिया अपडेट",
       'aiTranslatedVoiceCall': "Livocal AI अनुवादित कॉल",
-      'answerWithAiTranslation': "Gemini Live AI अनुवाद के साथ उत्तर दें",
+      'answerWithAiTranslation': "लाइव AI अनुवाद के साथ उत्तर दें",
       'callerSpeaks': "कॉलर बोल रहे हैं",
       'youHearSpeak': "आप सुनते और बोलते हैं",
       'swipeToAnswer': "उत्तर देने के लिए स्लाइड करें",
@@ -3196,7 +3196,7 @@ class AppStrings {
       'appDatabaseIsar': "• قاعدة بيانات التطبيق (Isar): ",
       'appInfo': "معلومات التطبيق",
       'appInfoDesc':
-          "ترجمة صوتية حية بالذكاء الاصطناعي ومراسلة آمنة بتقنية WebRTC وGemini.",
+          "ترجمة صوتية حية بالذكاء الاصطناعي ومراسلة آمنة بتقنية WebRTC والذكاء الاصطناعي المباشر.",
       'appLanguage': "لغة التطبيق",
       'appLanguageSub': "English, বাংলা, हिन्दी, العربية...",
       'biometricCancelled': "تم إلغاء التحقق البيومتري.",
@@ -3288,13 +3288,13 @@ class AppStrings {
       'enterValid6DigitPin': "يرجى إدخال رقم تعريف شخصي صالح مكون من 6 أرقام",
       'everyone': "الجميع",
       'faqApiKeyA':
-          "انتقل للإعدادات وأدخل مفتاح API الخاص بك من Google AI Studio واختر الصوت المفضل.",
-      'faqApiKeyQ': "كيف يمكنني تكوين مفتاح Gemini API الخاص بي؟",
+          "يتم إعداد الترجمة الصوتية بالذكاء الاصطناعي تلقائيًا بواسطة Livocal. اختر لغتك المنطوقة من الإعدادات؛ لا حاجة إلى مفتاح API شخصي.",
+      'faqApiKeyQ': "كيف يمكنني إعداد الترجمة الصوتية بالذكاء الاصطناعي؟",
       'faqContactsA':
           "اضغط على زر جهات الاتصال للاتصال فوراً أو أرسل دعوة عبر رسالة نصية.",
       'faqContactsQ': "كيف أضيف جهات اتصال أو أدعوها؟",
       'faqLiveTranslationA':
-          "أثناء المكالمة، يتم دفق الصوت عبر WebRTC وتترجمه تقنية Gemini Live فورياً.",
+          "أثناء المكالمة، يتم دفق الصوت عبر WebRTC وعند تشغيل الترجمة بالذكاء الاصطناعي يقوم مزود الترجمة المباشرة الذي يحدده Livocal بالترجمة الفورية.",
       'faqLiveTranslationQ':
           "كيف تعمل الترجمة الصوتية الفورية بالذكاء الاصطناعي؟",
       'faqSecurityA':
@@ -3461,7 +3461,7 @@ class AppStrings {
           "حدد شخصية الصوت التي تتحدث إليك بالكلام المترجم أثناء المكالمات الهاتفية ومكالمات VoIP المباشرة.",
       'livocalContact': "جهة اتصال Livocal",
       'privacyPrinciplesBody':
-          "تولي Livocal أهمية قصوى لخصوصيتك:\n\n1. التشفير الخاص: مكالماتك ورسائلك الشخصية محمية تمامًا وبشكل صارم.\n\n2. ترجمة Gemini المباشرة: تتم معالجة تدفقات الصوت في ذاكرة مؤقتة آمنة أثناء المكالمات النشطة ولا يتم تخزينها أو تدريب الذكاء الاصطناعي عليها أبدًا.\n\n3. عدم جمع جهات الاتصال: تتم مطابقة جهات الاتصال عبر بحث التجزئة المشفرة دون تحميل دفتر العناوين الخاص بك.",
+          "تولي Livocal أهمية قصوى لخصوصيتك:\n\n1. التشفير الخاص: مكالماتك ورسائلك الشخصية محمية تمامًا وبشكل صارم.\n\n2. الترجمة المباشرة بالذكاء الاصطناعي: تتم معالجة تدفقات الصوت في ذاكرة مؤقتة آمنة أثناء المكالمات النشطة عبر مزود الترجمة المباشرة الذي يحدده Livocal (Google Live Translate أو Palabra.ai) ولا يتم تخزينها أو تدريب الذكاء الاصطناعي عليها أبدًا.\n\n3. عدم جمع جهات الاتصال: تتم مطابقة جهات الاتصال عبر بحث التجزئة المشفرة دون تحميل دفتر العناوين الخاص بك.",
       'selectedVoice': "الصوت المحدد",
       'shareQrInviteText':
           "تواصل معي على Livocal: {link}\nقم بتنزيل التطبيق للدردشة وإجراء مكالمات صوتية مترجمة مباشرة!",
@@ -3481,7 +3481,7 @@ class AppStrings {
           "الترجمة الذكية 1 د/دقيقة • مكالمات محلية مجانية",
       'recharge': "شحن",
       'rechargePlus': "+ شحن",
-      'geminiLiveVoiceTranslation': "ترجمة صوتية حية Gemini 3.5",
+      'geminiLiveVoiceTranslation': "ترجمة صوتية حية بالذكاء الاصطناعي",
       'universalLanguagePairSub': "{count}+ لغة • من أي لغة إلى أي لغة",
       'myLanguageLabel': "لغتي (تحدث واستمع)",
       'peerLanguageLabel': "لغة الطرف الآخر (تحدث واستمع)",
@@ -3906,7 +3906,7 @@ class AppStrings {
       'callStatusBusy': "المستخدم مشغول",
       'callStatusNoAnswer': "لا يوجد رد",
       'callBadgeDirect': "مكالمة مباشرة مجانية • DTLS-SRTP",
-      'callBadgeTranslated': "مكالمة بترجمة AI • Gemini Live",
+      'callBadgeTranslated': "مكالمة مترجمة بالذكاء الاصطناعي • ترجمة مباشرة",
       'callChipFree': "مكالمة مباشرة مجانية",
       'callChipAiOn': "ترجمة AI مفعّلة",
       'notifRationaleBody':
@@ -3995,7 +3995,7 @@ class AppStrings {
       'incomingVoiceCall': "مكالمة صوتية واردة",
       'noAnswer': "لا يوجد رد",
       'talkedFor': "تحدثت لمدة {duration}",
-      'languagesSupported': "{count}+ لغة مدعومة في Gemini Live (أي إلى أي)",
+      'languagesSupported': "{count}+ لغة مدعومة في الترجمة المباشرة بالذكاء الاصطناعي (أي إلى أي)",
       'popularLanguages': "اللغات الشائعة",
       'aiInterpreterVoicePreferences': "صوت المترجم الذكي والتفضيلات",
       'aiVoicePrefsDesc':
@@ -4032,14 +4032,14 @@ class AppStrings {
       'encryptionDesc':
           "تستخدم الرسائل والمكالمات نقل TLS/SRTP آمناً وترجمة مؤقتة",
       'reportContactName': "الإبلاغ عن {name}",
-      'geminiAiLiveTranslation': "ترجمة Gemini AI الفورية",
+      'geminiAiLiveTranslation': "الترجمة المباشرة بالذكاء الاصطناعي",
       'startTranslatedVoiceCall': "بدء مكالمة صوتية مترجمة",
       'reportForwardWarning':
           "ستتم إعادة توجيه آخر 5 رسائل من جهة الاتصال هذه إلى Livocal لمراجعة الأمان. لن يتم إخطار جهة الاتصال.",
       'reasonForReport': "سبب الإبلاغ:",
       'blockContactClearMessages': "حظر جهة الاتصال ومسح الرسائل",
       'inChatAiTranslation': "ترجمة فورية بالذكاء الاصطناعي داخل الدردشة",
-      'poweredByGeminiFor': "مدعوم من Gemini Live API لـ {name}",
+      'poweredByGeminiFor': "مدعوم بالترجمة المباشرة بالذكاء الاصطناعي لـ {name}",
       'languagePreferences': "تفضيلات اللغة",
       'myLanguage': "لغتي",
       'autoTranslateIncoming': "ترجمة الرسائل الواردة تلقائياً",
@@ -4071,7 +4071,7 @@ class AppStrings {
       'welcomeTitle1': "مرحباً بك في Livocal",
       'welcomeDesc1':
           "مراسلة خاصة فائقة السرعة واتصال صوتي واضح مصمم لاتصال يومي سلس.",
-      'welcomeBadge2': "Gemini Live AI",
+      'welcomeBadge2': "ترجمة AI مباشرة",
       'welcomeTitle2': "ترجمة صوتية فورية",
       'welcomeDesc2':
           "اكسر حواجز اللغة في الوقت الفعلي. تحدث بالبنغالية أو الإنجليزية مع ترجمة صوتية ثنائية الاتجاه خلال أقل من ثانية أثناء المكالمات.",
@@ -4127,7 +4127,7 @@ class AppStrings {
       'messageHint': "رسالة",
       'recentUpdates': "التحديثات الأخيرة",
       'aiTranslatedVoiceCall': "مكالمة Livocal مترجمة بالذكاء الاصطناعي",
-      'answerWithAiTranslation': "أجب مع ترجمة Gemini Live AI",
+      'answerWithAiTranslation': "أجب مع الترجمة المباشرة بالذكاء الاصطناعي",
       'callerSpeaks': "المتصل يتحدث",
       'youHearSpeak': "أنت تسمع وتتحدث",
       'swipeToAnswer': "اسحب للرد",
@@ -4219,7 +4219,7 @@ class AppStrings {
       'appDatabaseIsar': "• Base de datos de la app (Isar): ",
       'appInfo': "Info. de la aplicación",
       'appInfoDesc':
-          "Traducción de voz por IA en tiempo real y mensajería segura con WebRTC y Gemini.",
+          "Traducción de voz por IA en tiempo real y mensajería segura con WebRTC e IA en vivo.",
       'appLanguage': "Idioma de la aplicación",
       'appLanguageSub': "English, বাংলা, हिन्दी, العربية...",
       'biometricCancelled': "Verificación biométrica cancelada.",
@@ -4325,13 +4325,13 @@ class AppStrings {
       'enterValid6DigitPin': "Por favor, ingresa un PIN válido de 6 dígitos",
       'everyone': "Todos",
       'faqApiKeyA':
-          "Ve a Ajustes, ingresa tu clave API de Google AI Studio y selecciona tu voz preferida.",
-      'faqApiKeyQ': "¿Cómo configuro mi clave API de Gemini?",
+          "La traducción de voz con IA se configura automáticamente en Livocal. Elige tu idioma hablado en Ajustes; no necesitas una clave API personal.",
+      'faqApiKeyQ': "¿Cómo configuro la traducción de voz con IA?",
       'faqContactsA':
           "Abre la lista de contactos para chatear, llamar o presiona Invitar para enviar un SMS.",
       'faqContactsQ': "¿Cómo añado o invito contactos?",
       'faqLiveTranslationA':
-          "Durante una llamada, Livocal transmite audio por WebRTC y Gemini Live traduce bidireccionalmente.",
+          "Durante una llamada, Livocal transmite audio por WebRTC y el proveedor de traducción en vivo configurado por Livocal traduce bidireccionalmente en tiempo real.",
       'faqLiveTranslationQ':
           "¿Cómo funciona la traducción en tiempo real por IA?",
       'faqSecurityA':
@@ -4511,7 +4511,7 @@ class AppStrings {
           "Selecciona qué persona de voz te habla con voz traducida durante las llamadas telefónicas y de VoIP en vivo.",
       'livocalContact': "Contacto de Livocal",
       'privacyPrinciplesBody':
-          "Livocal valora tu privacidad:\n\n1. Cifrado privado: Tus llamadas y mensajes individuales están estrictamente protegidos.\n\n2. Traducción en vivo de Gemini: Las transmisiones de voz se procesan en memoria segura efímera durante llamadas activas y nunca se almacenan ni se usan para entrenamiento.\n\n3. Sin recopilación de agenda: La coincidencia de contactos se realiza mediante búsquedas de hash criptográfico sin subir tu libreta de direcciones.",
+          "Livocal valora tu privacidad:\n\n1. Cifrado privado: Tus llamadas y mensajes individuales están estrictamente protegidos.\n\n2. Traducción en vivo con IA: Las transmisiones de voz se procesan en memoria segura efímera durante llamadas activas mediante el proveedor de traducción en vivo configurado por Livocal (Google Live Translate o Palabra.ai) y nunca se almacenan ni se usan para entrenamiento.\n\n3. Sin recopilación de agenda: La coincidencia de contactos se realiza mediante búsquedas de hash criptográfico sin subir tu libreta de direcciones.",
       'selectedVoice': "Voz seleccionada",
       'shareQrInviteText':
           "Conéctate conmigo en Livocal: {link}\n¡Descarga la aplicación para chatear y hacer llamadas con traducción en vivo!",
@@ -4533,7 +4533,7 @@ class AppStrings {
           "Traducción IA 1 min/min • Llamadas locales gratis",
       'recharge': "Recargar",
       'rechargePlus': "+ Recargar",
-      'geminiLiveVoiceTranslation': "Traducción de voz en vivo Gemini 3.5",
+      'geminiLiveVoiceTranslation': "Traducción de voz en vivo con IA",
       'universalLanguagePairSub': "{count}+ Idiomas • Cualquier par universal",
       'myLanguageLabel': "MI IDIOMA (HABLAR Y ESCUCHAR)",
       'peerLanguageLabel': "IDIOMA DEL CONTACTO (HABLAR Y ESCUCHAR)",
@@ -4564,7 +4564,7 @@ class AppStrings {
       'sameLanguageFreeRule':
           "🗣️ Llamadas locales en el mismo idioma 100% gratis",
       'geminiAiRateRule':
-          "🤖 Llamadas traducidas con Gemini 3.5 Live AI: 1 min/min",
+          "🤖 Llamadas traducidas con IA en vivo: 1 min/min",
       'selectMinutePack': "Selecciona el paquete de minutos",
       'starterPackTitle': "Paquete Inicial (60 Mins)",
       'starterPackDesc':
@@ -4977,7 +4977,7 @@ class AppStrings {
       'callStatusBusy': "Usuario ocupado",
       'callStatusNoAnswer': "Sin respuesta",
       'callBadgeDirect': "Llamada directa gratis • DTLS-SRTP",
-      'callBadgeTranslated': "Llamada traducida por AI • Gemini Live",
+      'callBadgeTranslated': "Llamada traducida por IA • IA en vivo",
       'callChipFree': "Llamada directa gratis",
       'callChipAiOn': "Traducción AI activada",
       'notifRationaleBody':
@@ -5068,7 +5068,7 @@ class AppStrings {
       'noAnswer': "Sin respuesta",
       'talkedFor': "Hablaste durante {duration}",
       'languagesSupported':
-          "{count}+ idiomas de Gemini Live compatibles (cualquiera a cualquiera)",
+          "{count}+ idiomas de IA en vivo compatibles (cualquiera a cualquiera)",
       'popularLanguages': "IDIOMAS POPULARES",
       'aiInterpreterVoicePreferences': "Voz y preferencias del intérprete AI",
       'aiVoicePrefsDesc':
@@ -5105,14 +5105,14 @@ class AppStrings {
       'encryptionDesc':
           "Los mensajes y las llamadas usan transporte TLS/SRTP seguro y traducción efímera",
       'reportContactName': "Reportar a {name}",
-      'geminiAiLiveTranslation': "Traducción en vivo de Gemini AI",
+      'geminiAiLiveTranslation': "Traducción en vivo con IA",
       'startTranslatedVoiceCall': "Iniciar llamada de voz traducida",
       'reportForwardWarning':
           "Los últimos 5 mensajes de este contacto se enviarán a Livocal para revisión de seguridad. El contacto no será notificado.",
       'reasonForReport': "Motivo del reporte:",
       'blockContactClearMessages': "Bloquear contacto y borrar mensajes",
       'inChatAiTranslation': "Traducción en vivo con IA en el chat",
-      'poweredByGeminiFor': "Con tecnología de Gemini Live API para {name}",
+      'poweredByGeminiFor': "Con tecnología de traducción de IA en vivo para {name}",
       'languagePreferences': "Preferencias de idioma",
       'myLanguage': "Mi idioma",
       'autoTranslateIncoming':
@@ -5147,7 +5147,7 @@ class AppStrings {
       'welcomeTitle1': "Bienvenido a Livocal",
       'welcomeDesc1':
           "Mensajería privada ultrarrápida y comunicación de voz nítida diseñadas para una conectividad diaria sin interrupciones.",
-      'welcomeBadge2': "GEMINI LIVE AI",
+      'welcomeBadge2': "IA EN VIVO",
       'welcomeTitle2': "Traducción de voz en tiempo real",
       'welcomeDesc2':
           "Rompe las barreras del idioma en tiempo real. Habla en bengalí o inglés con traducción de audio bidireccional en vivo en menos de un segundo durante las llamadas.",
@@ -5205,7 +5205,7 @@ class AppStrings {
       'messageHint': "Mensaje",
       'recentUpdates': "Actualizaciones recientes",
       'aiTranslatedVoiceCall': "Llamada traducida por IA de Livocal",
-      'answerWithAiTranslation': "Responder con traducción de Gemini Live AI",
+      'answerWithAiTranslation': "Responder con traducción de IA en vivo",
       'callerSpeaks': "El interlocutor habla",
       'youHearSpeak': "Tú escuchas y hablas",
       'swipeToAnswer': "Desliza para responder",
@@ -5304,7 +5304,7 @@ class AppStrings {
       'appDatabaseIsar': "• Base de données (Isar) : ",
       'appInfo': "Infos sur l\\",
       'appInfoDesc':
-          "Traduction vocale en temps réel par IA et messagerie sécurisée avec WebRTC et Gemini.",
+          "Traduction vocale en temps réel par IA et messagerie sécurisée avec WebRTC et IA en direct.",
       'appLanguage': "Langue de l\\",
       'appLanguageSub': "English, বাংলা, हिन्दी, العربية...",
       'biometricCancelled': "Vérification biométrique annulée.",
@@ -5409,13 +5409,13 @@ class AppStrings {
       'enterValid6DigitPin': "Veuillez saisir un code PIN valide à 6 chiffres",
       'everyone': "Tout le monde",
       'faqApiKeyA':
-          "Allez dans Paramètres, entrez votre clé API Google AI Studio et choisissez votre voix préférée.",
-      'faqApiKeyQ': "Comment configurer ma clé API Gemini ?",
+          "La traduction vocale par IA est configurée automatiquement par Livocal. Choisissez votre langue parlée dans Paramètres ; aucune clé API personnelle n'est nécessaire.",
+      'faqApiKeyQ': "Comment configurer la traduction vocale par IA ?",
       'faqContactsA':
           "Ouvrez la liste des contacts pour appeler directement ou appuyez sur Inviter pour envoyer un SMS.",
       'faqContactsQ': "Comment ajouter ou inviter des contacts ?",
       'faqLiveTranslationA':
-          "Pendant un appel, l’audio transite via WebRTC et Gemini Live effectue la traduction bidirectionnelle instantanée.",
+          "Pendant un appel, l’audio transite via WebRTC et le fournisseur de traduction en direct configuré par Livocal effectue la traduction bidirectionnelle instantanée.",
       'faqLiveTranslationQ':
           "Comment fonctionne la traduction en direct par IA ?",
       'faqSecurityA':
@@ -5595,7 +5595,7 @@ class AppStrings {
           "Sélectionnez le persona vocal qui vous parle avec la parole traduite pendant les appels téléphoniques et VoIP en direct.",
       'livocalContact': "Contact Livocal",
       'privacyPrinciplesBody':
-          "Livocal accorde une priorité absolue à votre vie privée :\n\n1. Chiffrement privé : Vos appels et messages individuels sont strictement protégés.\n\n2. Traduction Gemini en direct : Les flux vocaux sont traités dans une mémoire sécurisée éphémère pendant les appels actifs et ne sont jamais enregistrés ni utilisés pour l'entraînement.\n\n3. Aucun siphonnage du carnet : La recherche de contacts s'effectue via des empreintes cryptographiques sans télécharger votre carnet d'adresses.",
+          "Livocal accorde une priorité absolue à votre vie privée :\n\n1. Chiffrement privé : Vos appels et messages individuels sont strictement protégés.\n\n2. Traduction en direct par IA : Les flux vocaux sont traités dans une mémoire sécurisée éphémère pendant les appels actifs par le fournisseur de traduction en direct configuré par Livocal (Google Live Translate ou Palabra.ai) et ne sont jamais enregistrés ni utilisés pour l'entraînement.\n\n3. Aucun siphonnage du carnet : La recherche de contacts s'effectue via des empreintes cryptographiques sans télécharger votre carnet d'adresses.",
       'selectedVoice': "Voix sélectionnée",
       'shareQrInviteText':
           "Connectez-vous avec moi sur Livocal : {link}\nTéléchargez l'application pour discuter et passer des appels vocaux traduits en direct !",
@@ -5616,7 +5616,7 @@ class AppStrings {
           "Traduction IA 1 min/min • Appels locaux gratuits",
       'recharge': "Recharger",
       'rechargePlus': "+ Recharger",
-      'geminiLiveVoiceTranslation': "Traduction vocale en direct Gemini 3.5",
+      'geminiLiveVoiceTranslation': "Traduction vocale en direct par IA",
       'universalLanguagePairSub': "{count}+ Langues • Paire universelle",
       'myLanguageLabel': "MA LANGUE (PARLER ET ÉCOUTER)",
       'peerLanguageLabel': "LANGUE DU CONTACT (PARLER ET ÉCOUTER)",
@@ -5647,7 +5647,7 @@ class AppStrings {
       'sameLanguageFreeRule':
           "🗣️ Appels locaux dans la même langue 100% gratuits",
       'geminiAiRateRule':
-          "🤖 Appels traduits par Gemini 3.5 Live AI: 1 min/min",
+          "🤖 Appels traduits par IA en direct : 1 min/min",
       'selectMinutePack': "Sélectionnez un pack de minutes",
       'starterPackTitle': "Pack Débutant (60 Mins)",
       'starterPackDesc':
@@ -6060,7 +6060,7 @@ class AppStrings {
       'callStatusBusy': "Utilisateur occupé",
       'callStatusNoAnswer': "Pas de réponse",
       'callBadgeDirect': "Appel direct gratuit • DTLS-SRTP",
-      'callBadgeTranslated': "Appel traduit par AI • Gemini Live",
+      'callBadgeTranslated': "Appel traduit par IA • IA en direct",
       'callChipFree': "Appel direct gratuit",
       'callChipAiOn': "Traduction AI activée",
       'notifRationaleBody':
@@ -6151,7 +6151,7 @@ class AppStrings {
       'noAnswer': "Pas de réponse",
       'talkedFor': "Durée de l'appel : {duration}",
       'languagesSupported':
-          "{count}+ langues Gemini Live prises en charge (toutes vers toutes)",
+          "{count}+ langues IA en direct prises en charge (toutes vers toutes)",
       'popularLanguages': "LANGUES POPULAIRES",
       'aiInterpreterVoicePreferences': "Voix et préférences de l'interprète IA",
       'aiVoicePrefsDesc':
@@ -6188,14 +6188,14 @@ class AppStrings {
       'encryptionDesc':
           "Les messages et appels utilisent un transport TLS/SRTP sécurisé et une traduction éphémère",
       'reportContactName': "Signaler {name}",
-      'geminiAiLiveTranslation': "Traduction en direct Gemini AI",
+      'geminiAiLiveTranslation': "Traduction en direct par IA",
       'startTranslatedVoiceCall': "Démarrer un appel vocal traduit",
       'reportForwardWarning':
           "Les 5 derniers messages de ce contact seront transmis à Livocal pour un examen de sécurité. Le contact ne sera pas averti.",
       'reasonForReport': "Motif du signalement :",
       'blockContactClearMessages': "Bloquer le contact et effacer les messages",
       'inChatAiTranslation': "Traduction en direct par IA dans le chat",
-      'poweredByGeminiFor': "Propulsé par Gemini Live API pour {name}",
+      'poweredByGeminiFor': "Propulsé par la traduction IA en direct pour {name}",
       'languagePreferences': "Préférences de langue",
       'myLanguage': "Ma langue",
       'autoTranslateIncoming': "Traduire automatiquement les messages entrants",
@@ -6230,7 +6230,7 @@ class AppStrings {
       'welcomeTitle1': "Bienvenue sur Livocal",
       'welcomeDesc1':
           "Messagerie privée ultra-rapide et communication vocale claire, conçues pour une connectivité quotidienne fluide.",
-      'welcomeBadge2': "GEMINI LIVE AI",
+      'welcomeBadge2': "IA EN DIRECT",
       'welcomeTitle2': "Traduction vocale en temps réel",
       'welcomeDesc2':
           "Brisez les barrières linguistiques en temps réel. Parlez en bengali ou en anglais avec une traduction audio bidirectionnelle en direct en moins d'une seconde pendant les appels.",
@@ -6288,7 +6288,7 @@ class AppStrings {
       'messageHint': "Message",
       'recentUpdates': "Mises à jour récentes",
       'aiTranslatedVoiceCall': "Appel traduit par IA Livocal",
-      'answerWithAiTranslation': "Répondre avec la traduction Gemini Live AI",
+      'answerWithAiTranslation': "Répondre avec la traduction IA en direct",
       'callerSpeaks': "L'interlocuteur parle",
       'youHearSpeak': "Vous écoutez et parlez",
       'swipeToAnswer': "Glissez pour répondre",
@@ -6389,7 +6389,7 @@ class AppStrings {
       'appDatabaseIsar': "• App-Datenbank (Isar): ",
       'appInfo': "App-Info",
       'appInfoDesc':
-          "Echtzeit-KI-Sprachübersetzung und sicheres Messaging powered by WebRTC und Gemini.",
+          "Echtzeit-KI-Sprachübersetzung und sicheres Messaging powered by WebRTC und Live-KI.",
       'appLanguage': "App-Sprache",
       'appLanguageSub': "English, বাংলা, हिन्दी, العربية...",
       'biometricCancelled': "Biometrische Überprüfung abgebrochen.",
@@ -6496,13 +6496,13 @@ class AppStrings {
       'enterValid6DigitPin': "Bitte geben Sie eine gültige 6-stellige PIN ein",
       'everyone': "Jeder",
       'faqApiKeyA':
-          "Gehen Sie zu Einstellungen, geben Sie Ihren Google AI Studio-Schlüssel ein und wählen Sie eine Stimme.",
-      'faqApiKeyQ': "Wie konfiguriere ich meinen Gemini API-Schlüssel?",
+          "Die Live-KI-Sprachübersetzung wird von Livocal automatisch eingerichtet. Wählen Sie in den Einstellungen Ihre gesprochene Sprache; ein persönlicher API-Schlüssel ist nicht nötig.",
+      'faqApiKeyQ': "Wie richte ich die KI-Sprachübersetzung ein?",
       'faqContactsA':
           "Öffnen Sie Kontakte für Direktanrufe oder tippen Sie auf Einladen, um eine SMS zu senden.",
       'faqContactsQ': "Wie füge ich Kontakte hinzu oder lade sie ein?",
       'faqLiveTranslationA':
-          "Während eines Sprachanrufs überträgt Livocal Audio über WebRTC und Gemini Live übersetzt nahtlos bidirektional.",
+          "Während eines Sprachanrufs überträgt Livocal Audio über WebRTC und der von Livocal konfigurierte Live-Übersetzungsanbieter übersetzt nahtlos bidirektional.",
       'faqLiveTranslationQ':
           "Wie funktioniert die Echtzeit-KI-Live-Übersetzung?",
       'faqSecurityA':
@@ -6684,7 +6684,7 @@ class AppStrings {
           "Wählen Sie aus, welche Sprach-Persona Ihnen bei Live-Telefon- und VoIP-Anrufen übersetzte Sprache vorspricht.",
       'livocalContact': "Livocal-Kontakt",
       'privacyPrinciplesBody':
-          "Livocal schützt Ihre Privatsphäre:\n\n1. Private Verschlüsselung: Ihre 1-zu-1-Anrufe und Nachrichten sind streng geschützt.\n\n2. Gemini Live-Übersetzung: Sprachübertragungen werden während aktiver Anrufe im flüchtigen sicheren Speicher verarbeitet und niemals gespeichert oder trainiert.\n\n3. Kein Adressbuch-Harvesting: Der Kontaktabgleich erfolgt über kryptografische Hash-Abfragen, ohne Ihr Adressbuch hochzuladen.",
+          "Livocal schützt Ihre Privatsphäre:\n\n1. Private Verschlüsselung: Ihre 1-zu-1-Anrufe und Nachrichten sind streng geschützt.\n\n2. Live-KI-Übersetzung: Sprachübertragungen werden während aktiver Anrufe im flüchtigen sicheren Speicher durch den von Livocal konfigurierten Live-Übersetzungsanbieter (Google Live Translate oder Palabra.ai) verarbeitet und niemals gespeichert oder trainiert.\n\n3. Kein Adressbuch-Harvesting: Der Kontaktabgleich erfolgt über kryptografische Hash-Abfragen, ohne Ihr Adressbuch hochzuladen.",
       'selectedVoice': "Ausgewählte Stimme",
       'shareQrInviteText':
           "Verbinden Sie sich mit mir auf Livocal: {link}\nLaden Sie die App herunter, um zu chatten und live übersetzte Sprachanrufe zu tätigen!",
@@ -6704,7 +6704,7 @@ class AppStrings {
           "KI-Übersetzung 1 Min./Min. • Lokale Anrufe kostenlos",
       'recharge': "Aufladen",
       'rechargePlus': "+ Aufladen",
-      'geminiLiveVoiceTranslation': "Gemini 3.5 Live-Sprachübersetzung",
+      'geminiLiveVoiceTranslation': "Live-KI-Sprachübersetzung",
       'universalLanguagePairSub': "{count}+ Sprachen • Universelles Sprachpaar",
       'myLanguageLabel': "MEINE SPRACHE (SPRECHEN & HÖREN)",
       'peerLanguageLabel': "PARTNER-SPRACHE (SPRECHEN & HÖREN)",
@@ -6735,7 +6735,7 @@ class AppStrings {
       'sameLanguageFreeRule':
           "🗣️ Lokale Anrufe in derselben Sprache 100% kostenlos",
       'geminiAiRateRule':
-          "🤖 Gemini 3.5 Live KI-Übersetzungsanrufe: 1 Min./Min.",
+          "🤖 Live-KI-übersetzte Anrufe: 1 Min./Min.",
       'selectMinutePack': "Minutenpaket wählen",
       'starterPackTitle': "Starter-Paket (60 Min.)",
       'starterPackDesc':
@@ -7146,7 +7146,7 @@ class AppStrings {
       'callStatusBusy': "Teilnehmer besetzt",
       'callStatusNoAnswer': "Keine Antwort",
       'callBadgeDirect': "Kostenloser Direktanruf • DTLS-SRTP",
-      'callBadgeTranslated': "KI-übersetzter Anruf • Gemini Live",
+      'callBadgeTranslated': "KI-übersetzter Anruf • Live-KI",
       'callChipFree': "Kostenloser Direktanruf",
       'callChipAiOn': "KI-Übersetzung aktiv",
       'notifRationaleBody':
@@ -7237,7 +7237,7 @@ class AppStrings {
       'noAnswer': "Keine Antwort",
       'talkedFor': "Gesprochen: {duration}",
       'languagesSupported':
-          "{count}+ unterstützte Gemini-Live-Sprachen (beliebig zu beliebig)",
+          "{count}+ unterstützte Live-KI-Sprachen (beliebig zu beliebig)",
       'popularLanguages': "BELIEBTE SPRACHEN",
       'aiInterpreterVoicePreferences': "KI-Dolmetscher-Stimme & Einstellungen",
       'aiVoicePrefsDesc':
@@ -7275,14 +7275,14 @@ class AppStrings {
       'encryptionDesc':
           "Nachrichten und Anrufe nutzen sicheren TLS/SRTP-Transport und ephemere Übersetzung",
       'reportContactName': "{name} melden",
-      'geminiAiLiveTranslation': "Gemini KI-Live-Übersetzung",
+      'geminiAiLiveTranslation': "Live-KI-Übersetzung",
       'startTranslatedVoiceCall': "Übersetzten Sprachanruf starten",
       'reportForwardWarning':
           "Die letzten 5 Nachrichten dieses Kontakts werden zur Sicherheitsprüfung an Livocal weitergeleitet. Der Kontakt wird nicht benachrichtigt.",
       'reasonForReport': "Grund für die Meldung:",
       'blockContactClearMessages': "Kontakt blockieren und Nachrichten löschen",
       'inChatAiTranslation': "KI-Live-Übersetzung im Chat",
-      'poweredByGeminiFor': "Bereitgestellt von Gemini Live API für {name}",
+      'poweredByGeminiFor': "Bereitgestellt von Live-KI-Übersetzung für {name}",
       'languagePreferences': "Spracheinstellungen",
       'myLanguage': "Meine Sprache",
       'autoTranslateIncoming': "Eingehende Nachrichten automatisch übersetzen",
@@ -7316,7 +7316,7 @@ class AppStrings {
       'welcomeTitle1': "Willkommen bei Livocal",
       'welcomeDesc1':
           "Ultraschnelles, privates Messaging und glasklare Sprachkommunikation für nahtlose tägliche Konnektivität.",
-      'welcomeBadge2': "GEMINI LIVE AI",
+      'welcomeBadge2': "LIVE-KI-ÜBERSETZUNG",
       'welcomeTitle2': "Echtzeit-Sprachübersetzung",
       'welcomeDesc2':
           "Überwinden Sie Sprachbarrieren in Echtzeit. Sprechen Sie während Anrufen Bengalisch oder Englisch mit bidirektionaler Live-Audioübersetzung in unter einer Sekunde.",
@@ -7375,7 +7375,7 @@ class AppStrings {
       'messageHint': "Nachricht",
       'recentUpdates': "Aktuelle Updates",
       'aiTranslatedVoiceCall': "Livocal KI-übersetzter Anruf",
-      'answerWithAiTranslation': "Mit Gemini Live KI-Übersetzung antworten",
+      'answerWithAiTranslation': "Mit Live-KI-Übersetzung antworten",
       'callerSpeaks': "Anrufer spricht",
       'youHearSpeak': "Sie hören und sprechen",
       'swipeToAnswer': "Zum Antworten wischen",
@@ -7922,7 +7922,7 @@ class AppStrings {
       'keepTalking': 'बात जारी रखें',
       'endCall': 'कॉल खत्म',
       'lowDataChip': 'लो डेटा',
-      'geminiSettings': 'Gemini Live इंजन सेटिंग',
+      'geminiSettings': "AI इंजन सेटिंग",
       'reconnectingNetwork': 'नेटवर्क टूटा। फिर कनेक्ट हो रहा है…',
       'connectionLost': 'कॉल कनेक्शन टूटा। 10 सेकंड में डिस्कनेक्ट होगा…',
       'retry': 'फिर कोशिश',
@@ -8094,7 +8094,7 @@ class AppStrings {
       'keepTalking': 'متابعة الحديث',
       'endCall': 'إنهاء',
       'lowDataChip': 'بيانات منخفضة',
-      'geminiSettings': 'إعدادات محرك Gemini Live',
+      'geminiSettings': "إعدادات محرك الذكاء الاصطناعي",
       'reconnectingNetwork': 'انقطع الشبكة. إعادة الاتصال…',
       'connectionLost': 'انقطع الاتصال. سيُغلق بعد ١٠ ثوانٍ…',
       'retry': 'إعادة المحاولة',
@@ -8268,7 +8268,7 @@ class AppStrings {
       'keepTalking': 'Seguir hablando',
       'endCall': 'Finalizar',
       'lowDataChip': 'Datos bajos',
-      'geminiSettings': 'Ajustes del motor Gemini Live',
+      'geminiSettings': "Ajustes del motor de IA",
       'reconnectingNetwork': 'Se perdió la red. Reconectando…',
       'connectionLost': 'Se perdió la llamada. Se cerrará en 10 s…',
       'retry': 'Reintentar',
@@ -8442,7 +8442,7 @@ class AppStrings {
       'keepTalking': 'Continuer',
       'endCall': 'Terminer',
       'lowDataChip': 'Données réduites',
-      'geminiSettings': 'Réglages du moteur Gemini Live',
+      'geminiSettings': "Réglages du moteur IA",
       'reconnectingNetwork': 'Réseau perdu. Reconnexion…',
       'connectionLost': 'Appel perdu. Déconnexion dans 10 s…',
       'retry': 'Réessayer',
@@ -8618,7 +8618,7 @@ class AppStrings {
       'keepTalking': 'Weiterreden',
       'endCall': 'Beenden',
       'lowDataChip': 'Wenig Daten',
-      'geminiSettings': 'Gemini-Live-Einstellungen',
+      'geminiSettings': "KI-Engine-Einstellungen",
       'reconnectingNetwork': 'Netz verloren. Verbinde neu…',
       'connectionLost': 'Verbindung verloren. Trennung in 10 s…',
       'retry': 'Erneut versuchen',
@@ -9146,8 +9146,9 @@ class AppStrings {
           "Applies to future calls. The current call is unchanged.",
       'sameLanguageFreeCall': "Direct call · Free",
       'autoTranslationOn': "Auto translation on",
+      'translationComingSoon': "Translation coming soon",
       'translationNotSupportedForLanguage':
-          "AI translation is not available for this language yet. The call will use direct voice.",
+          "AI translation for this language isn't available yet — coming soon. This call will use direct voice.",
       'languageSetInProfile': "Language is set in your profile.",
       'howUseLivocal': "How will you use Livocal?",
       'iOfferServices': "I offer services",
@@ -9174,7 +9175,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "Could not open address book",
       'transportEncryptionTitle': "Transport Encryption & Privacy",
       'transportEncryptionBody':
-          "Messages and calls with {name} are protected in transit using authenticated TLS 1.3 and WebRTC DTLS-SRTP encryption.\n\nVoice translations are securely processed in ephemeral server memory via Gemini Multimodal Live API without persistent disk logging.",
+          "Messages and calls with {name} are protected in transit using authenticated TLS 1.3 and WebRTC DTLS-SRTP encryption.\n\nVoice translations are securely processed in ephemeral server memory by the live translation provider configured by Livocal (Google Live Translate or Palabra.ai) without persistent disk logging.",
       'disappearingSetTo': "Disappearing messages set to {value}",
       'unblockConfirmBody':
           "Unblocked contacts will be able to call you and send you messages.",
@@ -9267,8 +9268,9 @@ class AppStrings {
           "পরের কল থেকে প্রযোজ্য হবে। চলমান কল অপরিবর্তিত থাকবে।",
       'sameLanguageFreeCall': "সরাসরি কল · ফ্রি",
       'autoTranslationOn': "অটো অনুবাদ চালু",
+      'translationComingSoon': "অনুবাদ শীঘ্রই আসছে",
       'translationNotSupportedForLanguage':
-          "এই ভাষায় এখনো এআই অনুবাদ নেই। কলটি সরাসরি ভয়েসে চলবে।",
+          "এই ভাষায় এখনো এআই অনুবাদ নেই — শীঘ্রই আসছে। কলটি সরাসরি ভয়েসে চলবে।",
       'languageSetInProfile': "ভাষা আপনার প্রোফাইলে সেট করা আছে।",
       'howUseLivocal': "আপনি কীভাবে Livocal ব্যবহার করবেন?",
       'iOfferServices': "আমি সেবা দিই",
@@ -9294,7 +9296,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "ঠিকানার বই খোলা যায়নি",
       'transportEncryptionTitle': "ট্রান্সপোর্ট এনক্রিপশন ও গোপনীয়তা",
       'transportEncryptionBody':
-          "আপনার সাথে {name}-এর বার্তা ও কল ট্রান্সমিটের সময় TLS 1.3 এবং WebRTC DTLS-SRTP দিয়ে সুরক্ষিত।\n\nভয়েস অনুবাদ Gemini Multimodal Live API-এর মাধ্যমে সার্ভারের ক্ষণস্থায়ী মেমোরিতে নিরাপদে প্রক্রিয়া করা হয়, ডিস্কে স্থায়ীভাবে কোনো লগ রাখা হয় না।",
+          "আপনার সাথে {name}-এর বার্তা ও কল ট্রান্সমিটের সময় TLS 1.3 এবং WebRTC DTLS-SRTP দিয়ে সুরক্ষিত।\n\nভয়েস অনুবাদ Livocal-নির্ধারিত লাইভ অনুবাদ প্রোভাইডার (Google Live Translate বা Palabra.ai)-এর মাধ্যমে সার্ভারের ক্ষণস্থায়ী মেমোরিতে নিরাপদে প্রক্রিয়া করা হয়, ডিস্কে স্থায়ীভাবে কোনো লগ রাখা হয় না।",
       'disappearingSetTo': "বার্তা অটো-ডিলিট সময় {value} নির্ধারিত হয়েছে",
       'unblockConfirmBody':
           "আনব্লক করা কন্টাক্ট আবার আপনাকে কল ও বার্তা পাঠাতে পারবে।",
@@ -9387,8 +9389,9 @@ class AppStrings {
           "आगे की कॉल पर लागू होगा। चालू कॉल अपरिवर्तित रहेगी।",
       'sameLanguageFreeCall': "सीधी कॉल · मुफ़्त",
       'autoTranslationOn': "ऑटो अनुवाद चालू",
+      'translationComingSoon': "अनुवाद जल्द आ रहा है",
       'translationNotSupportedForLanguage':
-          "इस भाषा के लिए अभी AI अनुवाद उपलब्ध नहीं है। कॉल सीधे वॉइस पर चलेगी।",
+          "इस भाषा के लिए AI अनुवाद अभी उपलब्ध नहीं है — जल्द आ रहा है। कॉल सीधे वॉइस पर चलेगी।",
       'languageSetInProfile': "भाषा आपकी प्रोफ़ाइल में सेट है।",
       'howUseLivocal': "आप Livocal का उपयोग कैसे करेंगे?",
       'iOfferServices': "मैं सेवाएँ देता/देती हूँ",
@@ -9414,7 +9417,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "पता पुस्तिका खोली नहीं जा सकी",
       'transportEncryptionTitle': "ट्रांसपोर्ट एन्क्रिप्शन और गोपनीयता",
       'transportEncryptionBody':
-          "{name} के साथ संदेश और कॉल ट्रांज़िट में TLS 1.3 और WebRTC DTLS-SRTP एन्क्रिप्शन से सुरक्षित हैं।\n\nवॉइस अनुवाद Gemini Multimodal Live API के ज़रिए सर्वर की अस्थायी मेमोरी में सुरक्षित रूप से संसाधित होते हैं; डिस्क पर स्थायी लॉग नहीं रखा जाता।",
+          "{name} के साथ संदेश और कॉल ट्रांज़िट में TLS 1.3 और WebRTC DTLS-SRTP एन्क्रिप्शन से सुरक्षित हैं।\n\nवॉइस अनुवाद Livocal द्वारा निर्धारित लाइव अनुवाद प्रदाता (Google Live Translate या Palabra.ai) के ज़रिए सर्वर की अस्थायी मेमोरी में सुरक्षित रूप से संसाधित होते हैं; डिस्क पर स्थायी लॉग नहीं रखा जाता।",
       'disappearingSetTo': "गायब होने वाले संदेश {value} पर सेट हुए",
       'unblockConfirmBody':
           "अनब्लॉक किए गए संपर्क आपको कॉल और संदेश भेज सकेंगे।",
@@ -9505,8 +9508,9 @@ class AppStrings {
           "سيُطبق على المكالمات القادمة. المكالمة الحالية لن تتغير.",
       'sameLanguageFreeCall': "مكالمة مباشرة · مجانية",
       'autoTranslationOn': "الترجمة التلقائية مفعّلة",
+      'translationComingSoon': "الترجمة قريبًا",
       'translationNotSupportedForLanguage':
-          "الترجمة بالذكاء الاصطناعي غير متاحة لهذه اللغة بعد. ستستخدم المكالمة الصوت المباشر.",
+          "الترجمة بالذكاء الاصطناعي لهذه اللغة غير متاحة بعد — قريبًا. ستستخدم المكالمة الصوت المباشر.",
       'languageSetInProfile': "اللغة مضبوطة في ملفك الشخصي.",
       'howUseLivocal': "كيف ستستخدم Livocal؟",
       'iOfferServices': "أقدم خدمات",
@@ -9533,7 +9537,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "تعذر فتح دفتر العناوين",
       'transportEncryptionTitle': "تشفير النقل والخصوصية",
       'transportEncryptionBody':
-          "رسائل ومكالمات {name} محمية أثناء النقل باستخدام TLS 1.3 وتشفير WebRTC DTLS-SRTP.\n\nتتم معالجة الترجمات الصوتية بأمان في ذاكرة الخادم المؤقتة عبر Gemini Multimodal Live API دون تسجيل دائم على القرص.",
+          "رسائل ومكالمات {name} محمية أثناء النقل باستخدام TLS 1.3 وتشفير WebRTC DTLS-SRTP.\n\nتتم معالجة الترجمات الصوتية بأمان في ذاكرة الخادم المؤقتة عبر مزود الترجمة المباشرة الذي يحدده Livocal (Google Live Translate أو Palabra.ai) دون تسجيل دائم على القرص.",
       'disappearingSetTo': "تم ضبط الرسائل المختفية على {value}",
       'unblockConfirmBody':
           "ستتمكن جهات الاتصال غير المحظورة من الاتصال بك وإرسال الرسائل.",
@@ -9624,8 +9628,9 @@ class AppStrings {
           "Se aplica a futuras llamadas. La llamada actual no cambia.",
       'sameLanguageFreeCall': "Llamada directa · Gratis",
       'autoTranslationOn': "Traducción automática activada",
+      'translationComingSoon': "Traducción próximamente",
       'translationNotSupportedForLanguage':
-          "La traducción con IA aún no está disponible para este idioma. La llamada usará voz directa.",
+          "La traducción con IA para este idioma aún no está disponible — próximamente. La llamada usará voz directa.",
       'languageSetInProfile': "El idioma está configurado en tu perfil.",
       'howUseLivocal': "¿Cómo usarás Livocal?",
       'iOfferServices': "Ofrezco servicios",
@@ -9654,7 +9659,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "No se pudo abrir la libreta de direcciones",
       'transportEncryptionTitle': "Cifrado de transporte y privacidad",
       'transportEncryptionBody':
-          "Los mensajes y llamadas con {name} están protegidos en tránsito mediante TLS 1.3 autenticado y cifrado WebRTC DTLS-SRTP.\n\nLas traducciones de voz se procesan de forma segura en la memoria efímera del servidor mediante Gemini Multimodal Live API, sin registros persistentes en disco.",
+          "Los mensajes y llamadas con {name} están protegidos en tránsito mediante TLS 1.3 autenticado y cifrado WebRTC DTLS-SRTP.\n\nLas traducciones de voz se procesan de forma segura en la memoria efímera del servidor mediante el proveedor de traducción en vivo configurado por Livocal (Google Live Translate o Palabra.ai), sin registros persistentes en disco.",
       'disappearingSetTo': "Mensajes efímeros establecidos en {value}",
       'unblockConfirmBody':
           "Los contactos desbloqueados podrán llamarte y enviarte mensajes.",
@@ -9750,8 +9755,9 @@ class AppStrings {
           "S'applique aux futurs appels. L'appel en cours ne change pas.",
       'sameLanguageFreeCall': "Appel direct · Gratuit",
       'autoTranslationOn': "Traduction automatique activée",
+      'translationComingSoon': "Traduction bientôt disponible",
       'translationNotSupportedForLanguage':
-          "La traduction IA n'est pas encore disponible pour cette langue. L'appel utilisera la voix directe.",
+          "La traduction IA pour cette langue n'est pas encore disponible — bientôt. L'appel utilisera la voix directe.",
       'languageSetInProfile': "La langue est définie dans votre profil.",
       'howUseLivocal': "Comment allez-vous utiliser Livocal ?",
       'iOfferServices': "Je propose des services",
@@ -9780,7 +9786,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "Impossible d'ouvrir le carnet d'adresses",
       'transportEncryptionTitle': "Chiffrement du transport et confidentialité",
       'transportEncryptionBody':
-          "Les messages et appels avec {name} sont protégés en transit par TLS 1.3 authentifié et le chiffrement WebRTC DTLS-SRTP.\n\nLes traductions vocales sont traitées en toute sécurité dans la mémoire éphémère du serveur via Gemini Multimodal Live API, sans journalisation persistante sur disque.",
+          "Les messages et appels avec {name} sont protégés en transit par TLS 1.3 authentifié et le chiffrement WebRTC DTLS-SRTP.\n\nLes traductions vocales sont traitées en toute sécurité dans la mémoire éphémère du serveur par le fournisseur de traduction en direct configuré par Livocal (Google Live Translate ou Palabra.ai), sans journalisation persistante sur disque.",
       'disappearingSetTo': "Messages éphémères réglés sur {value}",
       'unblockConfirmBody':
           "Les contacts débloqués pourront vous appeler et vous envoyer des messages.",
@@ -9875,8 +9881,9 @@ class AppStrings {
           "Gilt für zukünftige Anrufe. Der aktuelle Anruf bleibt unverändert.",
       'sameLanguageFreeCall': "Direktanruf · Kostenlos",
       'autoTranslationOn': "Automatische Übersetzung an",
+      'translationComingSoon': "Übersetzung bald verfügbar",
       'translationNotSupportedForLanguage':
-          "KI-Übersetzung ist für diese Sprache noch nicht verfügbar. Der Anruf verwendet direkte Sprache.",
+          "KI-Übersetzung für diese Sprache ist noch nicht verfügbar — bald. Der Anruf verwendet direkte Sprache.",
       'languageSetInProfile': "Die Sprache ist in deinem Profil festgelegt.",
       'howUseLivocal': "Wie wirst du Livocal nutzen?",
       'iOfferServices': "Ich biete Dienstleistungen an",
@@ -9904,7 +9911,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "Adressbuch konnte nicht geöffnet werden",
       'transportEncryptionTitle': "Transportverschlüsselung und Datenschutz",
       'transportEncryptionBody':
-          "Nachrichten und Anrufe mit {name} sind bei der Übertragung durch authentifiziertes TLS 1.3 und WebRTC-DTLS-SRTP-Verschlüsselung geschützt.\n\nSprachübersetzungen werden sicher im flüchtigen Serverspeicher über die Gemini Multimodal Live API verarbeitet, ohne dauerhafte Protokollierung auf der Festplatte.",
+          "Nachrichten und Anrufe mit {name} sind bei der Übertragung durch authentifiziertes TLS 1.3 und WebRTC-DTLS-SRTP-Verschlüsselung geschützt.\n\nSprachübersetzungen werden sicher im flüchtigen Serverspeicher durch den von Livocal konfigurierten Live-Übersetzungsanbieter (Google Live Translate oder Palabra.ai) verarbeitet, ohne dauerhafte Protokollierung auf der Festplatte.",
       'disappearingSetTo': "Verschwindende Nachrichten auf {value} gesetzt",
       'unblockConfirmBody':
           "Entsperrte Kontakte können dich wieder anrufen und dir Nachrichten senden.",

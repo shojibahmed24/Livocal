@@ -920,7 +920,7 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Voice calls with ${widget.contactName} are powered by Google Gemini Multimodal Live API. Speech is translated in real-time between Bengali and English with low-latency audio synthesis.',
+                'Voice calls with ${widget.contactName} use live AI translation. Speech is translated in real time with low-latency audio synthesis.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 14, color: Colors.grey),
               ),

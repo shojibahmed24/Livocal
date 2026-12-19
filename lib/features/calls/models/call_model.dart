@@ -35,7 +35,7 @@ enum CallAudioMode {
 
 enum GeminiLiveState {
   disconnected('Disconnected'),
-  connecting('Connecting Gemini Live AI...'),
+  connecting('Connecting AI translation...'),
   ready('AI Interpreter Ready'),
   listening('Listening & Translating...'),
   translating('AI Live Translating...'),
