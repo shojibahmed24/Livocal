@@ -29,32 +29,81 @@ const GEMINI_SUPPORTED_CODES = APP_LANGUAGE_CODES.filter((code) => {
 });
 const GEMINI_SUPPORTED_CODE_SET = new Set(GEMINI_SUPPORTED_CODES);
 
+const SAFE_LANG_CODE_REGEX = /^[a-zA-Z]{2,4}(-[a-zA-Z0-9]{2,4})?$/;
+const SAFE_NAME_REGEX = /^[a-zA-Z0-9\s()/\-]{2,40}$/;
+const DEFAULT_LANG_B = {
+  code: 'en',
+  englishName: 'English',
+  nativeName: 'English',
+  speechStyleHint: '',
+};
+
+/**
+ * Sanitizes language descriptors to prevent prompt injection and prototype
+ * pollution. Mirrors the relay's original sanitizeLanguage() constraints.
+ */
+function sanitizeLanguage(lang, fallback = DEFAULT_LANG_B) {
+  if (!lang) return fallback;
+  if (typeof lang === 'string') {
+    const code = lang.trim();
+    if (SAFE_LANG_CODE_REGEX.test(code)) {
+      return { code, englishName: code, nativeName: code, speechStyleHint: '' };
+    }
+    return fallback;
+  }
+  if (typeof lang === 'object' && lang !== null) {
+    const code =
+      typeof lang.code === 'string' && SAFE_LANG_CODE_REGEX.test(lang.code.trim())
+        ? lang.code.trim()
+        : fallback.code;
+    const rawEnglish =
+      typeof lang.englishName === 'string'
+        ? lang.englishName.trim()
+        : typeof lang.name === 'string'
+          ? lang.name.trim()
+          : '';
+    const englishName =
+      rawEnglish.length > 0 &&
+      !/[\r\n\t\u2028\u2029]/.test(rawEnglish) &&
+      SAFE_NAME_REGEX.test(rawEnglish)
+        ? rawEnglish
+        : fallback.englishName;
+    const rawNative =
+      typeof lang.nativeName === 'string'
+        ? lang.nativeName.replace(/[\r\n\t]/g, ' ').trim()
+        : '';
+    const nativeName =
+      rawNative.length > 0 &&
+      rawNative.length <= 40 &&
+      !/[{}[\]<>]/.test(rawNative)
+        ? rawNative
+        : fallback.nativeName;
+    const rawHint =
+      typeof lang.speechStyleHint === 'string'
+        ? lang.speechStyleHint.replace(/[\r\n\t]/g, ' ').trim()
+        : '';
+    const speechStyleHint =
+      rawHint.length > 0 &&
+      rawHint.length <= 80 &&
+      /^[a-zA-Z0-9\s()/\-]+$/.test(rawHint)
+        ? rawHint
+        : fallback.speechStyleHint || '';
+
+    return { code, englishName, nativeName, speechStyleHint };
+  }
+  return fallback;
+}
+
 /** Builds the strict, low-latency simultaneous voice interpreter prompt. */
 export function buildInterpreterPrompt(targetLang) {
-  const target =
-    targetLang && typeof targetLang === 'object' ? targetLang : {};
-  const rawEnglish =
-    typeof target.englishName === 'string'
-      ? target.englishName
-      : typeof target.name === 'string'
-        ? target.name
-        : '';
-  const englishName =
-    rawEnglish.replace(/[\r\n\t]+/g, ' ').trim() ||
-    String(target.code || '').trim() ||
-    'English';
-  const rawNative =
-    typeof target.nativeName === 'string'
-      ? target.nativeName.replace(/[\r\n\t]+/g, ' ').trim()
-      : '';
-  const nativeName = rawNative || englishName;
+  const target = sanitizeLanguage(targetLang, DEFAULT_LANG_B);
   return `
 SYSTEM ROLE: REAL-TIME VOICE INTERPRETER.
 
-Translate every utterance you hear into ${englishName} (${nativeName}) and speak only that translation.
+Translate every utterance you hear into ${target.englishName} (${target.nativeName}) and speak only that translation.
 - Never answer questions, never add commentary or meta text.
 - Keep names, numbers and the speaker's tone intact.
-- If the speech is already in ${englishName}, repeat it naturally (passthrough).
+- If the speech is already in ${target.englishName}, repeat it naturally (passthrough).
 - Stay completely silent for background noise or silence.
 `.trim();
 }
