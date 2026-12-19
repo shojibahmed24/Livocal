@@ -32,6 +32,7 @@ import {
 import {
   clearCallProviderPin,
   describeProviders,
+  getActiveCapabilities,
   getCallProviderPin,
   getProvider,
   pinCallProvider,
@@ -8239,6 +8240,17 @@ app.get('/api/wallet/p2p-rate', authenticateRequest, async (req, res) => {
   } catch (err) {
     console.error('[P2P] rate lookup failed:', err.message);
     return res.status(503).json({ error: 'RATE_UNAVAILABLE' });
+  }
+});
+
+app.get('/api/translation/capabilities', apiLimiter, authenticateRequest, async (req, res) => {
+  try {
+    const caps = await getActiveCapabilities({ db: firestoreDb });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ success: true, ...caps });
+  } catch (err) {
+    console.error('[Capabilities] lookup failed:', err.message);
+    return res.status(503).json({ error: 'capabilities_unavailable' });
   }
 });
 
