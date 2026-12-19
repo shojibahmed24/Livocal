@@ -12233,6 +12233,7 @@ wss.on('connection', (clientWs, req) => {
   console.log(`[${clientId}] Client connected from ${clientIp}`);
 
   let translationSession = null;
+  let translationInitGeneration = 0;
   let isTranslationReady = false;
   let isClosing = false;
   let sessionConfig = {
@@ -12304,6 +12305,7 @@ wss.on('connection', (clientWs, req) => {
   function cleanup(code) {
     if (isClosing) return;
     isClosing = true;
+    translationInitGeneration += 1;
     clearTimeout(preAuthTimeout);
     clearInterval(heartbeatInterval);
     clearTimeout(sessionLimitTimer);
@@ -13322,6 +13324,7 @@ wss.on('connection', (clientWs, req) => {
   }
 
   async function initTranslationSession() {
+    const initGeneration = ++translationInitGeneration;
     if (translationSession) {
       try {
         translationSession.stop();
@@ -13344,11 +13347,26 @@ wss.on('connection', (clientWs, req) => {
     }
     if (!provider) {
       const resolved = await resolveActiveProvider({ db: firestoreDb });
+      if (
+        initGeneration !== translationInitGeneration ||
+        isClosing ||
+        clientWs.readyState !== WebSocket.OPEN
+      ) {
+        return;
+      }
       provider = resolved.provider;
       providerSource = resolved.source;
       if (activeCallId && provider) {
         pinCallProvider(activeCallId, provider.id);
       }
+    }
+
+    if (
+      initGeneration !== translationInitGeneration ||
+      isClosing ||
+      clientWs.readyState !== WebSocket.OPEN
+    ) {
+      return;
     }
 
     if (!provider) {
@@ -13403,6 +13421,7 @@ wss.on('connection', (clientWs, req) => {
     }
 
     const sendProviderError = (err) => {
+      if (initGeneration !== translationInitGeneration || isClosing) return;
       const code = err?.code || 'TRANSLATION_PROVIDER_ERROR';
       const message = String(
         err?.message || 'Translation error occurred. Please try again.'
@@ -13425,17 +13444,19 @@ wss.on('connection', (clientWs, req) => {
     };
 
     try {
-      translationSession = provider.createSession({
+      const session = provider.createSession({
         fromLang: sessionConfig.langA,
         toLang: sessionConfig.langB,
         voice: sessionConfig.voice,
         model: sessionConfig.model,
         callbacks: {
           onReady: () => {
+            if (translationSession !== session || initGeneration !== translationInitGeneration) return;
             isTranslationReady = true;
             handleUpstreamReady();
           },
           onAudio: (buffer) => {
+            if (translationSession !== session || initGeneration !== translationInitGeneration) return;
             if (!firstTranslatedAt && firstAudioChunkAt) {
               firstTranslatedAt = Date.now();
               console.log(
@@ -13449,6 +13470,7 @@ wss.on('connection', (clientWs, req) => {
             });
           },
           onTranscript: (text) => {
+            if (translationSession !== session || initGeneration !== translationInitGeneration) return;
             sendTranslationFrame({
               type: 'transcript',
               speaker: 'ai_translated',
@@ -13457,6 +13479,7 @@ wss.on('connection', (clientWs, req) => {
           },
           onPartial: () => {},
           onSourceTranscript: (text) => {
+            if (translationSession !== session || initGeneration !== translationInitGeneration) return;
             // Two-phone calls only forward the translated line to the listener;
             // the speaker's own input transcript stays local to standalone demos.
             if (!activeCallId && clientWs.readyState === WebSocket.OPEN) {
@@ -13470,12 +13493,15 @@ wss.on('connection', (clientWs, req) => {
             }
           },
           onInterrupted: () => {
+            if (translationSession !== session || initGeneration !== translationInitGeneration) return;
             sendTranslationFrame({ type: 'interrupted' });
           },
           onError: (err) => {
+            if (translationSession !== session || initGeneration !== translationInitGeneration) return;
             sendProviderError(err);
           },
           onClosed: (info) => {
+            if (translationSession !== session || initGeneration !== translationInitGeneration) return;
             const wasReady = isTranslationReady;
             isTranslationReady = false;
             const code = Number(info?.code) || null;
@@ -13514,8 +13540,34 @@ wss.on('connection', (clientWs, req) => {
           },
         },
       });
-      await translationSession.start();
+      if (
+        initGeneration !== translationInitGeneration ||
+        isClosing ||
+        clientWs.readyState !== WebSocket.OPEN
+      ) {
+        try {
+          session.stop();
+        } catch (_) {}
+        return;
+      }
+      translationSession = session;
+      await session.start();
+      if (
+        initGeneration !== translationInitGeneration ||
+        isClosing ||
+        clientWs.readyState !== WebSocket.OPEN
+      ) {
+        if (translationSession === session) {
+          try {
+            session.stop();
+          } catch (_) {}
+          translationSession = null;
+          isTranslationReady = false;
+        }
+        return;
+      }
     } catch (err) {
+      if (initGeneration !== translationInitGeneration || isClosing) return;
       sendProviderError({
         code: err?.code || 'TRANSLATION_PROVIDER_ERROR',
         message: err?.message || 'Translation start failed',

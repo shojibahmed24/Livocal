@@ -221,7 +221,10 @@ assert.ok(
     relaySource.indexOf('provider.createSession('),
   'pair capability check must run before creating a provider session'
 );
-assert.match(relaySource, /onReady: \(\) => \{\s*isTranslationReady = true;\s*handleUpstreamReady\(\);/);
+assert.match(
+  relaySource,
+  /onReady: \(\) => \{[\s\S]{0,180}isTranslationReady = true;\s*handleUpstreamReady\(\);/
+);
 assert.match(relaySource, /code: 'TRANSLATION_UNAVAILABLE'/);
 assert.ok(
   (relaySource.match(/translationSession\.sendAudio\(/g) || []).length >= 2,
@@ -229,6 +232,54 @@ assert.ok(
 );
 assert.match(relaySource, /clearCallProviderPin\(key\)/);
 assert.match(relaySource, /sweepCallProviderPins\(\)/);
+
+// Stale-init/session guards: a superseding init or connection cleanup must
+// invalidate in-flight provider lookups, session creation and old callbacks.
+assert.match(
+  relaySource,
+  /let translationInitGeneration = 0;/,
+  'connection must track a translation init generation'
+);
+assert.match(
+  relaySource,
+  /const initGeneration = \+\+translationInitGeneration;/,
+  'initTranslationSession must bump the generation at entry'
+);
+assert.match(
+  relaySource,
+  /function cleanup\(code\) \{[\s\S]{0,160}translationInitGeneration \+= 1;/,
+  'cleanup must invalidate in-flight init generations'
+);
+const resolveAwaitIndex = relaySource.indexOf(
+  'const resolved = await resolveActiveProvider({ db: firestoreDb });'
+);
+assert.ok(resolveAwaitIndex > 0, 'provider resolution await must exist');
+assert.match(
+  relaySource.slice(resolveAwaitIndex, resolveAwaitIndex + 450),
+  /if \([\s\S]{0,120}initGeneration !== translationInitGeneration[\s\S]{0,80}isClosing[\s\S]{0,100}clientWs\.readyState !== WebSocket\.OPEN/,
+  'provider lookup await must re-check generation, closing and socket state'
+);
+assert.match(
+  relaySource,
+  /const session = provider\.createSession\(/,
+  'initTranslationSession must capture the created session identity'
+);
+assert.match(
+  relaySource,
+  /if \([\s\S]{0,160}initGeneration !== translationInitGeneration[\s\S]{0,160}session\.stop\(\);[\s\S]{0,160}translationSession = session;/,
+  'stale or closing init must stop its new session before assigning'
+);
+assert.ok(
+  (relaySource.match(
+    /if \(translationSession !== session \|\| initGeneration !== translationInitGeneration\) \{?\s*return;/g
+  ) || []).length >= 7,
+  'every session callback must reject superseded sessions'
+);
+assert.match(
+  relaySource,
+  /await session\.start\(\);[\s\S]{0,300}initGeneration !== translationInitGeneration[\s\S]{0,120}isClosing/,
+  'post-start await must re-check generation and closing'
+);
 const packageJson = JSON.parse(
   fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')
 );
