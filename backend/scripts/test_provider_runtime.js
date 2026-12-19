@@ -438,10 +438,52 @@ assert.equal(MAX_CALL_PINS, 5000);
   assert.equal(getCallProviderPin('c1', t0 + 1000), null);
   clearCallProviderPin('missing');
 
+  // Re-pinning keeps the first live provider but extends its TTL.
+  pinCallProvider('repin', 'gemini', t0);
+  pinCallProvider('repin', 'palabra', t0 + PIN_TTL_MS / 2);
+  assert.equal(
+    getCallProviderPin('repin', t0 + PIN_TTL_MS + 1),
+    'gemini',
+    're-pin must keep first provider and extend expiry'
+  );
+
+  // A successful get refreshes the TTL (sliding expiry on use).
+  pinCallProvider('sliding', 'palabra', t0);
+  assert.equal(
+    getCallProviderPin('sliding', t0 + PIN_TTL_MS / 2),
+    'palabra'
+  );
+  assert.equal(
+    getCallProviderPin('sliding', t0 + PIN_TTL_MS + 1),
+    'palabra',
+    'successful get must extend expiry past original TTL'
+  );
+  assert.equal(
+    getCallProviderPin('sliding', t0 + PIN_TTL_MS * 2 + 2),
+    null,
+    'pin must expire PIN_TTL_MS after last successful use'
+  );
+
+  // TTL boundaries are measured from the last successful use.
   pinCallProvider('ttl', 'palabra', t0);
-  assert.equal(getCallProviderPin('ttl', t0), 'palabra');
   assert.equal(getCallProviderPin('ttl', t0 + PIN_TTL_MS - 1), 'palabra');
-  assert.equal(getCallProviderPin('ttl', t0 + PIN_TTL_MS), null);
+  assert.equal(
+    getCallProviderPin('ttl', t0 + PIN_TTL_MS * 2 - 1),
+    null,
+    'expiry is now + PIN_TTL_MS from last use'
+  );
+
+  // Expired pins are evicted before any refresh attempt.
+  pinCallProvider('expired-read', 'palabra', t0);
+  assert.equal(
+    getCallProviderPin('expired-read', t0 + PIN_TTL_MS),
+    null
+  );
+  assert.equal(
+    getCallProviderPin('expired-read', t0 + PIN_TTL_MS + 1),
+    null,
+    'expired pin must not be revived by a later read'
+  );
 
   _resetCallPinsForTests();
   pinCallProvider('expired', 'gemini', t0);
