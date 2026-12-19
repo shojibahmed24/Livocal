@@ -1,0 +1,473 @@
+/**
+ * Guards runtime translation provider resolution: Firestore setting cache,
+ * active provider resolution, capabilities, selection validation, provider
+ * descriptions and per-call provider pinning.
+ *
+ * Uses a fake in-memory Firestore and fake env objects; no network or keys.
+ *
+ * Run: node scripts/test_provider_runtime.js
+ */
+import assert from 'node:assert/strict';
+
+import { APP_LANGUAGE_CODES } from '../services/translation/app_languages.js';
+import {
+  MAX_CALL_PINS,
+  PIN_TTL_MS,
+  PROVIDER_SETTING_DOC,
+  PROVIDERS,
+  _resetCallPinsForTests,
+  clearCallProviderPin,
+  describeProviders,
+  getActiveCapabilities,
+  getCallProviderPin,
+  getProvider,
+  getStoredProvider,
+  invalidateProviderCache,
+  invalidateStoredProviderCache,
+  pinCallProvider,
+  providerCapabilities,
+  resetStoredProvider,
+  resolveActiveProvider,
+  saveStoredProvider,
+  sweepCallProviderPins,
+  validateProviderSelection,
+} from '../services/translation/index.js';
+
+function createFakeDb() {
+  const collections = new Map();
+  const mapFor = (name) => {
+    if (!collections.has(name)) collections.set(name, new Map());
+    return collections.get(name);
+  };
+  return {
+    collections,
+    collection(name) {
+      return {
+        doc(id) {
+          return {
+            async get() {
+              const data = mapFor(name).get(id);
+              return {
+                exists: data !== undefined,
+                data: () =>
+                  data === undefined ? undefined : { ...data },
+              };
+            },
+            async set(value, options = {}) {
+              const map = mapFor(name);
+              const previous = options.merge ? map.get(id) || {} : {};
+              map.set(id, { ...previous, ...value });
+            },
+            async delete() {
+              mapFor(name).delete(id);
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+const storedDoc = (db) =>
+  db.collections.get('system_config')?.get(PROVIDER_SETTING_DOC) || null;
+
+function assertIsoTimestamp(value, label) {
+  assert.equal(typeof value, 'string', `${label} must be a string`);
+  assert.equal(
+    Number.isNaN(Date.parse(value)),
+    false,
+    `${label} must parse as a timestamp`
+  );
+  assert.match(
+    value,
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+    `${label} must be an ISO timestamp`
+  );
+}
+
+async function captureWarnings(run) {
+  const originalWarn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => {
+    warnings.push(args.map(String).join(' '));
+  };
+  try {
+    const result = await run();
+    return { result, warnings };
+  } finally {
+    console.warn = originalWarn;
+  }
+}
+
+const DIRECT_VOICE_ONLY = new Set(['as', 'or', 'ps', 'yo']);
+const expectedGeminiCodes = APP_LANGUAGE_CODES.filter(
+  (code) => !DIRECT_VOICE_ONLY.has(code)
+);
+
+// --- Runtime registry exports ---
+assert.deepEqual(
+  PROVIDERS.map((provider) => provider.id),
+  ['gemini', 'palabra']
+);
+assert.equal(getProvider('gemini'), PROVIDERS[0]);
+assert.equal(getProvider(' PALABRA '), PROVIDERS[1]);
+assert.equal(getProvider('azure'), null);
+assert.equal(getProvider(''), null);
+assert.deepEqual(providerCapabilities(null), { provider: null, languages: [] });
+
+// --- Stored provider setting cache ---
+{
+  invalidateStoredProviderCache();
+  const db = createFakeDb();
+  assert.equal(await getStoredProvider(null), null);
+  assert.equal(await getStoredProvider(db, { fresh: true }), null);
+
+  await saveStoredProvider(db, 'palabra');
+  const saved = storedDoc(db);
+  assert.ok(saved, 'saveStoredProvider must write the setting doc');
+  assert.deepEqual(Object.keys(saved).sort(), [
+    'provider',
+    'updatedAt',
+    'updatedBy',
+  ]);
+  assert.equal(saved.provider, 'palabra');
+  assert.equal(saved.updatedBy, 'admin');
+  assertIsoTimestamp(saved.updatedAt, 'stored updatedAt');
+  assert.equal(await getStoredProvider(db, { fresh: true }), 'palabra');
+
+  // A second read without fresh uses the 30 s cache despite external writes.
+  storedDoc(db).provider = 'gemini';
+  assert.equal(await getStoredProvider(db), 'palabra');
+  assert.equal(await getStoredProvider(db, { fresh: true }), 'gemini');
+
+  storedDoc(db).provider = 'palabra';
+  assert.equal(
+    await getStoredProvider(db),
+    'gemini',
+    'fresh read must refresh the cache'
+  );
+  invalidateStoredProviderCache();
+  assert.equal(await getStoredProvider(db), 'palabra');
+
+  await resetStoredProvider(db);
+  assert.equal(storedDoc(db), null);
+  assert.equal(await getStoredProvider(db), null);
+  assert.equal(await getStoredProvider(db, { fresh: true }), null);
+}
+
+// Normalisation: stored ids are trimmed and lower-cased.
+{
+  const mixedCase = createFakeDb();
+  mixedCase.collections.set(
+    'system_config',
+    new Map([[PROVIDER_SETTING_DOC, { provider: '  PaLaBrA  ' }]])
+  );
+  const blank = createFakeDb();
+  blank.collections.set(
+    'system_config',
+    new Map([[PROVIDER_SETTING_DOC, { provider: '   ' }]])
+  );
+  const missing = createFakeDb();
+  missing.collections.set(
+    'system_config',
+    new Map([[PROVIDER_SETTING_DOC, { updatedBy: 'admin' }]])
+  );
+  invalidateStoredProviderCache();
+  assert.equal(await getStoredProvider(mixedCase, { fresh: true }), 'palabra');
+  assert.equal(await getStoredProvider(blank, { fresh: true }), null);
+  assert.equal(await getStoredProvider(missing, { fresh: true }), null);
+}
+
+// Read errors fall back to the last cached value and log a warning.
+{
+  invalidateStoredProviderCache();
+  const data = new Map([[PROVIDER_SETTING_DOC, { provider: 'palabra' }]]);
+  let fail = false;
+  const db = {
+    collection() {
+      return {
+        doc(id) {
+          return {
+            async get() {
+              if (fail) throw new Error('firestore read failed');
+              const value = data.get(id);
+              return {
+                exists: value !== undefined,
+                data: () => (value === undefined ? undefined : { ...value }),
+              };
+            },
+          };
+        },
+      };
+    },
+  };
+
+  assert.equal(await getStoredProvider(db, { fresh: true }), 'palabra');
+  fail = true;
+  const cached = await captureWarnings(() =>
+    getStoredProvider(db, { fresh: true })
+  );
+  assert.equal(cached.result, 'palabra');
+  assert.equal(cached.warnings.length, 1);
+  assert.match(cached.warnings[0], /stored provider setting/i);
+
+  invalidateStoredProviderCache();
+  const uncached = await captureWarnings(() =>
+    getStoredProvider(db, { fresh: true })
+  );
+  assert.equal(uncached.result, null);
+  assert.equal(uncached.warnings.length, 1);
+}
+
+// --- getActiveCapabilities / resolveActiveProvider ---
+{
+  invalidateProviderCache();
+  const env = { GEMINI_API_KEY: 'k' };
+  const resolved = await resolveActiveProvider({ env });
+  assert.equal(resolved.provider, PROVIDERS[0]);
+  assert.equal(resolved.source, 'env');
+  assert.equal(resolved.storedProvider, null);
+
+  const caps = await getActiveCapabilities({ env });
+  assert.equal(caps.provider, 'gemini');
+  assert.equal(caps.languages.length, 72);
+  assert.deepEqual(caps.languages, expectedGeminiCodes);
+  assert.ok(caps.languages.includes('bn'));
+  assert.ok(caps.languages.includes('bn-IN'));
+  assert.ok(caps.languages.includes('en-GB'));
+  for (const code of DIRECT_VOICE_ONLY) {
+    assert.equal(caps.languages.includes(code), false, `${code} is direct voice`);
+  }
+  assertIsoTimestamp(caps.updatedAt, 'capabilities.updatedAt');
+}
+
+{
+  invalidateProviderCache();
+  const env = {
+    GEMINI_API_KEY: 'k',
+    PALABRA_API_KEY: 'p',
+    TRANSLATION_PROVIDER: 'palabra',
+  };
+  const resolved = await resolveActiveProvider({ env });
+  assert.equal(resolved.provider, PROVIDERS[1]);
+  assert.equal(resolved.source, 'env');
+  assert.equal(resolved.storedProvider, null);
+
+  const caps = await getActiveCapabilities({ env });
+  assert.equal(caps.provider, 'palabra');
+  assert.equal(caps.languages.length, 47);
+  assert.equal(caps.languages.includes('bn'), false);
+  assert.equal(caps.languages.includes('bn-IN'), false);
+  assert.ok(caps.languages.includes('hi'));
+  assert.ok(caps.languages.includes('en-GB'));
+  assertIsoTimestamp(caps.updatedAt, 'capabilities.updatedAt');
+}
+
+// Stored admin selection wins over env when its provider is configured.
+{
+  invalidateProviderCache();
+  const db = createFakeDb();
+  await saveStoredProvider(db, 'palabra');
+  const env = {
+    GEMINI_API_KEY: 'k',
+    PALABRA_API_KEY: 'p',
+    TRANSLATION_PROVIDER: 'gemini',
+  };
+  const resolved = await resolveActiveProvider({ db, fresh: true, env });
+  assert.equal(resolved.provider, PROVIDERS[1]);
+  assert.equal(resolved.source, 'admin');
+  assert.equal(resolved.storedProvider, 'palabra');
+
+  const caps = await getActiveCapabilities({ db, fresh: true, env });
+  assert.equal(caps.provider, 'palabra');
+  assert.equal(caps.languages.length, 47);
+  assert.equal(caps.languages.includes('bn'), false);
+  assertIsoTimestamp(caps.updatedAt, 'capabilities.updatedAt');
+}
+
+// Stored provider missing its key falls back to the env default.
+{
+  invalidateProviderCache();
+  const db = createFakeDb();
+  await saveStoredProvider(db, 'palabra');
+  const env = { GEMINI_API_KEY: 'k' };
+
+  const resolved = await captureWarnings(() =>
+    resolveActiveProvider({ db, fresh: true, env })
+  );
+  assert.equal(resolved.result.provider, PROVIDERS[0]);
+  assert.equal(resolved.result.source, 'env_fallback');
+  assert.equal(resolved.result.storedProvider, 'palabra');
+  assert.equal(resolved.warnings.length, 1);
+  assert.match(resolved.warnings[0], /palabra/);
+
+  const caps = await captureWarnings(() =>
+    getActiveCapabilities({ db, fresh: true, env })
+  );
+  assert.equal(caps.result.provider, 'gemini');
+  assert.equal(caps.result.languages.length, 72);
+  assert.equal(caps.warnings.length, 1);
+  assertIsoTimestamp(caps.result.updatedAt, 'capabilities.updatedAt');
+}
+
+// Unknown stored provider id falls back to the env default.
+{
+  invalidateProviderCache();
+  const db = createFakeDb();
+  await saveStoredProvider(db, 'foo');
+  const env = { GEMINI_API_KEY: 'k' };
+
+  const resolved = await captureWarnings(() =>
+    resolveActiveProvider({ db, fresh: true, env })
+  );
+  assert.equal(resolved.result.provider, PROVIDERS[0]);
+  assert.equal(resolved.result.source, 'env_fallback');
+  assert.equal(resolved.result.storedProvider, 'foo');
+  assert.equal(resolved.warnings.length, 1);
+  assert.match(resolved.warnings[0], /foo/);
+
+  const caps = await captureWarnings(() =>
+    getActiveCapabilities({ db, fresh: true, env })
+  );
+  assert.equal(caps.result.provider, 'gemini');
+  assert.equal(caps.result.languages.length, 72);
+  assertIsoTimestamp(caps.result.updatedAt, 'capabilities.updatedAt');
+}
+
+// No provider configured at all -> translation unavailable, empty list.
+{
+  invalidateProviderCache();
+  const resolved = await resolveActiveProvider({ env: {} });
+  assert.equal(resolved.provider, null);
+  assert.equal(resolved.source, 'none');
+  assert.equal(resolved.storedProvider, null);
+
+  const caps = await getActiveCapabilities({ env: {} });
+  assert.equal(caps.provider, null);
+  assert.deepEqual(caps.languages, []);
+  assertIsoTimestamp(caps.updatedAt, 'capabilities.updatedAt');
+}
+
+// Admin saves invalidate the cache so switches apply immediately; external
+// Firestore writes need invalidateProviderCache().
+{
+  invalidateProviderCache();
+  const db = createFakeDb();
+  const env = { GEMINI_API_KEY: 'k', PALABRA_API_KEY: 'p' };
+  await saveStoredProvider(db, 'gemini');
+  const initial = await resolveActiveProvider({ db, env });
+  assert.equal(initial.provider, PROVIDERS[0]);
+  assert.equal(initial.source, 'admin');
+
+  await saveStoredProvider(db, 'palabra');
+  const switched = await resolveActiveProvider({ db, env });
+  assert.equal(switched.provider, PROVIDERS[1]);
+  assert.equal(switched.source, 'admin');
+  assert.equal(switched.storedProvider, 'palabra');
+
+  storedDoc(db).provider = 'gemini';
+  const cached = await resolveActiveProvider({ db, env });
+  assert.equal(cached.provider, PROVIDERS[1]);
+  invalidateProviderCache();
+  const invalidated = await resolveActiveProvider({ db, env });
+  assert.equal(invalidated.provider, PROVIDERS[0]);
+  assert.equal(invalidated.source, 'admin');
+  assert.equal(invalidated.storedProvider, 'gemini');
+}
+
+// --- validateProviderSelection wrapper ---
+assert.deepEqual(
+  validateProviderSelection('palabra', { GEMINI_API_KEY: 'k' }),
+  { ok: false, error: 'not_configured' }
+);
+{
+  const valid = validateProviderSelection('palabra', { PALABRA_API_KEY: 'p' });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.provider, PROVIDERS[1]);
+}
+assert.deepEqual(
+  validateProviderSelection('nope', {
+    GEMINI_API_KEY: 'k',
+    PALABRA_API_KEY: 'p',
+  }),
+  { ok: false, error: 'invalid_provider' }
+);
+
+// --- describeProviders ---
+{
+  const described = describeProviders({
+    env: { GEMINI_API_KEY: 'k', PALABRA_API_KEY: 'p' },
+  });
+  assert.equal(described.length, 2);
+  assert.deepEqual(described.map((provider) => provider.id), [
+    'gemini',
+    'palabra',
+  ]);
+  for (const provider of described) {
+    assert.equal(provider.configured, true);
+    assert.equal(typeof provider.notes, 'string');
+    assert.ok(provider.notes.length > 0);
+    assert.equal(provider.totalCount, APP_LANGUAGE_CODES.length);
+  }
+  assert.equal(described[0].supportedCount, 72);
+  assert.equal(described[1].supportedCount, 47);
+
+  assert.deepEqual(
+    describeProviders({ env: {} }).map((provider) => provider.configured),
+    [false, false]
+  );
+  assert.deepEqual(
+    describeProviders({ env: { GEMINI_API_KEY: 'k' } }).map(
+      (provider) => provider.configured
+    ),
+    [true, false]
+  );
+}
+
+// --- Per-call provider pinning ---
+assert.equal(PIN_TTL_MS, 2 * 60 * 60 * 1000);
+assert.equal(MAX_CALL_PINS, 5000);
+{
+  _resetCallPinsForTests();
+  const t0 = 1_000_000;
+  pinCallProvider('c1', 'gemini', t0);
+  assert.equal(getCallProviderPin('c1', t0), 'gemini');
+  pinCallProvider('c1', 'gemini', t0 + 1000);
+  assert.equal(getCallProviderPin('c1', t0 + 1000), 'gemini');
+  clearCallProviderPin('c1');
+  assert.equal(getCallProviderPin('c1', t0 + 1000), null);
+  clearCallProviderPin('missing');
+
+  pinCallProvider('ttl', 'palabra', t0);
+  assert.equal(getCallProviderPin('ttl', t0), 'palabra');
+  assert.equal(getCallProviderPin('ttl', t0 + PIN_TTL_MS - 1), 'palabra');
+  assert.equal(getCallProviderPin('ttl', t0 + PIN_TTL_MS), null);
+
+  _resetCallPinsForTests();
+  pinCallProvider('expired', 'gemini', t0);
+  pinCallProvider('fresh', 'palabra', t0 + 1000);
+  const sweepNow = t0 + PIN_TTL_MS;
+  assert.equal(sweepCallProviderPins(sweepNow), 1);
+  assert.equal(getCallProviderPin('expired', sweepNow), null);
+  assert.equal(getCallProviderPin('fresh', sweepNow), 'palabra');
+
+  _resetCallPinsForTests();
+  for (let i = 0; i <= MAX_CALL_PINS; i += 1) {
+    pinCallProvider(
+      `call-${i}`,
+      i % 2 === 0 ? 'gemini' : 'palabra',
+      t0
+    );
+  }
+  assert.equal(getCallProviderPin('call-0', t0), null);
+  assert.equal(getCallProviderPin('call-1', t0), 'palabra');
+  assert.equal(getCallProviderPin(`call-${MAX_CALL_PINS}`, t0), 'gemini');
+  _resetCallPinsForTests();
+  assert.equal(getCallProviderPin(`call-${MAX_CALL_PINS}`, t0), null);
+}
+
+console.log(
+  `OK: provider runtime verified — ${PROVIDERS.length} providers, ` +
+    `${expectedGeminiCodes.length} Gemini / 47 Palabra languages, ` +
+    'setting cache, capabilities, validation and call pins.'
+);
