@@ -7,7 +7,21 @@
 import { APP_LANGUAGE_CODES, isSameLanguageFamily } from './app_languages.js';
 
 function normaliseId(value) {
-  return String(value || '').trim().toLowerCase();
+  return value == null ? '' : String(value).trim().toLowerCase();
+}
+
+function providerMatchesId(provider, normalisedId) {
+  return normaliseId(provider?.id) === normalisedId;
+}
+
+function supportedCodesFor(provider) {
+  if (typeof provider?.supportedCodes !== 'function') return [];
+  try {
+    const codes = provider.supportedCodes();
+    return Array.isArray(codes) ? [...codes] : [];
+  } catch (_) {
+    return [];
+  }
 }
 
 /**
@@ -30,14 +44,18 @@ export function pickActiveProvider({
   const stored = normaliseId(storedId);
 
   if (stored) {
-    const adminChoice = list.find((provider) => provider.id === stored);
+    const adminChoice = list.find((provider) =>
+      providerMatchesId(provider, stored)
+    );
     if (adminChoice && adminChoice.isConfigured(env)) {
       return { provider: adminChoice, source: 'admin' };
     }
   }
 
   const requested = normaliseId(envValue) || 'gemini';
-  const envChoice = list.find((provider) => provider.id === requested);
+  const envChoice = list.find((provider) =>
+    providerMatchesId(provider, requested)
+  );
   if (envChoice && envChoice.isConfigured(env)) {
     return { provider: envChoice, source: stored ? 'env_fallback' : 'env' };
   }
@@ -68,7 +86,7 @@ export function providerCapabilities(provider) {
   if (!provider) return { provider: null, languages: [] };
   return {
     provider: provider.id,
-    languages: [...provider.supportedCodes()],
+    languages: supportedCodesFor(provider),
   };
 }
 
@@ -76,7 +94,7 @@ export function providerCapabilities(provider) {
 export function validateProviderSelection(providerId, providers, env = process.env) {
   const list = Array.isArray(providers) ? providers : [];
   const id = normaliseId(providerId);
-  const provider = list.find((candidate) => candidate.id === id);
+  const provider = list.find((candidate) => providerMatchesId(candidate, id));
   if (!provider) {
     return { ok: false, error: 'invalid_provider' };
   }
@@ -89,7 +107,7 @@ export function validateProviderSelection(providerId, providers, env = process.e
 /** Serialises a provider descriptor for status and admin endpoints. */
 export function describeProvider(provider, env = process.env) {
   if (!provider) return null;
-  const supported = [...provider.supportedCodes()];
+  const supported = supportedCodesFor(provider);
   const notes =
     typeof provider.notes === 'function' ? provider.notes() : provider.notes;
   const limits =

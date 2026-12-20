@@ -15,6 +15,10 @@ export const APP_LANGUAGE_CODES = [
   'zu', 'af', 'jv', 'su', 'sd', 'rw',
 ];
 
+/** Shared app-facing error message for same-language calls on direct voice. */
+export const SAME_LANGUAGE_DIRECT_MESSAGE =
+  'Same-language calls use direct voice.';
+
 const LANGUAGE_FAMILY_ALIASES = {
   fil: 'tl',
   nb: 'no',

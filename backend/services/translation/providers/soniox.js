@@ -10,7 +10,11 @@ import crypto from 'node:crypto';
 
 import { WebSocket } from 'ws';
 
-import { APP_LANGUAGE_CODES, isSameLanguageFamily } from '../app_languages.js';
+import {
+  APP_LANGUAGE_CODES,
+  SAME_LANGUAGE_DIRECT_MESSAGE,
+  isSameLanguageFamily,
+} from '../app_languages.js';
 import { SONIOX_SUPPORTED_CODES, sonioxLanguage } from './soniox_languages.js';
 
 const DEFAULT_STT_URL = 'wss://stt-rt.soniox.com/transcribe-websocket';
@@ -33,6 +37,13 @@ const PROVIDER_ERROR_MESSAGE =
 const START_TIMEOUT_MESSAGE = 'Translation provider startup timed out.';
 
 const SONIOX_SUPPORTED_CODE_SET = new Set(SONIOX_SUPPORTED_CODES);
+const TOKEN_LANGUAGE_ALIASES = {
+  fil: 'tl',
+  nb: 'no',
+  iw: 'he',
+  in: 'id',
+  jw: 'jv',
+};
 const CAPACITY_ERROR_TYPES = new Set([
   'organization_balance_exhausted',
   'organization_monthly_budget_exhausted',
@@ -77,12 +88,33 @@ function parseBoundedNumber(value, { min, max, fallback, integer = false }) {
   return parsed;
 }
 
-function resolveStartTimeoutMs(value) {
+function resolvePositiveMs(value, fallback) {
   const parsed =
     typeof value === 'string' && value.trim() ? Number(value) : value;
   return typeof parsed === 'number' && Number.isFinite(parsed) && parsed > 0
     ? parsed
-    : DEFAULT_START_TIMEOUT_MS;
+    : fallback;
+}
+
+function resolveStartTimeoutMs(value) {
+  return resolvePositiveMs(value, DEFAULT_START_TIMEOUT_MS);
+}
+
+function tokenLanguageBase(code) {
+  if (typeof code !== 'string') return '';
+  const base = code.trim().toLowerCase().split('-')[0];
+  if (!base) return '';
+  return Object.prototype.hasOwnProperty.call(TOKEN_LANGUAGE_ALIASES, base)
+    ? TOKEN_LANGUAGE_ALIASES[base]
+    : base;
+}
+
+function tokenMatchesTargetLanguage(language, targetIso) {
+  if (typeof language !== 'string' || language.trim() === '') return true;
+  const tokenBase = tokenLanguageBase(language);
+  const targetBase = tokenLanguageBase(targetIso);
+  if (!tokenBase || !targetBase) return false;
+  return tokenBase === targetBase;
 }
 
 /** Builds the first STT WebSocket JSON config message. */
@@ -191,6 +223,8 @@ export class SonioxTranslationSession {
     ttsUrl,
     WebSocketImpl = WebSocket,
     startTimeoutMs,
+    sttPingIntervalMs,
+    ttsKeepaliveIntervalMs,
   } = {}) {
     this.fromLang = fromLang || {};
     this.toLang = toLang || {};
@@ -230,6 +264,14 @@ export class SonioxTranslationSession {
       }
     );
     this.startTimeoutMs = resolveStartTimeoutMs(startTimeoutMs);
+    this.sttPingIntervalMs = resolvePositiveMs(
+      sttPingIntervalMs,
+      STT_PING_INTERVAL_MS
+    );
+    this.ttsKeepaliveIntervalMs = resolvePositiveMs(
+      ttsKeepaliveIntervalMs,
+      TTS_KEEPALIVE_INTERVAL_MS
+    );
 
     this.sttWs = null;
     this.ttsWs = null;
@@ -379,11 +421,7 @@ export class SonioxTranslationSession {
       return;
     }
     if (status !== 'translation') return;
-    if (typeof token.language === 'string' && token.language.trim() !== '') {
-      if (token.language.trim().toLowerCase() !== this.targetIso.toLowerCase()) {
-        return;
-      }
-    }
+    if (!tokenMatchesTargetLanguage(token.language, this.targetIso)) return;
     this._invoke('onTranscript', text);
     if (this.closed) return;
     this._sendTtsText(text);
@@ -430,7 +468,7 @@ export class SonioxTranslationSession {
         try {
           socket.send(JSON.stringify({ keep_alive: true }));
         } catch (_) {}
-      }, TTS_KEEPALIVE_INTERVAL_MS);
+      }, this.ttsKeepaliveIntervalMs);
       this.ttsKeepaliveTimer.unref?.();
     });
     ws.on('message', (raw) => {
@@ -516,9 +554,10 @@ export class SonioxTranslationSession {
     const hasStreamId =
       typeof streamId === 'string' ? streamId !== '' : streamId != null;
     if (typeof payload.audio === 'string' && payload.audio.length > 0) {
-      // Unknown/terminated streams are ignored; tails for known streams
-      // continue until `terminated:true`.
-      if (!hasStreamId || this.knownStreamIds.has(streamId)) {
+      // Only known streams are forwarded (including tail audio after
+      // `audio_end` until `terminated:true`). Missing/unknown/terminated
+      // stream frames are ignored.
+      if (hasStreamId && this.knownStreamIds.has(streamId)) {
         let audio = null;
         try {
           audio = Buffer.from(payload.audio, 'base64');
@@ -561,7 +600,7 @@ export class SonioxTranslationSession {
     if (isSameLanguageFamily(fromCode, toCode)) {
       this._rejectStart(
         'SONIOX_SAME_LANGUAGE_DIRECT',
-        'Same-language calls use direct voice.'
+        SAME_LANGUAGE_DIRECT_MESSAGE
       );
       return;
     }
@@ -624,7 +663,7 @@ export class SonioxTranslationSession {
         try {
           socket.send(JSON.stringify({ type: 'ping', id: this.pingId }));
         } catch (_) {}
-      }, STT_PING_INTERVAL_MS);
+      }, this.sttPingIntervalMs);
       this.sttPingTimer.unref?.();
     });
     ws.on('message', (raw) => {

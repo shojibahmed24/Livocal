@@ -3,6 +3,7 @@
  * resolution, language capabilities, admin validation and per-provider
  * descriptions.
  */
+import { sanitizeLogText } from './log_safety.js';
 import {
   describeProvider,
   pickActiveProvider,
@@ -39,7 +40,12 @@ export function getProvider(id) {
     .trim()
     .toLowerCase();
   if (!normalised) return null;
-  return PROVIDERS.find((provider) => provider.id === normalised) || null;
+  return (
+    PROVIDERS.find(
+      (provider) =>
+        String(provider.id).trim().toLowerCase() === normalised
+    ) || null
+  );
 }
 
 /**
@@ -64,7 +70,9 @@ export async function resolveActiveProvider({
 
   if (storedProvider && picked.source !== 'admin') {
     console.warn(
-      `[translation] stored provider "${storedProvider}" is unavailable; ` +
+      `[translation] stored provider "${sanitizeLogText(
+        storedProvider
+      )}" is unavailable; ` +
         `using ${picked.provider?.id || 'none'} (${picked.source})`
     );
   }

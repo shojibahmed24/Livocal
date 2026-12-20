@@ -180,6 +180,60 @@ assert.match(geminiProvider.notes(), /72/);
   );
 }
 
+// --- Missing key and unsupported pair reject without opening a socket ---
+{
+  const { calls, callbacks } = createCallbacks();
+  FakeWebSocket.reset();
+  const session = geminiProvider.createSession({
+    fromLang,
+    toLang,
+    voice: 'Aoede',
+    model: 'models/gemini-4-live-translate',
+    callbacks,
+    env: {},
+    WebSocketImpl: FakeWebSocket,
+  });
+  await session.start();
+  assert.equal(FakeWebSocket.instances.length, 0);
+  assert.equal(calls.errors.length, 1);
+  assert.deepEqual(calls.errors[0], {
+    code: 'TRANSLATION_UNAVAILABLE',
+    message: 'Translation is not available right now.',
+  });
+}
+{
+  const { calls, callbacks } = createCallbacks();
+  FakeWebSocket.reset();
+  const session = geminiProvider.createSession({
+    fromLang: { code: 'as', englishName: 'Assamese', nativeName: 'অসমীয়া' },
+    toLang,
+    callbacks,
+    env: { GEMINI_API_KEY: 'test-key' },
+    WebSocketImpl: FakeWebSocket,
+  });
+  await session.start();
+  assert.equal(FakeWebSocket.instances.length, 0);
+  assert.equal(calls.errors.length, 1);
+  assert.equal(calls.errors[0].code, 'LANG_UNSUPPORTED');
+  assert.match(calls.errors[0].message, /Assamese/);
+}
+{
+  // Empty source code stays LANG_UNSUPPORTED, not TRANSLATION_UNAVAILABLE.
+  const { calls, callbacks } = createCallbacks();
+  FakeWebSocket.reset();
+  const session = geminiProvider.createSession({
+    fromLang: {},
+    toLang,
+    callbacks,
+    env: { GEMINI_API_KEY: 'test-key' },
+    WebSocketImpl: FakeWebSocket,
+  });
+  await session.start();
+  assert.equal(FakeWebSocket.instances.length, 0);
+  assert.equal(calls.errors.length, 1);
+  assert.equal(calls.errors[0].code, 'LANG_UNSUPPORTED');
+}
+
 // --- Prompt language sanitization (prompt-injection defense in depth) ---
 {
   const injectedEnglish = buildInterpreterPrompt({
@@ -444,6 +498,51 @@ try {
   assert.equal(calls.closed.length, 0);
 }
 
+// --- Socket construction failure is a generic provider error ---
+{
+  const { calls, callbacks } = createCallbacks();
+  class ThrowingWebSocket {
+    constructor() {
+      throw new Error('connect failed key=SECRET');
+    }
+  }
+  const session = geminiProvider.createSession({
+    fromLang,
+    toLang,
+    voice: 'Aoede',
+    model: 'models/gemini-4-live-translate',
+    callbacks,
+    env: { GEMINI_API_KEY: 'test-key' },
+    WebSocketImpl: ThrowingWebSocket,
+  });
+  await session.start();
+  assert.equal(calls.errors.length, 1);
+  assert.equal(calls.errors[0].code, 'TRANSLATION_PROVIDER_ERROR');
+  assert.equal(
+    calls.errors[0].message,
+    'Failed to establish connection with translation service.'
+  );
+  const serialized = JSON.stringify(calls.errors);
+  assert.equal(serialized.includes('SECRET'), false);
+  assert.equal(serialized.includes('key='), false);
+}
+
+// --- Upstream error redaction ---
+{
+  const { calls, callbacks } = createCallbacks();
+  const { session, socket } = newSession(callbacks);
+  await session.start();
+  const ws = socket();
+  ws.emit('open');
+  ws.emit('error', new Error('x key=SECRET'));
+  assert.equal(calls.errors.length, 1);
+  assert.equal(calls.errors[0].code, 'GEMINI_UPSTREAM_ERROR');
+  assert.equal(calls.errors[0].message.includes('SECRET'), false);
+  assert.equal(calls.errors[0].message.includes('key='), false);
+  assert.match(calls.errors[0].message, /\[redacted\]/);
+  assert.equal(calls.closed.length, 0);
+}
+
 // --- Upstream close mapping ---
 {
   const { calls, callbacks } = createCallbacks();
@@ -453,6 +552,22 @@ try {
   ws.emit('open');
   ws.emit('close', 1007, 'bad');
   assert.deepEqual(calls.closed, [{ code: 1007, reason: 'bad' }]);
+  assert.equal(calls.errors.length, 0);
+}
+
+// --- Upstream close reason redaction ---
+{
+  const { calls, callbacks } = createCallbacks();
+  const { session, socket } = newSession(callbacks);
+  await session.start();
+  const ws = socket();
+  ws.emit('open');
+  ws.emit('close', 1007, 'bad key=SECRET&x=1');
+  assert.equal(calls.closed.length, 1);
+  assert.equal(calls.closed[0].code, 1007);
+  assert.equal(calls.closed[0].reason.includes('SECRET'), false);
+  assert.match(calls.closed[0].reason, /\[redacted\]/);
+  assert.ok(calls.closed[0].reason.length <= 160);
   assert.equal(calls.errors.length, 0);
 }
 

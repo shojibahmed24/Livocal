@@ -88,7 +88,7 @@ async function startMockServer() {
       closeReason: '',
     };
     socket.on('message', (raw, isBinary) => {
-      const data = Buffer.isBuffer(raw) ? Buffer.from(raw) : Buffer.from(raw);
+      const data = Buffer.from(raw);
       connection.frames.push({ isBinary: Boolean(isBinary), data });
       if (isBinary) {
         connection.events.push({ kind: 'binary', data });
@@ -444,6 +444,14 @@ await withMockServers(async ({ stt, tts }) => {
       message: 'Same-language calls use direct voice.',
     },
     {
+      // Same-language guard takes precedence even with no API key configured.
+      fromLang: { code: 'en' },
+      toLang: { code: 'en-GB' },
+      env: {},
+      code: 'SONIOX_SAME_LANGUAGE_DIRECT',
+      message: 'Same-language calls use direct voice.',
+    },
+    {
       fromLang: { code: 'hi' },
       toLang: { code: 'en-GB' },
       env: {},
@@ -460,6 +468,21 @@ await withMockServers(async ({ stt, tts }) => {
     {
       fromLang: { code: 'hi' },
       toLang: { code: 'zh-TW' },
+      env: { SONIOX_API_KEY: 'test-key' },
+      code: 'SONIOX_LANG_UNSUPPORTED',
+      message: 'Soniox cannot translate this language pair.',
+    },
+    {
+      // Empty/missing language codes are rejected as unsupported pairs.
+      fromLang: {},
+      toLang: { code: 'en' },
+      env: { SONIOX_API_KEY: 'test-key' },
+      code: 'SONIOX_LANG_UNSUPPORTED',
+      message: 'Soniox cannot translate this language pair.',
+    },
+    {
+      fromLang: { code: 'hi' },
+      toLang: {},
       env: { SONIOX_API_KEY: 'test-key' },
       code: 'SONIOX_LANG_UNSUPPORTED',
       message: 'Soniox cannot translate this language pair.',
@@ -652,7 +675,8 @@ await withMockServers(async ({ stt, tts }) => {
     assert.deepEqual(calls.transcripts, ['Hello', ' there']);
     assert.deepEqual(calls.sourceTranscripts, ['नमस्ते']);
 
-    // Tail audio after text_end is still forwarded until terminated:true.
+    // Tail audio after text_end is still forwarded until terminated:true,
+    // including frames carrying audio_end:true.
     sendJson(ttsConn, {
       stream_id: firstStreamId,
       audio: Buffer.from([4, 5]).toString('base64'),
@@ -660,11 +684,21 @@ await withMockServers(async ({ stt, tts }) => {
     });
     await waitFor(() => calls.audio.length === 2, 'tail onAudio');
     assert.deepEqual(calls.audio[1], Buffer.from([4, 5]));
+
+    // Audio frames without a stream_id are ignored even while the stream is
+    // known and active.
+    sendJson(ttsConn, { audio: Buffer.from([6]).toString('base64') });
+    await delay(30);
+    assert.equal(calls.audio.length, 2);
+
     sendJson(ttsConn, { stream_id: firstStreamId, terminated: true });
     await delay(30);
     assert.equal(ttsConn.messages.length, 4);
 
-    // Duplicate or unknown stream frames after termination are ignored.
+    // Duplicate terminated frames and audio for missing/unknown/terminated
+    // streams are ignored.
+    sendJson(ttsConn, { stream_id: firstStreamId, terminated: true });
+    sendJson(ttsConn, { audio: Buffer.from([7]).toString('base64') });
     sendJson(ttsConn, {
       stream_id: firstStreamId,
       audio: Buffer.from([9]).toString('base64'),
@@ -675,6 +709,7 @@ await withMockServers(async ({ stt, tts }) => {
     });
     await delay(40);
     assert.equal(calls.audio.length, 2);
+    assert.equal(calls.errors.length, 0);
 
     // Next utterance opens a fresh stream_id with its own config first.
     const beforeCount = ttsConn.messages.length;
@@ -755,6 +790,111 @@ await withMockServers(async ({ stt, tts }) => {
   } finally {
     session.stop();
   }
+});
+
+// --- Translated token language normalization (base/alias tolerant) ---
+async function assertTranslatedTokenLanguage({
+  stt,
+  tts,
+  fromCode,
+  toCode,
+  ignoredLanguage,
+  acceptedLanguage,
+  text,
+}) {
+  const sttIndex = stt.connections.length;
+  const ttsIndex = tts.connections.length;
+  const { calls, callbacks } = createCallbacks();
+  const session = sonioxProvider.createSession({
+    fromLang: { code: fromCode },
+    toLang: { code: toCode },
+    callbacks,
+    env: { SONIOX_API_KEY: 'test-key' },
+    sttUrl: stt.url,
+    ttsUrl: tts.url,
+  });
+  try {
+    await session.start();
+    const sttConn = await stt.waitForConnection(sttIndex);
+    await waitFor(() => sttConn.messages.length >= 2, 'STT config and ping');
+    sendJson(sttConn, { type: 'pong', id: 1 });
+    await waitFor(() => calls.ready === 1, 'onReady');
+
+    if (ignoredLanguage) {
+      sendJson(sttConn, {
+        tokens: [
+          {
+            text: 'ignored',
+            is_final: true,
+            translation_status: 'translation',
+            language: ignoredLanguage,
+          },
+        ],
+      });
+      await delay(40);
+      assert.deepEqual(calls.transcripts, []);
+      assert.equal(tts.connections.length, ttsIndex);
+    }
+
+    const token = {
+      text,
+      is_final: true,
+      translation_status: 'translation',
+    };
+    if (acceptedLanguage !== undefined) token.language = acceptedLanguage;
+    sendJson(sttConn, { tokens: [token] });
+    await waitFor(() => calls.transcripts.length === 1, 'onTranscript');
+    assert.deepEqual(calls.transcripts, [text]);
+    const ttsConn = await tts.waitForConnection(ttsIndex);
+    await waitFor(() => ttsConn.messages.length >= 2, 'TTS config and text');
+    assert.equal(ttsConn.messages[0].language, sonioxProvider.targetCode(toCode));
+    assert.deepEqual(ttsConn.messages[1], {
+      text,
+      text_end: false,
+      stream_id: ttsConn.messages[0].stream_id,
+    });
+  } finally {
+    session.stop();
+  }
+}
+
+await withMockServers(async ({ stt, tts }) => {
+  // Target en accepts a regional tag (en-US) and ignores other languages.
+  await assertTranslatedTokenLanguage({
+    stt,
+    tts,
+    fromCode: 'hi',
+    toCode: 'en',
+    ignoredLanguage: 'fr',
+    acceptedLanguage: 'en-US',
+    text: 'Hello',
+  });
+  // Target bn accepts bn-BD.
+  await assertTranslatedTokenLanguage({
+    stt,
+    tts,
+    fromCode: 'en',
+    toCode: 'bn',
+    acceptedLanguage: 'bn-BD',
+    text: 'নমস্কার',
+  });
+  // Aliases resolve to the same base language (fil -> tl).
+  await assertTranslatedTokenLanguage({
+    stt,
+    tts,
+    fromCode: 'en',
+    toCode: 'tl',
+    acceptedLanguage: 'fil-PH',
+    text: 'Kumusta',
+  });
+  // Missing token language is accepted.
+  await assertTranslatedTokenLanguage({
+    stt,
+    tts,
+    fromCode: 'hi',
+    toCode: 'en',
+    text: 'No language tag',
+  });
 });
 
 // --- Options: valid overrides and invalid fallback ---
@@ -1141,6 +1281,82 @@ await withMockServers(async ({ stt, tts }) => {
   }
 });
 
+// --- STT ping and TTS keepalive cadence (injectable intervals) ---
+{
+  const defaults = sonioxProvider.createSession({
+    fromLang: { code: 'hi' },
+    toLang: { code: 'en' },
+  });
+  assert.equal(defaults.startTimeoutMs, 15000);
+  assert.equal(defaults.sttPingIntervalMs, 5000);
+  assert.equal(defaults.ttsKeepaliveIntervalMs, 20000);
+
+  const invalid = sonioxProvider.createSession({
+    fromLang: { code: 'hi' },
+    toLang: { code: 'en' },
+    startTimeoutMs: 0,
+    sttPingIntervalMs: -5,
+    ttsKeepaliveIntervalMs: 'nope',
+  });
+  assert.equal(invalid.startTimeoutMs, 15000);
+  assert.equal(invalid.sttPingIntervalMs, 5000);
+  assert.equal(invalid.ttsKeepaliveIntervalMs, 20000);
+}
+
+await withMockServers(async ({ stt, tts }) => {
+  const sttIndex = stt.connections.length;
+  const ttsIndex = tts.connections.length;
+  const { calls, callbacks } = createCallbacks();
+  const session = sonioxProvider.createSession({
+    fromLang: { code: 'hi' },
+    toLang: { code: 'en-GB' },
+    callbacks,
+    env: { SONIOX_API_KEY: 'test-key' },
+    sttUrl: stt.url,
+    ttsUrl: tts.url,
+    sttPingIntervalMs: 20,
+    ttsKeepaliveIntervalMs: 30,
+  });
+  try {
+    await session.start();
+    const sttConn = await stt.waitForConnection(sttIndex);
+    await waitFor(
+      () => sttConn.messages.filter((m) => m.type === 'ping').length >= 3,
+      'repeated STT pings'
+    );
+    const pings = sttConn.messages.filter((m) => m.type === 'ping');
+    pings.forEach((ping, index) => {
+      assert.deepEqual(ping, { type: 'ping', id: index + 1 });
+    });
+    assert.equal(sttConn.messages[0].model, 'stt-rt-v6');
+
+    sendJson(sttConn, { type: 'pong', id: 1 });
+    await waitFor(() => calls.ready === 1, 'onReady');
+    sendJson(sttConn, {
+      tokens: [
+        {
+          text: 'Hello',
+          is_final: true,
+          translation_status: 'translation',
+          language: 'en',
+        },
+      ],
+    });
+    await waitFor(() => calls.transcripts.length === 1, 'onTranscript');
+    const ttsConn = await tts.waitForConnection(ttsIndex);
+    await waitFor(
+      () => ttsConn.messages.filter((m) => m.keep_alive === true).length >= 2,
+      'repeated TTS keepalives'
+    );
+    const keepAlives = ttsConn.messages.filter((m) => m.keep_alive === true);
+    for (const message of keepAlives) {
+      assert.deepEqual(message, { keep_alive: true });
+    }
+  } finally {
+    session.stop();
+  }
+});
+
 // --- Startup timeout (injectable startTimeoutMs) ---
 await withMockServers(async ({ stt, tts }) => {
   const { calls, callbacks } = createCallbacks();
@@ -1151,14 +1367,18 @@ await withMockServers(async ({ stt, tts }) => {
     env: { SONIOX_API_KEY: 'test-key' },
     sttUrl: stt.url,
     ttsUrl: tts.url,
-    startTimeoutMs: 150,
+    startTimeoutMs: 300,
   });
   try {
     await session.start();
     const sttConn = await stt.waitForConnection();
     await waitFor(() => sttConn.messages.length >= 2, 'STT config and ping');
     // Stay silent: no pong and no token response.
-    await waitFor(() => calls.errors.length === 1, 'SONIOX_START_TIMEOUT', 2000);
+    await waitFor(
+      () => calls.errors.length === 1,
+      'SONIOX_START_TIMEOUT',
+      3000
+    );
     assert.equal(calls.errors[0].code, 'SONIOX_START_TIMEOUT');
     assert.equal(calls.errors[0].message, 'Translation provider startup timed out.');
     assert.equal(calls.ready, 0);
@@ -1260,12 +1480,12 @@ await withMockServers(async ({ stt, tts }) => {
     sttUrl: 'ws://127.0.0.1:9999',
     ttsUrl: 'ws://127.0.0.1:9999',
     WebSocketImpl: FakeWebSocket,
-    startTimeoutMs: 150,
+    startTimeoutMs: 250,
   });
   await session.start();
   assert.equal(FakeWebSocket.instances.length, 1);
   session.stop();
-  await delay(250);
+  await delay(350);
   assert.equal(calls.errors.length, 0);
   assert.equal(calls.closed.length, 0);
   assert.equal(FakeWebSocket.instances[0].readyState, 3);
@@ -1284,7 +1504,7 @@ await withMockServers(async ({ stt, tts }) => {
         env: { SONIOX_API_KEY: 'test-key' },
         sttUrl: stt.url,
         ttsUrl: stalled.url,
-        startTimeoutMs: 250,
+        startTimeoutMs: 300,
       });
       try {
         await session.start();
@@ -1307,7 +1527,7 @@ await withMockServers(async ({ stt, tts }) => {
         await waitFor(
           () => calls.errors.length === 1,
           'TTS handshake timeout',
-          2500
+          3000
         );
         assert.equal(calls.errors[0].code, 'TRANSLATION_PROVIDER_ERROR');
         assert.equal(calls.errors[0].message, PROVIDER_MESSAGE);
@@ -1326,7 +1546,7 @@ await withMockServers(async ({ stt, tts }) => {
             stalled.sockets.length > 0 &&
             stalled.sockets.every((entry) => entry.closed),
           'stalled TTS TCP socket closed',
-          2500
+          3000
         );
         const bytesAtFailure = stalled.receivedBytes();
         const rawPayload = Buffer.concat(
@@ -1367,7 +1587,7 @@ await withMockServers(async ({ stt, tts }) => {
     sttUrl: 'ws://127.0.0.1:9999/stt',
     ttsUrl: 'ws://127.0.0.1:9999/tts',
     WebSocketImpl: FakeWebSocket,
-    startTimeoutMs: 150,
+    startTimeoutMs: 250,
   });
   try {
     await session.start();
@@ -1396,7 +1616,7 @@ await withMockServers(async ({ stt, tts }) => {
     await waitFor(
       () => calls.errors.length === 1,
       'fake TTS connect timeout',
-      2000
+      3000
     );
     assert.equal(calls.errors[0].code, 'TRANSLATION_PROVIDER_ERROR');
     assert.equal(calls.errors[0].message, PROVIDER_MESSAGE);

@@ -10,6 +10,7 @@ import { WebSocket } from 'ws';
 
 import {
   APP_LANGUAGE_CODES,
+  SAME_LANGUAGE_DIRECT_MESSAGE,
   isSameLanguageFamily,
 } from '../app_languages.js';
 import {
@@ -243,16 +244,24 @@ export class GeminiTranslationSession {
       this.finished = true;
       this._invoke('onError', {
         code: 'LANG_UNSUPPORTED',
-        message: 'Same-language calls use direct voice.',
+        message: SAME_LANGUAGE_DIRECT_MESSAGE,
       });
       return;
     }
 
     const apiKey = String(this.env?.GEMINI_API_KEY || '').trim();
+    if (!apiKey) {
+      this.finished = true;
+      this._invoke('onError', {
+        code: 'TRANSLATION_UNAVAILABLE',
+        message: 'Translation is not available right now.',
+      });
+      return;
+    }
+
     const sourceCode = geminiLanguageCode(this.fromLang?.code);
     const targetCode = geminiLanguageCode(this.toLang?.code);
-
-    if (!apiKey || !sourceCode || !targetCode) {
+    if (!sourceCode || !targetCode) {
       this.finished = true;
       this._invoke('onError', {
         code: 'LANG_UNSUPPORTED',
@@ -269,11 +278,11 @@ export class GeminiTranslationSession {
     let ws;
     try {
       ws = new this.WebSocketImpl(url, geminiSocketOptions());
-    } catch (err) {
+    } catch (_) {
       this.finished = true;
       this._invoke('onError', {
-        code: 'GEMINI_UPSTREAM_ERROR',
-        message: safeErrorMessage(err),
+        code: 'TRANSLATION_PROVIDER_ERROR',
+        message: 'Failed to establish connection with translation service.',
       });
       return;
     }

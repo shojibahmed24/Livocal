@@ -7,7 +7,7 @@
  * Run: node scripts/test_palabra_provider.js
  */
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 
 import { WebSocketServer } from 'ws';
 
@@ -152,9 +152,13 @@ const audioFrames = (connection) =>
   }
 
   assert.equal(palabraProvider.supportsCode('hi'), true);
+  assert.equal(palabraProvider.supportsCode('  hi  '), true);
   assert.equal(palabraProvider.supportsCode('en-GB'), true);
   assert.equal(palabraProvider.supportsCode('bn'), false);
+  assert.equal(palabraProvider.supportsCode('  bn  '), false);
   assert.equal(palabraProvider.supportsCode('bn-IN'), false);
+  assert.equal(palabraProvider.supportsCode(null), false);
+  assert.equal(palabraProvider.supportsCode(undefined), false);
   assert.equal(palabraProvider.sourceCode('en-GB'), 'en');
   assert.equal(palabraProvider.targetCode('en-GB'), 'en-gb');
   assert.equal(palabraProvider.sourceCode('pt-PT'), 'pt');
@@ -290,16 +294,16 @@ await withMockServer(async (server) => {
     );
     const allowed = setTask.data.pipeline.allowed_message_types;
     assert.ok(Array.isArray(allowed));
-    for (const type of [
-      'validated_transcription',
+    assert.deepEqual(allowed, [
       'translated_transcription',
       'partial_transcription',
-    ]) {
-      assert.ok(
-        allowed.includes(type),
-        `allowed_message_types includes ${type}`
-      );
-    }
+      'validated_transcription',
+    ]);
+    assert.equal(
+      allowed.includes('partial_translated_transcription'),
+      false,
+      'discarded partial translated transcription must not be requested'
+    );
 
     // Audio before task_status ack must be dropped, not queued or sent.
     session.sendAudio(Buffer.alloc(10240, 7));
@@ -570,6 +574,187 @@ await withMockServer(async (server) => {
     session.stop();
   }
 });
+
+// --- Startup timeout (injectable startTimeoutMs) ---
+{
+  const defaultSession = palabraProvider.createSession({
+    fromLang: { code: 'hi' },
+    toLang: { code: 'en' },
+  });
+  assert.equal(defaultSession.startTimeoutMs, 15000);
+  const fallbackSession = palabraProvider.createSession({
+    fromLang: { code: 'hi' },
+    toLang: { code: 'en' },
+    startTimeoutMs: 0,
+  });
+  assert.equal(fallbackSession.startTimeoutMs, 15000);
+}
+await withMockServer(async (server) => {
+  const { calls, callbacks } = createCallbacks();
+  const session = palabraProvider.createSession({
+    fromLang: { code: 'hi' },
+    toLang: { code: 'en' },
+    callbacks,
+    env: { PALABRA_API_KEY: 'test-key' },
+    wsBaseUrl: server.url,
+    startTimeoutMs: 150,
+  });
+  try {
+    await session.start();
+    const connection = await server.waitForConnection();
+    await waitFor(
+      () => connection.messages.some((m) => m.message_type === 'set_task'),
+      'set_task'
+    );
+    // Stay silent: never acknowledge set_task with task_status running.
+    await waitFor(() => calls.errors.length === 1, 'startup timeout', 2500);
+    assert.equal(calls.errors[0].code, 'TRANSLATION_PROVIDER_ERROR');
+    assert.equal(
+      calls.errors[0].message,
+      'Translation provider startup timed out.'
+    );
+    assert.equal(calls.ready, 0);
+    assert.equal(calls.closed.length, 0);
+    await waitFor(() => connection.closed, 'socket closed after timeout');
+    await delay(60);
+    assert.equal(calls.errors.length, 1);
+    assert.equal(session.closed, true);
+    assert.equal(session.ws, null);
+    assert.equal(session.audioBuffer.length, 0);
+    session.stop();
+    assert.equal(calls.errors.length, 1);
+  } finally {
+    session.stop();
+  }
+});
+
+class FakePalabraWebSocket extends EventEmitter {
+  static instances = [];
+
+  static reset() {
+    FakePalabraWebSocket.instances = [];
+  }
+
+  constructor(url) {
+    super();
+    this.url = url;
+    this.readyState = 0;
+    this.sent = [];
+    this.closed = false;
+    this.throwOnSend = false;
+    FakePalabraWebSocket.instances.push(this);
+  }
+
+  send(data) {
+    if (this.throwOnSend) {
+      throw new Error('send failed key=SECRET token=test-key');
+    }
+    this.sent.push(String(data));
+  }
+
+  close() {
+    this.closed = true;
+    this.readyState = 3;
+  }
+}
+
+// --- Audio send failure stops safely without unbounded buffering ---
+{
+  FakePalabraWebSocket.reset();
+  const { calls, callbacks } = createCallbacks();
+  const session = palabraProvider.createSession({
+    fromLang: { code: 'hi' },
+    toLang: { code: 'en' },
+    callbacks,
+    env: { PALABRA_API_KEY: 'test-key' },
+    WebSocketImpl: FakePalabraWebSocket,
+  });
+  await session.start();
+  assert.equal(FakePalabraWebSocket.instances.length, 1);
+  const ws = FakePalabraWebSocket.instances[0];
+  assert.equal(ws.readyState, 0);
+  ws.readyState = 1; // WebSocket.OPEN
+  ws.emit('open');
+  assert.equal(ws.sent.length, 1);
+  assert.equal(JSON.parse(ws.sent[0]).message_type, 'set_task');
+  ws.emit(
+    'message',
+    JSON.stringify({
+      message_type: 'task_status',
+      data: {
+        command: 'set_task',
+        event: 'started',
+        task_status: 'running',
+      },
+    })
+  );
+  assert.equal(calls.ready, 1);
+
+  // A partial chunk stays buffered until the next chunk forms a full frame.
+  session.sendAudio(Buffer.alloc(6000, 1));
+  assert.equal(session.audioBuffer.length, 6000);
+  ws.throwOnSend = true;
+  session.sendAudio(Buffer.alloc(6000, 2));
+
+  assert.equal(calls.errors.length, 1);
+  assert.equal(calls.errors[0].code, 'TRANSLATION_PROVIDER_ERROR');
+  assert.equal(
+    calls.errors[0].message,
+    'Translation provider error occurred. Please try again.'
+  );
+  const serialized = JSON.stringify(calls.errors);
+  assert.equal(serialized.includes('SECRET'), false);
+  assert.equal(serialized.includes('test-key'), false);
+  assert.equal(session.closed, true);
+  assert.equal(session.ws, null);
+  assert.equal(session.audioBuffer.length, 0);
+  assert.equal(ws.closed, true);
+  assert.equal(ws.sent.length, 1);
+
+  // Further audio after the failure is ignored; error fires only once.
+  for (let i = 0; i < 20; i += 1) {
+    session.sendAudio(Buffer.alloc(10240, 3));
+  }
+  assert.equal(session.audioBuffer.length, 0);
+  assert.equal(calls.errors.length, 1);
+  assert.equal(ws.sent.length, 1);
+  session.stop();
+  assert.equal(calls.errors.length, 1);
+}
+
+// --- Socket error path is generic and never leaks the token ---
+{
+  FakePalabraWebSocket.reset();
+  const { calls, callbacks } = createCallbacks();
+  const session = palabraProvider.createSession({
+    fromLang: { code: 'hi' },
+    toLang: { code: 'en' },
+    callbacks,
+    env: { PALABRA_API_KEY: 'test-key' },
+    WebSocketImpl: FakePalabraWebSocket,
+  });
+  await session.start();
+  const ws = FakePalabraWebSocket.instances[0];
+  ws.emit('error', new Error('boom key=SECRET token=test-key'));
+  assert.equal(calls.errors.length, 1);
+  assert.equal(calls.errors[0].code, 'TRANSLATION_PROVIDER_ERROR');
+  assert.equal(
+    calls.errors[0].message,
+    'Translation provider error occurred. Please try again.'
+  );
+  const serialized = JSON.stringify(calls.errors);
+  assert.equal(serialized.includes('SECRET'), false);
+  assert.equal(serialized.includes('test-key'), false);
+  assert.equal(serialized.includes('boom'), false);
+  assert.equal(session.closed, true);
+  assert.equal(session.ws, null);
+  assert.equal(ws.closed, true);
+  assert.equal(calls.closed.length, 0);
+  ws.emit('error', new Error('again'));
+  ws.emit('close', 1011, 'late');
+  assert.equal(calls.errors.length, 1);
+  assert.equal(calls.closed.length, 0);
+}
 
 console.log(
   'OK: Palabra provider descriptor, mock WebSocket session, and probe verified.'

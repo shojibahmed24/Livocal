@@ -33,6 +33,7 @@
     "test:refund": "node scripts/test_recharge_refund.js",
     "test:email": "node scripts/test_email.js",
     "test:languages": "node scripts/test_translation_pairs.js",
+    "test:error-mapping": "node scripts/test_provider_error_mapping.js",
     "test:registry": "node scripts/test_translation_registry.js",
     "test:gemini-provider": "node scripts/test_gemini_provider.js",
     "test:palabra-provider": "node scripts/test_palabra_provider.js",

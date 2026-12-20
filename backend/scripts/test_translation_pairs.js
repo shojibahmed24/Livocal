@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { SAME_LANGUAGE_DIRECT_MESSAGE } from '../services/translation/app_languages.js';
 import {
   GEMINI_TRANSLATE_LANGUAGES,
   geminiLanguageCode,
@@ -317,9 +318,13 @@ assert.match(relaySource, /sweepCallProviderPins\(\)/);
 // Same-language early guard: placed inside initTranslationSession() right
 // after the old session reset and before any pin/provider resolution, pair
 // check or session creation, so same-language calls never touch a provider.
+assert.equal(
+  SAME_LANGUAGE_DIRECT_MESSAGE,
+  'Same-language calls use direct voice.'
+);
 assert.match(
   relaySource,
-  /import \{ isSameLanguageFamily \} from '\.\/services\/translation\/app_languages\.js';/
+  /import \{[^}]*SAME_LANGUAGE_DIRECT_MESSAGE[^}]*isSameLanguageFamily[^}]*\} from '\.\/services\/translation\/app_languages\.js';/
 );
 const initBlockMatch = relaySource.match(
   /async function initTranslationSession\(\) \{[\s\S]*?\r?\n  \}\r?\n\}\);/
@@ -350,11 +355,21 @@ for (const needle of [
 }
 assert.match(
   initBlock,
-  /type: 'error',\s*code: 'LANG_UNSUPPORTED',\s*message: 'Same-language calls use direct voice\.'/
+  /type: 'error',\s*code: 'LANG_UNSUPPORTED',\s*message: SAME_LANGUAGE_DIRECT_MESSAGE/
 );
 assert.match(
   initBlock.slice(sameLanguageIndex, sameLanguageIndex + 700),
-  /Same-language calls use direct voice\.[\s\S]{0,100}\}\s*\)\s*\);\s*\}\s*return;/
+  /SAME_LANGUAGE_DIRECT_MESSAGE[\s\S]{0,100}\}\s*\)\s*\);\s*\}\s*return;/
+);
+
+// Server-provider error codes are allow-list mapped to app-safe generic codes.
+assert.match(
+  relaySource,
+  /import \{ normalizeProviderErrorCode \} from '\.\/services\/translation\/errors\.js';/
+);
+assert.match(
+  relaySource,
+  /const sendProviderError = \(err\) => \{[\s\S]{0,300}const code = normalizeProviderErrorCode\(err\?\.code\);/
 );
 
 // Stale-init/session guards: a superseding init or connection cleanup must
@@ -448,6 +463,21 @@ assert.match(
   /streaming\.palabra\.ai/,
   'Palabra provider must own the upstream URL'
 );
+const sonioxSource = fs.readFileSync(
+  new URL('../services/translation/providers/soniox.js', import.meta.url),
+  'utf8'
+);
+for (const [name, providerSource] of [
+  ['gemini', geminiSource],
+  ['palabra', palabraSource],
+  ['soniox', sonioxSource],
+]) {
+  assert.match(
+    providerSource,
+    /SAME_LANGUAGE_DIRECT_MESSAGE/,
+    `${name} provider must use the shared same-language message constant`
+  );
+}
 
 console.log(
   `OK: ${codes.length} app languages, ${translatedCodes.length} Gemini targets, ` +

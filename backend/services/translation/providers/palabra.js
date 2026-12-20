@@ -12,6 +12,7 @@ import { WebSocket } from 'ws';
 
 import {
   APP_LANGUAGE_CODES,
+  SAME_LANGUAGE_DIRECT_MESSAGE,
   isSameLanguageFamily,
 } from '../app_languages.js';
 import { palabraLanguage } from './palabra_languages.js';
@@ -30,6 +31,14 @@ const PALABRA_SUPPORTED_CODES = APP_LANGUAGE_CODES.filter((code) =>
   Boolean(palabraLanguage(code))
 );
 const PALABRA_SUPPORTED_CODE_SET = new Set(PALABRA_SUPPORTED_CODES);
+
+function resolveStartTimeoutMs(value) {
+  const parsed =
+    typeof value === 'string' && value.trim() ? Number(value) : value;
+  return typeof parsed === 'number' && Number.isFinite(parsed) && parsed > 0
+    ? parsed
+    : START_TIMEOUT_MS;
+}
 
 function isPalabraConfigured(env = process.env) {
   return Boolean(String(env?.PALABRA_API_KEY || '').trim());
@@ -97,7 +106,6 @@ function buildSetTaskPayload({ sourceLanguage, targetLanguage }) {
         allowed_message_types: [
           'translated_transcription',
           'partial_transcription',
-          'partial_translated_transcription',
           'validated_transcription',
         ],
       },
@@ -119,6 +127,7 @@ export class PalabraTranslationSession {
     env = process.env,
     wsBaseUrl,
     WebSocketImpl = WebSocket,
+    startTimeoutMs,
   } = {}) {
     this.fromLang = fromLang || {};
     this.toLang = toLang || {};
@@ -126,6 +135,7 @@ export class PalabraTranslationSession {
     this.env = env || {};
     this.wsBaseUrl = wsBaseUrl;
     this.WebSocketImpl = WebSocketImpl || WebSocket;
+    this.startTimeoutMs = resolveStartTimeoutMs(startTimeoutMs);
 
     this.ws = null;
     this.ready = false;
@@ -268,7 +278,7 @@ export class PalabraTranslationSession {
       this.closed = true;
       this._invoke('onError', {
         code: 'LANG_UNSUPPORTED',
-        message: 'Same-language calls use direct voice.',
+        message: SAME_LANGUAGE_DIRECT_MESSAGE,
       });
       return;
     }
@@ -386,14 +396,14 @@ export class PalabraTranslationSession {
         code: 'TRANSLATION_PROVIDER_ERROR',
         message: START_TIMEOUT_MESSAGE,
       });
-    }, START_TIMEOUT_MS);
+    }, this.startTimeoutMs);
     this.startTimer.unref?.();
   }
 
   sendAudio(buffer) {
     if (!this.ready || this.closed || buffer == null) return;
     const ws = this.ws;
-    if (!ws || ws.readyState !== 1) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
     const chunk = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
     if (chunk.length === 0) return;
 
@@ -408,7 +418,11 @@ export class PalabraTranslationSession {
           })
         );
       } catch (_) {
-        break;
+        this._fail(ws, {
+          code: 'TRANSLATION_PROVIDER_ERROR',
+          message: PROVIDER_ERROR_MESSAGE,
+        });
+        return;
       }
       this.audioBuffer = this.audioBuffer.subarray(AUDIO_CHUNK_BYTES);
     }
@@ -424,7 +438,7 @@ export class PalabraTranslationSession {
     this._clearStartTimer();
     if (!ws) return;
 
-    if (ws.readyState === 1) {
+    if (ws.readyState === WebSocket.OPEN) {
       try {
         ws.send(
           JSON.stringify({ message_type: 'end_task', data: { force: true } })
@@ -456,7 +470,8 @@ export const palabraProvider = {
     return palabraLanguage(code)?.target || '';
   },
   supportsCode(code) {
-    return PALABRA_SUPPORTED_CODE_SET.has(code);
+    const key = typeof code === 'string' ? code.trim() : '';
+    return PALABRA_SUPPORTED_CODE_SET.has(key);
   },
   supportedCodes() {
     return [...PALABRA_SUPPORTED_CODES];

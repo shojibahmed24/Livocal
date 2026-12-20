@@ -6,6 +6,8 @@
  * for 30 seconds so call setup does not read Firestore on every socket. On a
  * read error the last cached value is used; keys/secrets are never stored here.
  */
+import { sanitizeLogText } from './log_safety.js';
+
 export const PROVIDER_SETTING_DOC = 'realtime_translation_provider';
 
 const SETTING_COLLECTION = 'system_config';
@@ -53,9 +55,9 @@ export async function getStoredProvider(db, { fresh = false } = {}) {
     return value;
   } catch (err) {
     console.warn(
-      `[translation] failed to read stored provider setting: ${
+      `[translation] failed to read stored provider setting: ${sanitizeLogText(
         err?.message || err
-      }`
+      )}`
     );
     return cachedSetting ? cachedSetting.value : null;
   }

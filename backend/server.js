@@ -44,7 +44,11 @@ import {
   validateProviderSelection,
 } from './services/translation/index.js';
 import { preferIpv4Egress } from './services/translation/transport.js';
-import { isSameLanguageFamily } from './services/translation/app_languages.js';
+import {
+  SAME_LANGUAGE_DIRECT_MESSAGE,
+  isSameLanguageFamily,
+} from './services/translation/app_languages.js';
+import { normalizeProviderErrorCode } from './services/translation/errors.js';
 import { selectTranslationTarget } from './services/translation/routing.js';
 import {
   deleteCloudinaryUrls,
@@ -13439,7 +13443,7 @@ wss.on('connection', (clientWs, req) => {
           JSON.stringify({
             type: 'error',
             code: 'LANG_UNSUPPORTED',
-            message: 'Same-language calls use direct voice.',
+            message: SAME_LANGUAGE_DIRECT_MESSAGE,
           })
         );
       }
@@ -13545,7 +13549,7 @@ wss.on('connection', (clientWs, req) => {
 
     const sendProviderError = (err) => {
       if (initGeneration !== translationInitGeneration || isClosing) return;
-      const code = err?.code || 'TRANSLATION_PROVIDER_ERROR';
+      const code = normalizeProviderErrorCode(err?.code);
       const message = String(
         err?.message || 'Translation error occurred. Please try again.'
       )

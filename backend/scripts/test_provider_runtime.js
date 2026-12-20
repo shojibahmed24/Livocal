@@ -10,6 +10,7 @@
 import assert from 'node:assert/strict';
 
 import { APP_LANGUAGE_CODES } from '../services/translation/app_languages.js';
+import { sanitizeLogText } from '../services/translation/log_safety.js';
 import {
   MAX_CALL_PINS,
   PIN_TTL_MS,
@@ -103,6 +104,16 @@ const DIRECT_VOICE_ONLY = new Set(['as', 'or', 'ps', 'yo']);
 const expectedGeminiCodes = APP_LANGUAGE_CODES.filter(
   (code) => !DIRECT_VOICE_ONLY.has(code)
 );
+
+// --- Log safety helper ---
+assert.equal(sanitizeLogText(null), '');
+assert.equal(sanitizeLogText(undefined), '');
+assert.equal(sanitizeLogText(123), '123');
+assert.equal(sanitizeLogText('plain text'), 'plain text');
+assert.equal(sanitizeLogText('line1\r\nline2\nline3'), 'line1 line2 line3');
+assert.equal(sanitizeLogText('a\rb\nc', 3), 'a b');
+assert.equal(sanitizeLogText('x'.repeat(200)).length, 120);
+assert.equal(sanitizeLogText('abcdef', 4), 'abcd');
 
 // --- Runtime registry exports ---
 assert.deepEqual(
@@ -218,6 +229,46 @@ assert.deepEqual(providerCapabilities(null), { provider: null, languages: [] });
   );
   assert.equal(uncached.result, null);
   assert.equal(uncached.warnings.length, 1);
+}
+
+// Warnings strip CR/LF and cap untrusted stored ids and Firestore errors.
+{
+  invalidateProviderCache();
+  const db = createFakeDb();
+  await saveStoredProvider(db, `bad\nforged ${'x'.repeat(200)}`);
+  const resolved = await captureWarnings(() =>
+    resolveActiveProvider({ db, fresh: true, env: { GEMINI_API_KEY: 'k' } })
+  );
+  assert.equal(resolved.result.provider, PROVIDERS[0]);
+  assert.equal(resolved.warnings.length, 1);
+  assert.equal(/[\r\n]/.test(resolved.warnings[0]), false);
+  assert.ok(resolved.warnings[0].includes('bad forged'));
+  assert.equal(resolved.warnings[0].includes('x'.repeat(125)), false);
+  assert.ok(resolved.warnings[0].length < 220);
+}
+{
+  invalidateStoredProviderCache();
+  const db = {
+    collection() {
+      return {
+        doc() {
+          return {
+            async get() {
+              throw new Error(`boom\nforged ${'y'.repeat(200)}`);
+            },
+          };
+        },
+      };
+    },
+  };
+  const failed = await captureWarnings(() =>
+    getStoredProvider(db, { fresh: true })
+  );
+  assert.equal(failed.result, null);
+  assert.equal(failed.warnings.length, 1);
+  assert.equal(/[\r\n]/.test(failed.warnings[0]), false);
+  assert.ok(failed.warnings[0].includes('boom forged'));
+  assert.equal(failed.warnings[0].includes('y'.repeat(125)), false);
 }
 
 // --- getActiveCapabilities / resolveActiveProvider ---

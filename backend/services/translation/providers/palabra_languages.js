@@ -57,8 +57,8 @@ export const PALABRA_LANGUAGES = {
 
 /** Returns Palabra source/target codes for a canonical app code, or null. */
 export function palabraLanguage(code) {
-  const key = String(code || '').trim();
+  const key = typeof code === 'string' ? code.trim() : '';
   return Object.prototype.hasOwnProperty.call(PALABRA_LANGUAGES, key)
-    ? PALABRA_LANGUAGES[key]
+    ? { ...PALABRA_LANGUAGES[key] }
     : null;
 }

@@ -57,6 +57,15 @@ assert.deepEqual(palabraLanguage('zh-TW'), { source: 'zh', target: 'zh-hant' });
 assert.deepEqual(palabraLanguage('en-GB'), { source: 'en', target: 'en-gb' });
 assert.deepEqual(palabraLanguage('es'), { source: 'es', target: 'es' });
 
+// palabraLanguage returns a fresh copy so callers cannot mutate the shared map.
+{
+  const mutable = palabraLanguage('pt-PT');
+  mutable.target = 'hacked';
+  mutable.source = 'hacked';
+  assert.deepEqual(PALABRA_LANGUAGES['pt-PT'], { source: 'pt', target: 'pt-eu' });
+  assert.deepEqual(palabraLanguage('pt-PT'), { source: 'pt', target: 'pt-eu' });
+}
+
 // --- Fake provider descriptors ---
 const DIRECT_VOICE_ONLY = new Set(['as', 'or', 'ps', 'yo']);
 
@@ -198,19 +207,105 @@ assert.equal(providerForPair(null, 'bn', 'en'), null);
 assert.equal(providerForPair(geminiFake, 'en', 'hi'), geminiFake);
 
 // Same-language family pairs return null even when both codes are supported.
-for (const provider of [geminiFake, palabraFake]) {
-  for (const [from, to] of [
-    ['bn', 'bn-IN'],
-    ['en', 'en-GB'],
-    ['pt', 'pt-PT'],
-    ['zh', 'zh-TW'],
-  ]) {
+// Each fake uses only pairs it actually supports so the same-language guard
+// (not unsupported-code rejection) is what returns null.
+const sameFamilyPairsByProvider = new Map([
+  [
+    geminiFake,
+    [
+      ['bn', 'bn-IN'],
+      ['en', 'en-GB'],
+      ['pt', 'pt-PT'],
+      ['zh', 'zh-TW'],
+    ],
+  ],
+  [
+    palabraFake,
+    [
+      ['en', 'en-GB'],
+      ['es', 'es-MX'],
+      ['pt', 'pt-PT'],
+      ['zh', 'zh-TW'],
+    ],
+  ],
+]);
+for (const [provider, pairs] of sameFamilyPairsByProvider) {
+  for (const [from, to] of pairs) {
+    assert.equal(
+      provider.supportsCode(from),
+      true,
+      `${provider.id} must support ${from} for the same-language guard test`
+    );
+    assert.equal(
+      provider.supportsCode(to),
+      true,
+      `${provider.id} must support ${to} for the same-language guard test`
+    );
     assert.equal(
       providerForPair(provider, from, to),
       null,
       `${provider.id} must reject same-language pair ${from} ⇄ ${to}`
     );
   }
+}
+
+// Provider ids are compared after trimming and lower-casing.
+{
+  const spacedGemini = { ...geminiFake, id: '  GeMiNi  ' };
+  const spacedProviders = [spacedGemini, palabraFake];
+  const admin = pickActiveProvider({
+    providers: spacedProviders,
+    storedId: ' gemini ',
+    envValue: 'palabra',
+    env: bothKeys,
+  });
+  assert.equal(admin.provider, spacedGemini);
+  assert.equal(admin.source, 'admin');
+
+  const envPicked = pickActiveProvider({
+    providers: spacedProviders,
+    storedId: null,
+    envValue: ' GEMINI ',
+    env: geminiOnly,
+  });
+  assert.equal(envPicked.provider, spacedGemini);
+  assert.equal(envPicked.source, 'env');
+
+  assert.deepEqual(
+    validateProviderSelection(' GEMINI ', spacedProviders, geminiOnly),
+    { ok: true, provider: spacedGemini }
+  );
+}
+
+// Non-iterable/missing supportedCodes() must not throw.
+{
+  const broken = {
+    ...geminiFake,
+    id: 'broken',
+    supportedCodes: () => undefined,
+  };
+  assert.deepEqual(providerCapabilities(broken), {
+    provider: 'broken',
+    languages: [],
+  });
+  const described = describeProvider(broken, geminiOnly);
+  assert.equal(described.supportedCount, 0);
+  assert.equal(described.totalCount, 76);
+
+  const nonIterable = { ...broken, supportedCodes: () => 42 };
+  assert.deepEqual(providerCapabilities(nonIterable), {
+    provider: 'broken',
+    languages: [],
+  });
+  assert.equal(describeProvider(nonIterable, geminiOnly).supportedCount, 0);
+
+  const missing = { ...broken };
+  delete missing.supportedCodes;
+  assert.deepEqual(providerCapabilities(missing), {
+    provider: 'broken',
+    languages: [],
+  });
+  assert.equal(describeProvider(missing, geminiOnly).supportedCount, 0);
 }
 
 // --- providerCapabilities ---
