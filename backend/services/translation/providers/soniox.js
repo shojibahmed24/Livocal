@@ -243,6 +243,7 @@ export class SonioxTranslationSession {
     this.startTimer = null;
     this.sttPingTimer = null;
     this.ttsKeepaliveTimer = null;
+    this.ttsConnectTimer = null;
     this.ttsQueue = [];
     this.ttsStreamCounter = 0;
     this.streamSeed = crypto.randomBytes(4).toString('hex');
@@ -287,8 +288,14 @@ export class SonioxTranslationSession {
     this.startTimer = null;
   }
 
+  _clearTtsConnectTimer() {
+    if (this.ttsConnectTimer) clearTimeout(this.ttsConnectTimer);
+    this.ttsConnectTimer = null;
+  }
+
   _clearTimers() {
     this._clearStartTimer();
+    this._clearTtsConnectTimer();
     if (this.sttPingTimer) clearInterval(this.sttPingTimer);
     if (this.ttsKeepaliveTimer) clearInterval(this.ttsKeepaliveTimer);
     this.sttPingTimer = null;
@@ -394,9 +401,18 @@ export class SonioxTranslationSession {
       return;
     }
     this.ttsWs = ws;
+    // Bound the lazy TTS connect/handshake so a stalled TCP/TLS peer fails
+    // safely instead of leaving the session ready with an unbounded queue.
+    this.ttsConnectTimer = setTimeout(() => {
+      this.ttsConnectTimer = null;
+      if (!this._isLiveTts(ws) || ws.readyState === 1) return;
+      this._failProvider();
+    }, this.startTimeoutMs);
+    this.ttsConnectTimer.unref?.();
 
     ws.on('open', () => {
       if (!this._isLiveTts(ws)) return;
+      this._clearTtsConnectTimer();
       const queued = this.ttsQueue;
       this.ttsQueue = [];
       for (const message of queued) {
@@ -421,10 +437,14 @@ export class SonioxTranslationSession {
       if (this._isLiveTts(ws)) this._handleTtsMessage(raw);
     });
     ws.on('error', () => {
-      if (this._isLiveTts(ws)) this._failProvider();
+      if (!this._isLiveTts(ws)) return;
+      this._clearTtsConnectTimer();
+      this._failProvider();
     });
     ws.on('close', () => {
-      if (this._isLiveTts(ws)) this._failProvider();
+      if (!this._isLiveTts(ws)) return;
+      this._clearTtsConnectTimer();
+      this._failProvider();
     });
   }
 

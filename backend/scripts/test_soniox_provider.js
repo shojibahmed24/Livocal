@@ -9,6 +9,7 @@
  */
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
+import net from 'node:net';
 
 import { WebSocketServer } from 'ws';
 
@@ -167,6 +168,47 @@ async function withMockServers(run) {
     await stt.close();
     await tts.close();
   }
+}
+
+async function startStalledTcpServer() {
+  const sockets = [];
+  const received = [];
+  const server = net.createServer((socket) => {
+    const entry = { socket, closed: false, chunks: [] };
+    sockets.push(entry);
+    socket.on('data', (chunk) => {
+      const data = Buffer.from(chunk);
+      entry.chunks.push(data);
+      received.push(data);
+    });
+    socket.on('error', () => {});
+    socket.on('close', () => {
+      entry.closed = true;
+    });
+  });
+  await new Promise((resolve, reject) => {
+    const onError = (err) => reject(err);
+    server.once('error', onError);
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', onError);
+      resolve();
+    });
+  });
+  server.on('error', () => {});
+  const { port } = server.address();
+  return {
+    url: `ws://127.0.0.1:${port}`,
+    sockets,
+    receivedBytes: () => received.reduce((sum, chunk) => sum + chunk.length, 0),
+    async close() {
+      for (const entry of sockets) {
+        try {
+          entry.socket.destroy();
+        } catch (_) {}
+      }
+      await new Promise((resolve) => server.close(() => resolve()));
+    },
+  };
 }
 
 const binaryFrames = (connection) =>
@@ -1109,14 +1151,14 @@ await withMockServers(async ({ stt, tts }) => {
     env: { SONIOX_API_KEY: 'test-key' },
     sttUrl: stt.url,
     ttsUrl: tts.url,
-    startTimeoutMs: 50,
+    startTimeoutMs: 150,
   });
   try {
     await session.start();
     const sttConn = await stt.waitForConnection();
     await waitFor(() => sttConn.messages.length >= 2, 'STT config and ping');
     // Stay silent: no pong and no token response.
-    await waitFor(() => calls.errors.length === 1, 'SONIOX_START_TIMEOUT', 1000);
+    await waitFor(() => calls.errors.length === 1, 'SONIOX_START_TIMEOUT', 2000);
     assert.equal(calls.errors[0].code, 'SONIOX_START_TIMEOUT');
     assert.equal(calls.errors[0].message, 'Translation provider startup timed out.');
     assert.equal(calls.ready, 0);
@@ -1218,15 +1260,171 @@ await withMockServers(async ({ stt, tts }) => {
     sttUrl: 'ws://127.0.0.1:9999',
     ttsUrl: 'ws://127.0.0.1:9999',
     WebSocketImpl: FakeWebSocket,
-    startTimeoutMs: 30,
+    startTimeoutMs: 150,
   });
   await session.start();
   assert.equal(FakeWebSocket.instances.length, 1);
   session.stop();
-  await delay(60);
+  await delay(250);
   assert.equal(calls.errors.length, 0);
   assert.equal(calls.closed.length, 0);
   assert.equal(FakeWebSocket.instances[0].readyState, 3);
+}
+
+// --- Lazy TTS handshake timeout (stalled TCP peer never upgrades) ---
+{
+  const stalled = await startStalledTcpServer();
+  try {
+    await withMockServers(async ({ stt }) => {
+      const { calls, callbacks } = createCallbacks();
+      const session = sonioxProvider.createSession({
+        fromLang: { code: 'hi' },
+        toLang: { code: 'en-GB' },
+        callbacks,
+        env: { SONIOX_API_KEY: 'test-key' },
+        sttUrl: stt.url,
+        ttsUrl: stalled.url,
+        startTimeoutMs: 250,
+      });
+      try {
+        await session.start();
+        const sttConn = await stt.waitForConnection();
+        await waitFor(() => sttConn.messages.length >= 2, 'STT config and ping');
+        sendJson(sttConn, { type: 'pong', id: 1 });
+        await waitFor(() => calls.ready === 1, 'onReady');
+        assert.equal(calls.ready, 1);
+
+        sendJson(sttConn, {
+          tokens: [
+            { text: 'Hello', is_final: true, translation_status: 'translation', language: 'en' },
+          ],
+        });
+        await waitFor(() => calls.transcripts.length === 1, 'onTranscript');
+        await waitFor(
+          () => stalled.sockets.length === 1,
+          'stalled TTS TCP connect'
+        );
+        await waitFor(
+          () => calls.errors.length === 1,
+          'TTS handshake timeout',
+          2500
+        );
+        assert.equal(calls.errors[0].code, 'TRANSLATION_PROVIDER_ERROR');
+        assert.equal(calls.errors[0].message, PROVIDER_MESSAGE);
+        const serialized = JSON.stringify(calls.errors);
+        assert.equal(serialized.includes('test-key'), false);
+        assert.equal(serialized.includes('ws://'), false);
+        assert.equal(serialized.includes('127.0.0.1'), false);
+        assert.equal(calls.closed.length, 0);
+        assert.equal(calls.ready, 1);
+        assert.equal(session.closed, true);
+        assert.equal(session.ttsQueue.length, 0);
+
+        await waitFor(() => sttConn.closed, 'STT closed after TTS timeout');
+        await waitFor(
+          () =>
+            stalled.sockets.length > 0 &&
+            stalled.sockets.every((entry) => entry.closed),
+          'stalled TTS TCP socket closed',
+          2500
+        );
+        const bytesAtFailure = stalled.receivedBytes();
+        const rawPayload = Buffer.concat(
+          stalled.sockets.flatMap((entry) => entry.chunks)
+        ).toString('utf8');
+        assert.equal(rawPayload.includes('"stream_id"'), false);
+        assert.equal(rawPayload.includes('"model"'), false);
+        assert.equal(rawPayload.includes('api_key'), false);
+
+        // Late audio/events after failure cannot send or queue TTS frames.
+        session.sendAudio(Buffer.from([1, 2, 3]));
+        await delay(60);
+        assert.equal(calls.errors.length, 1);
+        assert.equal(calls.audio.length, 0);
+        assert.equal(calls.transcripts.length, 1);
+        assert.equal(session.ttsQueue.length, 0);
+        assert.equal(stalled.receivedBytes(), bytesAtFailure);
+        session.stop();
+        assert.equal(calls.errors.length, 1);
+      } finally {
+        session.stop();
+      }
+    });
+  } finally {
+    await stalled.close();
+  }
+}
+
+// --- Fake TTS that never opens: timeout, cleanup, late token ignored ---
+{
+  FakeWebSocket.instances = [];
+  const { calls, callbacks } = createCallbacks();
+  const session = sonioxProvider.createSession({
+    fromLang: { code: 'hi' },
+    toLang: { code: 'en-GB' },
+    callbacks,
+    env: { SONIOX_API_KEY: 'test-key' },
+    sttUrl: 'ws://127.0.0.1:9999/stt',
+    ttsUrl: 'ws://127.0.0.1:9999/tts',
+    WebSocketImpl: FakeWebSocket,
+    startTimeoutMs: 150,
+  });
+  try {
+    await session.start();
+    const stt = FakeWebSocket.instances[0];
+    stt.open();
+    stt.emit('message', Buffer.from(JSON.stringify({ type: 'pong', id: 1 })));
+    assert.equal(calls.ready, 1);
+    stt.emit(
+      'message',
+      Buffer.from(
+        JSON.stringify({
+          tokens: [
+            { text: 'Hello', is_final: true, translation_status: 'translation', language: 'en' },
+          ],
+        })
+      )
+    );
+    assert.equal(calls.transcripts.length, 1);
+    assert.equal(FakeWebSocket.instances.length, 2);
+    const tts = FakeWebSocket.instances[1];
+    assert.equal(tts.url, 'ws://127.0.0.1:9999/tts');
+    assert.equal(tts.readyState, 0);
+    assert.equal(tts.sent.length, 0);
+    assert.equal(session.ttsQueue.length, 2);
+
+    await waitFor(
+      () => calls.errors.length === 1,
+      'fake TTS connect timeout',
+      2000
+    );
+    assert.equal(calls.errors[0].code, 'TRANSLATION_PROVIDER_ERROR');
+    assert.equal(calls.errors[0].message, PROVIDER_MESSAGE);
+    assert.equal(session.closed, true);
+    assert.equal(session.ttsQueue.length, 0);
+    assert.equal(stt.readyState, 3);
+    assert.equal(tts.readyState, 3);
+
+    // Subsequent tokens on the closed STT socket do nothing and leak no queue.
+    stt.emit(
+      'message',
+      Buffer.from(
+        JSON.stringify({
+          tokens: [
+            { text: 'Again', is_final: true, translation_status: 'translation', language: 'en' },
+          ],
+        })
+      )
+    );
+    await delay(30);
+    assert.equal(calls.errors.length, 1);
+    assert.equal(calls.transcripts.length, 1);
+    assert.equal(FakeWebSocket.instances.length, 2);
+    assert.equal(tts.sent.length, 0);
+    assert.equal(session.ttsQueue.length, 0);
+  } finally {
+    session.stop();
+  }
 }
 
 console.log(
