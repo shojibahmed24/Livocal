@@ -770,6 +770,7 @@ class CallLanguageRegistry {
     'zh-sg': 'zh',
     'zh-hant': 'zh-TW',
     'zh-hk': 'zh-TW',
+    'zh-tw': 'zh-TW',
     'pt-br': 'pt',
     'pt-pt': 'pt-PT',
     'bn-bd': 'bn',

@@ -51,4 +51,26 @@ void main() {
       }
     }
   });
+
+  test('privacy disclosures list Soniox.ai in every locale', () {
+    const privacyKeys = {'privacyPrinciplesBody', 'transportEncryptionBody'};
+    for (final lang in locales) {
+      final values = AppStrings.localizedValues[lang];
+      expect(values, isNotNull, reason: '$lang values must exist');
+      for (final key in privacyKeys) {
+        final value = values![key];
+        expect(value, isNotNull, reason: '$lang.$key must exist');
+        expect(
+          value!.contains('Soniox.ai'),
+          isTrue,
+          reason: '$lang.$key must disclose Soniox.ai: $value',
+        );
+        expect(
+          value.contains('Google Live Translate') && value.contains('Palabra.ai'),
+          isTrue,
+          reason: '$lang.$key must keep the existing provider disclosures: $value',
+        );
+      }
+    }
+  });
 }

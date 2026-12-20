@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -97,14 +98,17 @@ Future<void> _pumpCallSheetStarter(
 
 Future<void> _pumpIncomingScreen(
   WidgetTester tester,
-  _StubCallController controller,
-) async {
+  _StubCallController controller, {
+  Future<bool> Function()? refreshCapabilities,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         callControllerProvider.overrideWith((ref) => controller),
       ],
-      child: const MaterialApp(home: IncomingCallScreen()),
+      child: MaterialApp(
+        home: IncomingCallScreen(refreshCapabilities: refreshCapabilities),
+      ),
     ),
   );
   await tester.pump();
@@ -306,7 +310,11 @@ void main() {
       session: _incomingSession(translationEnabled: true),
     );
 
-    await _pumpIncomingScreen(tester, controller);
+    await _pumpIncomingScreen(
+      tester,
+      controller,
+      refreshCapabilities: () async => false,
+    );
 
     expect(find.text(AppStrings.get('callDirectShort', 'en')), findsOneWidget);
     expect(find.text(AppStrings.get('callAiOnShort', 'en')), findsNothing);
@@ -356,7 +364,11 @@ void main() {
       session: _incomingSession(translationEnabled: true),
     );
 
-    await _pumpIncomingScreen(tester, controller);
+    await _pumpIncomingScreen(
+      tester,
+      controller,
+      refreshCapabilities: () async => false,
+    );
 
     expect(find.text(AppStrings.get('callAiOnShort', 'en')), findsOneWidget);
     expect(find.text(AppStrings.get('callDirectShort', 'en')), findsNothing);
@@ -400,7 +412,11 @@ void main() {
       session: _incomingSession(translationEnabled: false),
     );
 
-    await _pumpIncomingScreen(tester, controller);
+    await _pumpIncomingScreen(
+      tester,
+      controller,
+      refreshCapabilities: () async => false,
+    );
 
     expect(find.text(AppStrings.get('callDirectShort', 'en')), findsOneWidget);
     expect(find.text(AppStrings.get('callAiOnShort', 'en')), findsNothing);
@@ -430,5 +446,147 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  testWidgets(
+      'incoming cached-unsupported pair waits for refresh and enables translation',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    TranslationCapabilities.instance.applySupportedCodes(const ['en']);
+    final controller = _StubCallController(
+      session: _incomingSession(translationEnabled: true),
+    );
+    final refreshCompleter = Completer<bool>();
+    var refreshCalls = 0;
+
+    await _pumpIncomingScreen(
+      tester,
+      controller,
+      refreshCapabilities: () async {
+        refreshCalls++;
+        final ok = await refreshCompleter.future;
+        if (ok) {
+          TranslationCapabilities.instance
+              .applySupportedCodes(const ['bn', 'en']);
+        }
+        return ok;
+      },
+    );
+
+    expect(refreshCalls, 1);
+    expect(
+      find.text(AppStrings.get('translationNotSupportedForLanguage', 'en')),
+      findsNothing,
+      reason: 'cached unsupported state must not show coming-soon early',
+    );
+
+    refreshCompleter.complete(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text(AppStrings.get('callAiOnShort', 'en')), findsOneWidget);
+    expect(find.text(AppStrings.get('callDirectShort', 'en')), findsNothing);
+    expect(
+      find.text(AppStrings.get('translationNotSupportedForLanguage', 'en')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byType(CallInfoPill));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final toggle = tester.widget<Switch>(find.byType(Switch));
+    expect(toggle.value, isTrue);
+    expect(toggle.onChanged, isNull);
+
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.tap(find.byIcon(Icons.call_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(controller.acceptedWithTranslation, [true]);
+    expect(controller.audioModes, [CallAudioMode.ducking]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets(
+      'incoming refresh resolving unsupported shows notice and answers direct',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    TranslationCapabilities.instance
+        .applySupportedCodes(const ['bn', 'en']);
+    final controller = _StubCallController(
+      session: _incomingSession(translationEnabled: true),
+    );
+
+    await _pumpIncomingScreen(
+      tester,
+      controller,
+      refreshCapabilities: () async {
+        TranslationCapabilities.instance.applySupportedCodes(const ['en']);
+        return true;
+      },
+    );
+
+    expect(find.text(AppStrings.get('callDirectShort', 'en')), findsOneWidget);
+    expect(find.text(AppStrings.get('callAiOnShort', 'en')), findsNothing);
+    expect(
+      find.text(AppStrings.get('translationNotSupportedForLanguage', 'en')),
+      findsOneWidget,
+    );
+
+    await _dismissIncomingSnackBarIfAny(tester);
+
+    await tester.tap(find.byType(CallInfoPill));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final toggle = tester.widget<Switch>(find.byType(Switch));
+    expect(toggle.value, isFalse,
+        reason: 'unsupported pair toggle must stay off after refresh');
+    expect(toggle.onChanged, isNull);
+
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.tap(find.byIcon(Icons.call_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(controller.acceptedWithTranslation, [false]);
+    expect(controller.audioModes, [CallAudioMode.originalOnly]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  test('call setup sheet picker passes full registry and unsupported codes',
+      () {
+    final source = File(
+      'lib/features/calls/views/widgets/call_setup_sheet.dart',
+    ).readAsStringSync();
+    expect(
+      RegExp(r'languages:\s*CallLanguageRegistry\.allLanguages')
+          .hasMatch(source),
+      isTrue,
+    );
+    expect(RegExp(r'unsupportedCodes:\s*unsupportedCodes').hasMatch(source),
+        isTrue);
+    expect(
+      source.contains('TranslationCapabilities.instance.supports('),
+      isTrue,
+    );
   });
 }

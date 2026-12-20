@@ -941,14 +941,22 @@ class CallController extends StateNotifier<CallControllerState> {
     _firestoreCallSub =
         repo.watchCallSession(session.callId, caller.id).listen((remote) {
       if (remote == null) return;
-      _handleRemoteCallUpdate(remote);
+      unawaited(_handleRemoteCallUpdateSafely(remote));
     });
 
     return session;
   }
 
+  Future<void> _handleRemoteCallUpdateSafely(CallSession remote) async {
+    try {
+      await _handleRemoteCallUpdate(remote);
+    } catch (e, st) {
+      debugPrint('[CallController] remote call update failed: $e\n$st');
+    }
+  }
+
   /// Centralized bidirectional listener for remote call updates (Caller and Callee)
-  void _handleRemoteCallUpdate(CallSession remote) {
+  Future<void> _handleRemoteCallUpdate(CallSession remote) async {
     if (state.activeSession == null) return;
 
     // 1. Remote call state transitions
@@ -1011,6 +1019,14 @@ class CallController extends StateNotifier<CallControllerState> {
 
       // Dynamically re-evaluate translation bypass vs audio routing if active
       if (state.activeSession?.status == CallStateStatus.connected) {
+        // Relay capabilities are authoritative; refresh before re-evaluating
+        // so a provider switch or language change uses the latest set.
+        try {
+          await TranslationCapabilities.instance.refresh();
+        } catch (e) {
+          debugPrint('[CallController] capability refresh failed: $e');
+        }
+        if (state.activeSession == null) return;
         final langA = CallLanguageRegistry.fromCode(state.myLangCode);
         final langB = CallLanguageRegistry.fromCode(remotePeerLang);
         final isSameLanguage = CallLanguageRegistry.isSameLanguageFamily(
@@ -1379,7 +1395,7 @@ class CallController extends StateNotifier<CallControllerState> {
         .watchCallSession(current.callId, ownUser?.id ?? current.calleeId)
         .listen((remote) {
       if (remote == null) return;
-      _handleRemoteCallUpdate(remote);
+      unawaited(_handleRemoteCallUpdateSafely(remote));
     });
 
     // Exchange languages and auto-sync peer language code

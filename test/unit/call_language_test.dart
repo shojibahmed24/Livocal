@@ -111,11 +111,14 @@ void main() {
       expect(CallLanguageRegistry.normalizeCode('nb'), 'no');
       expect(CallLanguageRegistry.normalizeCode('iw'), 'he');
       expect(CallLanguageRegistry.normalizeCode('in'), 'id');
+      expect(CallLanguageRegistry.normalizeCode('zh-tw'), 'zh-TW');
+      expect(CallLanguageRegistry.normalizeCode('zh-TW'), 'zh-TW');
       expect(CallLanguageRegistry.fromCode('fil').code, 'tl');
       expect(CallLanguageRegistry.fromCode('nb').code, 'no');
       expect(CallLanguageRegistry.fromCode('iw').code, 'he');
       expect(CallLanguageRegistry.fromCode('in').code, 'id');
       expect(CallLanguageRegistry.fromCode('zh-Hant').code, 'zh-TW');
+      expect(CallLanguageRegistry.fromCode('zh-tw').code, 'zh-TW');
       expect(CallLanguageRegistry.fromCode('pt-BR').code, 'pt');
       expect(CallLanguageRegistry.fromCode('bn-BD').code, 'bn');
     });

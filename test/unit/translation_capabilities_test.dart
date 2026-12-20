@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -144,6 +147,110 @@ void main() {
     expect(capabilities.supports('en'), isTrue);
     expect(capabilities.supports('hi'), isTrue);
     expect(capabilities.supports('bn'), isFalse);
+  });
+
+  test('malformed 200 payloads are rejected without mutating cached state',
+      () async {
+    final capabilities = TranslationCapabilities.instance;
+    capabilities.applySupportedCodes(['en', 'hi']);
+    final persistedBefore =
+        SharedPref.instance.getString(TranslationCapabilities.prefKey);
+
+    const payloads = <String>[
+      '{"success":false,"languages":["bn"]}',
+      '{"languages":["bn"]}',
+      '{"success":true,"languages":[1,2]}',
+      '{"success":true,"languages":["en", ""]}',
+      '{"success":true,"languages":["en", 7]}',
+      '{"success":true,"languages":"en"}',
+      '{"success":true}',
+      '[]',
+      'not json',
+    ];
+
+    for (final payload in payloads) {
+      final ok = await capabilities.refresh(
+        client: MockClient((_) async => http.Response(payload, 200)),
+        idToken: 't',
+        headers: const {},
+      );
+
+      expect(ok, isFalse, reason: 'malformed payload must be rejected: $payload');
+      expect(capabilities.isLoaded, isTrue, reason: payload);
+      expect(capabilities.supports('en'), isTrue, reason: payload);
+      expect(capabilities.supports('hi'), isTrue, reason: payload);
+      expect(capabilities.supports('bn'), isFalse, reason: payload);
+      expect(
+        SharedPref.instance.getString(TranslationCapabilities.prefKey),
+        persistedBefore,
+        reason: 'malformed payload must not persist: $payload',
+      );
+    }
+  });
+
+  test('stale refresh cannot overwrite a newer successful refresh', () async {
+    final capabilities = TranslationCapabilities.instance;
+    final slowResponse = Completer<http.Response>();
+    final fastResponse = Completer<http.Response>();
+    final slowClient = MockClient((_) => slowResponse.future);
+    final fastClient = MockClient((_) => fastResponse.future);
+
+    final slowRefresh = capabilities.refresh(
+      client: slowClient,
+      idToken: 't',
+      headers: const {},
+    );
+    final fastRefresh = capabilities.refresh(
+      client: fastClient,
+      idToken: 't',
+      headers: const {},
+    );
+
+    fastResponse.complete(
+      http.Response(
+        '{"success":true,"provider":"soniox","languages":["hi"]}',
+        200,
+      ),
+    );
+    expect(await fastRefresh, isTrue);
+    expect(capabilities.supportedCodes, {'hi'});
+    expect(capabilities.supports('en'), isFalse);
+
+    slowResponse.complete(
+      http.Response(
+        '{"success":true,"provider":"palabra","languages":["en"]}',
+        200,
+      ),
+    );
+    expect(await slowRefresh, isFalse);
+    expect(capabilities.supportedCodes, {'hi'});
+    expect(capabilities.supports('en'), isFalse);
+    final persisted =
+        SharedPref.instance.getString(TranslationCapabilities.prefKey);
+    expect(persisted, contains('"hi"'));
+    expect(persisted, isNot(contains('"en"')));
+  });
+
+  test('app bootstrap starts a fire-and-forget capability refresh', () {
+    final source = File('lib/main.dart').readAsStringSync();
+    final initIndex =
+        source.indexOf('TranslationCapabilities.instance.init');
+    expect(initIndex, greaterThanOrEqualTo(0));
+    final refreshIndex = source.indexOf(
+      'TranslationCapabilities.instance.refresh()',
+      initIndex,
+    );
+    expect(
+      refreshIndex,
+      greaterThan(initIndex),
+      reason: 'startup refresh must run after the persisted cache is loaded',
+    );
+    final window = source.substring(initIndex, refreshIndex + 120);
+    expect(
+      window.contains('unawaited(') || window.contains('.catchError('),
+      isTrue,
+      reason: 'startup refresh must be fire-and-forget and error-safe',
+    );
   });
 }
 

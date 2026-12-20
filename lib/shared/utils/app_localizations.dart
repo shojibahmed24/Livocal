@@ -331,7 +331,7 @@ class AppStrings {
           "Select which voice persona speaks translated speech to you during live phone and VoIP calls.",
       'livocalContact': "Livocal Contact",
       'privacyPrinciplesBody':
-          "Livocal values your privacy:\n\n1. Private Encryption: Your 1-on-1 calls and messages are strictly protected.\n\n2. AI Live Translation: Voice streams are processed in ephemeral secure memory during active calls by the live translation provider configured by Livocal (Google Live Translate or Palabra.ai) and are never stored or trained on.\n\n3. Zero Phonebook Harvesting: Contact matching occurs via cryptographic hash lookups without uploading your unhashed address book.",
+          "Livocal values your privacy:\n\n1. Private Encryption: Your 1-on-1 calls and messages are strictly protected.\n\n2. AI Live Translation: Voice streams are processed in ephemeral secure memory during active calls by the live translation provider configured by Livocal (Google Live Translate, Palabra.ai or Soniox.ai) and are never stored or trained on.\n\n3. Zero Phonebook Harvesting: Contact matching occurs via cryptographic hash lookups without uploading your unhashed address book.",
       'selectedVoice': "Selected Voice",
       'shareQrInviteText':
           "Connect with me on Livocal: {link}\nDownload the app to chat and make live translated voice calls!",
@@ -1377,7 +1377,7 @@ class AppStrings {
           "কল করার সময় অন্য পক্ষের অনুবাদ কোন ভয়েসে শুনতে চান তা সিলেক্ট করুন। নির্বাচিত ভয়েসটি সরাসরি আউটপুট স্পিচে ব্যবহার হবে।",
       'livocalContact': "Livocal কন্টাক্ট",
       'privacyPrinciplesBody':
-          "Livocal আপনার গোপনীয়তাকে সর্বোচ্চ অগ্রাধিকার দেয়:\n\n১. ব্যক্তিগত এনক্রিপশন: আপনার প্রতিটি ব্যক্তিগত কল ও চ্যাট মেসেজ সম্পূর্ণরূপে সুরক্ষিত।\n\n২. এআই লাইভ অনুবাদ: লাইভ ভয়েস অনুবাদ শুধুমাত্র সক্রিয় কলের সময় Livocal-নির্ধারিত লাইভ অনুবাদ প্রোভাইডার (Google Live Translate বা Palabra.ai)-এর মাধ্যমে ক্ষণস্থায়ী সুরক্ষিত মেমরিতে প্রক্রিয়া করা হয়, কখনোই এটি স্থায়ীভাবে রেকর্ড বা এআই প্রশিক্ষণে ব্যবহৃত হয় না।\n\n৩. সুরক্ষিত কন্টাক্ট ম্যাচিং: আপনার সম্পূর্ণ ফোনবুক সার্ভারে আপলোড না করে ক্রিপ্টোগ্রাফিক হ্যাশ লুকআপের মাধ্যমে নিবন্ধিত ব্যবহারকারী শনাক্ত করা হয়।",
+          "Livocal আপনার গোপনীয়তাকে সর্বোচ্চ অগ্রাধিকার দেয়:\n\n১. ব্যক্তিগত এনক্রিপশন: আপনার প্রতিটি ব্যক্তিগত কল ও চ্যাট মেসেজ সম্পূর্ণরূপে সুরক্ষিত।\n\n২. এআই লাইভ অনুবাদ: লাইভ ভয়েস অনুবাদ শুধুমাত্র সক্রিয় কলের সময় Livocal-নির্ধারিত লাইভ অনুবাদ প্রোভাইডার (Google Live Translate, Palabra.ai বা Soniox.ai)-এর মাধ্যমে ক্ষণস্থায়ী সুরক্ষিত মেমরিতে প্রক্রিয়া করা হয়, কখনোই এটি স্থায়ীভাবে রেকর্ড বা এআই প্রশিক্ষণে ব্যবহৃত হয় না।\n\n৩. সুরক্ষিত কন্টাক্ট ম্যাচিং: আপনার সম্পূর্ণ ফোনবুক সার্ভারে আপলোড না করে ক্রিপ্টোগ্রাফিক হ্যাশ লুকআপের মাধ্যমে নিবন্ধিত ব্যবহারকারী শনাক্ত করা হয়।",
       'selectedVoice': "নির্বাচিত ভয়েস",
       'shareQrInviteText':
           "Livocal-এ আমার সাথে যুক্ত হোন: {link}\nচ্যাট এবং লাইভ অনুবাদিত ভয়েস কল করতে অ্যাপটি ডাউনলোড করুন!",
@@ -2427,7 +2427,7 @@ class AppStrings {
           "चुनें कि लाइव फोन और वीओआईपी कॉल के दौरान कौन सी वॉयस पर्सोना आपको अनुवादित भाषण सुनाएगी।",
       'livocalContact': "Livocal संपर्क",
       'privacyPrinciplesBody':
-          "Livocal आपकी गोपनीयता को प्राथमिकता देता है:\n\n1. निजी एन्क्रिप्शन: आपके व्यक्तिगत कॉल और संदेश पूरी तरह से सुरक्षित हैं।\n\n2. AI लाइव अनुवाद: सक्रिय कॉल के दौरान आवाज केवल अस्थायी सुरक्षित मेमोरी में Livocal द्वारा निर्धारित लाइव अनुवाद प्रदाता (Google Live Translate या Palabra.ai) के माध्यम से प्रोसेस की जाती है, इसे कभी भी रिकॉर्ड या AI प्रशिक्षण के लिए संग्रहीत नहीं किया जाता है।\n\n3. सुरक्षित संपर्क मिलान: आपके फोनबुक को सर्वर पर अपलोड किए बिना क्रिप्टोग्राफिक हैश द्वारा उपयोगकर्ताओं की पहचान की जाती है।",
+          "Livocal आपकी गोपनीयता को प्राथमिकता देता है:\n\n1. निजी एन्क्रिप्शन: आपके व्यक्तिगत कॉल और संदेश पूरी तरह से सुरक्षित हैं।\n\n2. AI लाइव अनुवाद: सक्रिय कॉल के दौरान आवाज केवल अस्थायी सुरक्षित मेमोरी में Livocal द्वारा निर्धारित लाइव अनुवाद प्रदाता (Google Live Translate, Palabra.ai या Soniox.ai) के माध्यम से प्रोसेस की जाती है, इसे कभी भी रिकॉर्ड या AI प्रशिक्षण के लिए संग्रहीत नहीं किया जाता है।\n\n3. सुरक्षित संपर्क मिलान: आपके फोनबुक को सर्वर पर अपलोड किए बिना क्रिप्टोग्राफिक हैश द्वारा उपयोगकर्ताओं की पहचान की जाती है।",
       'selectedVoice': "चयनित आवाज",
       'shareQrInviteText':
           "Livocal पर मुझसे जुड़ें: {link}\nचैट करने और लाइव अनुवादित वॉयस कॉल करने के लिए ऐप डाउनलोड करें!",
@@ -3461,7 +3461,7 @@ class AppStrings {
           "حدد شخصية الصوت التي تتحدث إليك بالكلام المترجم أثناء المكالمات الهاتفية ومكالمات VoIP المباشرة.",
       'livocalContact': "جهة اتصال Livocal",
       'privacyPrinciplesBody':
-          "تولي Livocal أهمية قصوى لخصوصيتك:\n\n1. التشفير الخاص: مكالماتك ورسائلك الشخصية محمية تمامًا وبشكل صارم.\n\n2. الترجمة المباشرة بالذكاء الاصطناعي: تتم معالجة تدفقات الصوت في ذاكرة مؤقتة آمنة أثناء المكالمات النشطة عبر مزود الترجمة المباشرة الذي يحدده Livocal (Google Live Translate أو Palabra.ai) ولا يتم تخزينها أو تدريب الذكاء الاصطناعي عليها أبدًا.\n\n3. عدم جمع جهات الاتصال: تتم مطابقة جهات الاتصال عبر بحث التجزئة المشفرة دون تحميل دفتر العناوين الخاص بك.",
+          "تولي Livocal أهمية قصوى لخصوصيتك:\n\n1. التشفير الخاص: مكالماتك ورسائلك الشخصية محمية تمامًا وبشكل صارم.\n\n2. الترجمة المباشرة بالذكاء الاصطناعي: تتم معالجة تدفقات الصوت في ذاكرة مؤقتة آمنة أثناء المكالمات النشطة عبر مزود الترجمة المباشرة الذي يحدده Livocal (Google Live Translate أو Palabra.ai أو Soniox.ai) ولا يتم تخزينها أو تدريب الذكاء الاصطناعي عليها أبدًا.\n\n3. عدم جمع جهات الاتصال: تتم مطابقة جهات الاتصال عبر بحث التجزئة المشفرة دون تحميل دفتر العناوين الخاص بك.",
       'selectedVoice': "الصوت المحدد",
       'shareQrInviteText':
           "تواصل معي على Livocal: {link}\nقم بتنزيل التطبيق للدردشة وإجراء مكالمات صوتية مترجمة مباشرة!",
@@ -4511,7 +4511,7 @@ class AppStrings {
           "Selecciona qué persona de voz te habla con voz traducida durante las llamadas telefónicas y de VoIP en vivo.",
       'livocalContact': "Contacto de Livocal",
       'privacyPrinciplesBody':
-          "Livocal valora tu privacidad:\n\n1. Cifrado privado: Tus llamadas y mensajes individuales están estrictamente protegidos.\n\n2. Traducción en vivo con IA: Las transmisiones de voz se procesan en memoria segura efímera durante llamadas activas mediante el proveedor de traducción en vivo configurado por Livocal (Google Live Translate o Palabra.ai) y nunca se almacenan ni se usan para entrenamiento.\n\n3. Sin recopilación de agenda: La coincidencia de contactos se realiza mediante búsquedas de hash criptográfico sin subir tu libreta de direcciones.",
+          "Livocal valora tu privacidad:\n\n1. Cifrado privado: Tus llamadas y mensajes individuales están estrictamente protegidos.\n\n2. Traducción en vivo con IA: Las transmisiones de voz se procesan en memoria segura efímera durante llamadas activas mediante el proveedor de traducción en vivo configurado por Livocal (Google Live Translate, Palabra.ai o Soniox.ai) y nunca se almacenan ni se usan para entrenamiento.\n\n3. Sin recopilación de agenda: La coincidencia de contactos se realiza mediante búsquedas de hash criptográfico sin subir tu libreta de direcciones.",
       'selectedVoice': "Voz seleccionada",
       'shareQrInviteText':
           "Conéctate conmigo en Livocal: {link}\n¡Descarga la aplicación para chatear y hacer llamadas con traducción en vivo!",
@@ -5595,7 +5595,7 @@ class AppStrings {
           "Sélectionnez le persona vocal qui vous parle avec la parole traduite pendant les appels téléphoniques et VoIP en direct.",
       'livocalContact': "Contact Livocal",
       'privacyPrinciplesBody':
-          "Livocal accorde une priorité absolue à votre vie privée :\n\n1. Chiffrement privé : Vos appels et messages individuels sont strictement protégés.\n\n2. Traduction en direct par IA : Les flux vocaux sont traités dans une mémoire sécurisée éphémère pendant les appels actifs par le fournisseur de traduction en direct configuré par Livocal (Google Live Translate ou Palabra.ai) et ne sont jamais enregistrés ni utilisés pour l'entraînement.\n\n3. Aucun siphonnage du carnet : La recherche de contacts s'effectue via des empreintes cryptographiques sans télécharger votre carnet d'adresses.",
+          "Livocal accorde une priorité absolue à votre vie privée :\n\n1. Chiffrement privé : Vos appels et messages individuels sont strictement protégés.\n\n2. Traduction en direct par IA : Les flux vocaux sont traités dans une mémoire sécurisée éphémère pendant les appels actifs par le fournisseur de traduction en direct configuré par Livocal (Google Live Translate, Palabra.ai ou Soniox.ai) et ne sont jamais enregistrés ni utilisés pour l'entraînement.\n\n3. Aucun siphonnage du carnet : La recherche de contacts s'effectue via des empreintes cryptographiques sans télécharger votre carnet d'adresses.",
       'selectedVoice': "Voix sélectionnée",
       'shareQrInviteText':
           "Connectez-vous avec moi sur Livocal : {link}\nTéléchargez l'application pour discuter et passer des appels vocaux traduits en direct !",
@@ -6684,7 +6684,7 @@ class AppStrings {
           "Wählen Sie aus, welche Sprach-Persona Ihnen bei Live-Telefon- und VoIP-Anrufen übersetzte Sprache vorspricht.",
       'livocalContact': "Livocal-Kontakt",
       'privacyPrinciplesBody':
-          "Livocal schützt Ihre Privatsphäre:\n\n1. Private Verschlüsselung: Ihre 1-zu-1-Anrufe und Nachrichten sind streng geschützt.\n\n2. Live-KI-Übersetzung: Sprachübertragungen werden während aktiver Anrufe im flüchtigen sicheren Speicher durch den von Livocal konfigurierten Live-Übersetzungsanbieter (Google Live Translate oder Palabra.ai) verarbeitet und niemals gespeichert oder trainiert.\n\n3. Kein Adressbuch-Harvesting: Der Kontaktabgleich erfolgt über kryptografische Hash-Abfragen, ohne Ihr Adressbuch hochzuladen.",
+          "Livocal schützt Ihre Privatsphäre:\n\n1. Private Verschlüsselung: Ihre 1-zu-1-Anrufe und Nachrichten sind streng geschützt.\n\n2. Live-KI-Übersetzung: Sprachübertragungen werden während aktiver Anrufe im flüchtigen sicheren Speicher durch den von Livocal konfigurierten Live-Übersetzungsanbieter (Google Live Translate, Palabra.ai oder Soniox.ai) verarbeitet und niemals gespeichert oder trainiert.\n\n3. Kein Adressbuch-Harvesting: Der Kontaktabgleich erfolgt über kryptografische Hash-Abfragen, ohne Ihr Adressbuch hochzuladen.",
       'selectedVoice': "Ausgewählte Stimme",
       'shareQrInviteText':
           "Verbinden Sie sich mit mir auf Livocal: {link}\nLaden Sie die App herunter, um zu chatten und live übersetzte Sprachanrufe zu tätigen!",
@@ -9175,7 +9175,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "Could not open address book",
       'transportEncryptionTitle': "Transport Encryption & Privacy",
       'transportEncryptionBody':
-          "Messages and calls with {name} are protected in transit using authenticated TLS 1.3 and WebRTC DTLS-SRTP encryption.\n\nVoice translations are securely processed in ephemeral server memory by the live translation provider configured by Livocal (Google Live Translate or Palabra.ai) without persistent disk logging.",
+          "Messages and calls with {name} are protected in transit using authenticated TLS 1.3 and WebRTC DTLS-SRTP encryption.\n\nVoice translations are securely processed in ephemeral server memory by the live translation provider configured by Livocal (Google Live Translate, Palabra.ai or Soniox.ai) without persistent disk logging.",
       'disappearingSetTo': "Disappearing messages set to {value}",
       'unblockConfirmBody':
           "Unblocked contacts will be able to call you and send you messages.",
@@ -9296,7 +9296,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "ঠিকানার বই খোলা যায়নি",
       'transportEncryptionTitle': "ট্রান্সপোর্ট এনক্রিপশন ও গোপনীয়তা",
       'transportEncryptionBody':
-          "আপনার সাথে {name}-এর বার্তা ও কল ট্রান্সমিটের সময় TLS 1.3 এবং WebRTC DTLS-SRTP দিয়ে সুরক্ষিত।\n\nভয়েস অনুবাদ Livocal-নির্ধারিত লাইভ অনুবাদ প্রোভাইডার (Google Live Translate বা Palabra.ai)-এর মাধ্যমে সার্ভারের ক্ষণস্থায়ী মেমোরিতে নিরাপদে প্রক্রিয়া করা হয়, ডিস্কে স্থায়ীভাবে কোনো লগ রাখা হয় না।",
+          "আপনার সাথে {name}-এর বার্তা ও কল ট্রান্সমিটের সময় TLS 1.3 এবং WebRTC DTLS-SRTP দিয়ে সুরক্ষিত।\n\nভয়েস অনুবাদ Livocal-নির্ধারিত লাইভ অনুবাদ প্রোভাইডার (Google Live Translate, Palabra.ai বা Soniox.ai)-এর মাধ্যমে সার্ভারের ক্ষণস্থায়ী মেমোরিতে নিরাপদে প্রক্রিয়া করা হয়, ডিস্কে স্থায়ীভাবে কোনো লগ রাখা হয় না।",
       'disappearingSetTo': "বার্তা অটো-ডিলিট সময় {value} নির্ধারিত হয়েছে",
       'unblockConfirmBody':
           "আনব্লক করা কন্টাক্ট আবার আপনাকে কল ও বার্তা পাঠাতে পারবে।",
@@ -9417,7 +9417,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "पता पुस्तिका खोली नहीं जा सकी",
       'transportEncryptionTitle': "ट्रांसपोर्ट एन्क्रिप्शन और गोपनीयता",
       'transportEncryptionBody':
-          "{name} के साथ संदेश और कॉल ट्रांज़िट में TLS 1.3 और WebRTC DTLS-SRTP एन्क्रिप्शन से सुरक्षित हैं।\n\nवॉइस अनुवाद Livocal द्वारा निर्धारित लाइव अनुवाद प्रदाता (Google Live Translate या Palabra.ai) के ज़रिए सर्वर की अस्थायी मेमोरी में सुरक्षित रूप से संसाधित होते हैं; डिस्क पर स्थायी लॉग नहीं रखा जाता।",
+          "{name} के साथ संदेश और कॉल ट्रांज़िट में TLS 1.3 और WebRTC DTLS-SRTP एन्क्रिप्शन से सुरक्षित हैं।\n\nवॉइस अनुवाद Livocal द्वारा निर्धारित लाइव अनुवाद प्रदाता (Google Live Translate, Palabra.ai या Soniox.ai) के ज़रिए सर्वर की अस्थायी मेमोरी में सुरक्षित रूप से संसाधित होते हैं; डिस्क पर स्थायी लॉग नहीं रखा जाता।",
       'disappearingSetTo': "गायब होने वाले संदेश {value} पर सेट हुए",
       'unblockConfirmBody':
           "अनब्लॉक किए गए संपर्क आपको कॉल और संदेश भेज सकेंगे।",
@@ -9537,7 +9537,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "تعذر فتح دفتر العناوين",
       'transportEncryptionTitle': "تشفير النقل والخصوصية",
       'transportEncryptionBody':
-          "رسائل ومكالمات {name} محمية أثناء النقل باستخدام TLS 1.3 وتشفير WebRTC DTLS-SRTP.\n\nتتم معالجة الترجمات الصوتية بأمان في ذاكرة الخادم المؤقتة عبر مزود الترجمة المباشرة الذي يحدده Livocal (Google Live Translate أو Palabra.ai) دون تسجيل دائم على القرص.",
+          "رسائل ومكالمات {name} محمية أثناء النقل باستخدام TLS 1.3 وتشفير WebRTC DTLS-SRTP.\n\nتتم معالجة الترجمات الصوتية بأمان في ذاكرة الخادم المؤقتة عبر مزود الترجمة المباشرة الذي يحدده Livocal (Google Live Translate أو Palabra.ai أو Soniox.ai) دون تسجيل دائم على القرص.",
       'disappearingSetTo': "تم ضبط الرسائل المختفية على {value}",
       'unblockConfirmBody':
           "ستتمكن جهات الاتصال غير المحظورة من الاتصال بك وإرسال الرسائل.",
@@ -9659,7 +9659,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "No se pudo abrir la libreta de direcciones",
       'transportEncryptionTitle': "Cifrado de transporte y privacidad",
       'transportEncryptionBody':
-          "Los mensajes y llamadas con {name} están protegidos en tránsito mediante TLS 1.3 autenticado y cifrado WebRTC DTLS-SRTP.\n\nLas traducciones de voz se procesan de forma segura en la memoria efímera del servidor mediante el proveedor de traducción en vivo configurado por Livocal (Google Live Translate o Palabra.ai), sin registros persistentes en disco.",
+          "Los mensajes y llamadas con {name} están protegidos en tránsito mediante TLS 1.3 autenticado y cifrado WebRTC DTLS-SRTP.\n\nLas traducciones de voz se procesan de forma segura en la memoria efímera del servidor mediante el proveedor de traducción en vivo configurado por Livocal (Google Live Translate, Palabra.ai o Soniox.ai), sin registros persistentes en disco.",
       'disappearingSetTo': "Mensajes efímeros establecidos en {value}",
       'unblockConfirmBody':
           "Los contactos desbloqueados podrán llamarte y enviarte mensajes.",
@@ -9786,7 +9786,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "Impossible d'ouvrir le carnet d'adresses",
       'transportEncryptionTitle': "Chiffrement du transport et confidentialité",
       'transportEncryptionBody':
-          "Les messages et appels avec {name} sont protégés en transit par TLS 1.3 authentifié et le chiffrement WebRTC DTLS-SRTP.\n\nLes traductions vocales sont traitées en toute sécurité dans la mémoire éphémère du serveur par le fournisseur de traduction en direct configuré par Livocal (Google Live Translate ou Palabra.ai), sans journalisation persistante sur disque.",
+          "Les messages et appels avec {name} sont protégés en transit par TLS 1.3 authentifié et le chiffrement WebRTC DTLS-SRTP.\n\nLes traductions vocales sont traitées en toute sécurité dans la mémoire éphémère du serveur par le fournisseur de traduction en direct configuré par Livocal (Google Live Translate, Palabra.ai ou Soniox.ai), sans journalisation persistante sur disque.",
       'disappearingSetTo': "Messages éphémères réglés sur {value}",
       'unblockConfirmBody':
           "Les contacts débloqués pourront vous appeler et vous envoyer des messages.",
@@ -9911,7 +9911,7 @@ class AppStrings {
       'couldNotOpenAddressBook': "Adressbuch konnte nicht geöffnet werden",
       'transportEncryptionTitle': "Transportverschlüsselung und Datenschutz",
       'transportEncryptionBody':
-          "Nachrichten und Anrufe mit {name} sind bei der Übertragung durch authentifiziertes TLS 1.3 und WebRTC-DTLS-SRTP-Verschlüsselung geschützt.\n\nSprachübersetzungen werden sicher im flüchtigen Serverspeicher durch den von Livocal konfigurierten Live-Übersetzungsanbieter (Google Live Translate oder Palabra.ai) verarbeitet, ohne dauerhafte Protokollierung auf der Festplatte.",
+          "Nachrichten und Anrufe mit {name} sind bei der Übertragung durch authentifiziertes TLS 1.3 und WebRTC-DTLS-SRTP-Verschlüsselung geschützt.\n\nSprachübersetzungen werden sicher im flüchtigen Serverspeicher durch den von Livocal konfigurierten Live-Übersetzungsanbieter (Google Live Translate, Palabra.ai oder Soniox.ai) verarbeitet, ohne dauerhafte Protokollierung auf der Festplatte.",
       'disappearingSetTo': "Verschwindende Nachrichten auf {value} gesetzt",
       'unblockConfirmBody':
           "Entsperrte Kontakte können dich wieder anrufen und dir Nachrichten senden.",

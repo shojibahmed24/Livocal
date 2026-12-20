@@ -33,6 +33,13 @@ class TranslationCapabilities {
   final Set<String> _supported = <String>{};
   bool _loaded = false;
 
+  /// Monotonically increasing id of the latest started [refresh] call.
+  ///
+  /// Only the request whose generation still matches when its response settles
+  /// may persist or apply results. A slower older response is ignored (returns
+  /// false) so it can never overwrite newer provider capabilities.
+  int _refreshGeneration = 0;
+
   bool get isLoaded => _loaded;
 
   Set<String> get supportedCodes => Set<String>.unmodifiable(_supported);
@@ -45,8 +52,8 @@ class TranslationCapabilities {
       if (raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return;
-      if (decoded['languages'] is! List) return;
-      final languages = _parseLanguages(decoded['languages'])!;
+      final languages = _parseLanguages(decoded['languages']);
+      if (languages == null) return;
       _supported
         ..clear()
         ..addAll(languages);
@@ -66,6 +73,7 @@ class TranslationCapabilities {
     String? idToken,
     Map<String, String>? headers,
   }) async {
+    final generation = ++_refreshGeneration;
     final httpClient = client ?? http.Client();
     try {
       final Map<String, String> requestHeaders;
@@ -83,25 +91,29 @@ class TranslationCapabilities {
         });
       }
 
+      if (generation != _refreshGeneration) return false;
       final response = await httpClient
           .get(
             Uri.parse(AppConfig.translationCapabilitiesUrl),
             headers: requestHeaders,
           )
           .timeout(const Duration(seconds: 3));
+      if (generation != _refreshGeneration) return false;
       if (response.statusCode != 200) return false;
 
       final decoded = jsonDecode(response.body);
-      if (decoded is! Map) return false;
+      if (decoded is! Map || decoded['success'] != true) return false;
       final languages = _parseLanguages(decoded['languages']);
       if (languages == null) return false;
 
+      if (generation != _refreshGeneration) return false;
       if (SharedPref.isInitialized) {
         await SharedPref.instance.setString(
           prefKey,
           jsonEncode({'languages': languages.toList(growable: false)}),
         );
       }
+      if (generation != _refreshGeneration) return false;
 
       _supported
         ..clear()
@@ -132,6 +144,7 @@ class TranslationCapabilities {
 
   @visibleForTesting
   void resetForTests() {
+    _refreshGeneration++;
     _supported.clear();
     _loaded = false;
   }
@@ -146,7 +159,12 @@ class TranslationCapabilities {
 
   static List<String>? _parseLanguages(dynamic raw) {
     if (raw is! List) return null;
-    return _normalizeCodes(raw.whereType<String>());
+    final codes = <String>[];
+    for (final item in raw) {
+      if (item is! String || item.trim().isEmpty) return null;
+      codes.add(item);
+    }
+    return _normalizeCodes(codes);
   }
 
   static List<String> _normalizeCodes(Iterable<String> codes) {

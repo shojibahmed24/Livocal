@@ -153,6 +153,16 @@ Future<void> _bootstrapDeferred() async {
     ),
   ]);
 
+  // Fire-and-forget refresh after the persisted cache loads so signed-in
+  // launches pick up the active relay provider's latest language set. Signed
+  // out or offline launches resolve to false and never fail bootstrap.
+  unawaited(
+    TranslationCapabilities.instance.refresh().catchError((Object e) {
+      debugPrint('[Bootstrap] translation capabilities refresh failed: $e');
+      return false;
+    }),
+  );
+
   // App-scoped Play purchase recovery: verifies and consumes purchases even
   // when the recharge sheet was closed or the app was restarted mid-payment.
   if (PlayBillingService.enabled) {

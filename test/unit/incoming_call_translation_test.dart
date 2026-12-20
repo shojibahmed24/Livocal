@@ -71,8 +71,11 @@ void main() {
     final source = _read(
       'lib/features/calls/controllers/call_controller.dart',
     );
-    final start = source.indexOf('void _handleRemoteCallUpdate(');
-    expect(start, greaterThanOrEqualTo(0));
+    final match =
+        RegExp(r'(?:Future<void>|void)\s+_handleRemoteCallUpdate\(')
+            .firstMatch(source);
+    expect(match, isNotNull);
+    final start = match!.start;
     final end = source.indexOf('Future<void> _notifyRemoteCallee(', start);
     expect(end, greaterThan(start));
     final body = source.substring(start, end);
@@ -97,6 +100,47 @@ void main() {
       reason: 'unsupported remote language fallback must clear AI state',
     );
     expect(body.contains('Translation is turned off'), isTrue);
+  });
+
+  test('remote language change refreshes capabilities before policy check',
+      () async {
+    final source = _read(
+      'lib/features/calls/controllers/call_controller.dart',
+    );
+    final match =
+        RegExp(r'(?:Future<void>|void)\s+_handleRemoteCallUpdate\(')
+            .firstMatch(source);
+    expect(match, isNotNull);
+    final start = match!.start;
+    final end = source.indexOf('Future<void> _notifyRemoteCallee(', start);
+    expect(end, greaterThan(start));
+    final body = source.substring(start, end);
+
+    final refreshIndex =
+        body.indexOf('TranslationCapabilities.instance.refresh()');
+    final canTranslateIndex = body.indexOf('canTranslatePair(');
+    expect(
+      refreshIndex,
+      greaterThanOrEqualTo(0),
+      reason: 'remote language change must refresh live capabilities',
+    );
+    expect(
+      canTranslateIndex,
+      greaterThan(refreshIndex),
+      reason: 'capability refresh must settle before translation policy runs',
+    );
+    expect(
+      RegExp(r'unawaited\(\s*_handleRemoteCallUpdateSafely\(')
+          .allMatches(source)
+          .length,
+      greaterThanOrEqualTo(2),
+      reason: 'Firestore listener callbacks must not leak unhandled futures',
+    );
+    expect(
+      source.contains('Future<void> _handleRemoteCallUpdateSafely('),
+      isTrue,
+      reason: 'remote update listener must route through an error-safe wrapper',
+    );
   });
 
   test('unsupported direct-voice fallbacks clear translationEnabled for HUD',

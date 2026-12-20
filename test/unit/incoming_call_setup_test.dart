@@ -17,4 +17,21 @@ void main() {
     );
     expect(body.contains('!isBrowserRoom'), isFalse);
   });
+
+  test('incoming setup records manual translation toggles against refresh',
+      () {
+    final source = File(
+      'lib/features/calls/views/incoming_call_screen.dart',
+    ).readAsStringSync();
+    final callback = source.indexOf('onTranslationChanged:');
+    expect(callback, greaterThanOrEqualTo(0));
+    final callbackBody = source.substring(callback, callback + 600);
+    expect(callbackBody.contains('_userToggledTranslation = true'), isTrue);
+    expect(callbackBody.contains('resolveIncomingAnswerTranslation'), isTrue);
+    expect(
+      source.contains('!_userToggledTranslation'),
+      isTrue,
+      reason: 'async capability refresh must respect a manual toggle',
+    );
+  });
 }

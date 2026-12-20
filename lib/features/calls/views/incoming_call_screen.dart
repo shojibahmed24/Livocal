@@ -23,7 +23,16 @@ import 'package:livocal/theme/app_colors.dart';
 import 'package:livocal/theme/app_tokens.dart';
 
 class IncomingCallScreen extends ConsumerStatefulWidget {
-  const IncomingCallScreen({super.key});
+  const IncomingCallScreen({super.key, this.refreshCapabilities});
+
+  /// Test-only override for [TranslationCapabilities.refresh].
+  ///
+  /// Production refreshes the shared singleton; the override lets widget tests
+  /// resolve supported/unsupported without Firebase or network access. When a
+  /// successful result is simulated the callback should update
+  /// [TranslationCapabilities.instance] before returning `true`.
+  @visibleForTesting
+  final Future<bool> Function()? refreshCapabilities;
 
   @override
   ConsumerState<IncomingCallScreen> createState() => _IncomingCallScreenState();
@@ -34,6 +43,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
   late final AnimationController _pulseController;
   bool _answerWithTranslation = false;
   bool _translationUnsupportedNoticeShown = false;
+  bool _userToggledTranslation = false;
   bool _navigated = false;
   bool _ringtoneMuted = false;
 
@@ -47,16 +57,6 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     )..repeat(reverse: true);
 
     final activeSession = ref.read(callControllerProvider).activeSession;
-    final sameLanguage = activeSession != null &&
-        CallLanguageRegistry.isSameLanguageFamily(
-          activeSession.callerLangCode,
-          activeSession.myLangCode,
-        );
-    final canTranslate = activeSession != null &&
-        canTranslatePair(
-          activeSession.callerLangCode,
-          activeSession.myLangCode,
-        );
     final activeTranslationEnabled =
         activeSession?.translationEnabled ?? false;
     _answerWithTranslation = activeSession != null &&
@@ -65,32 +65,9 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
           callerLang: activeSession.callerLangCode,
           myLang: activeSession.myLangCode,
         );
-    if (activeSession != null && !sameLanguage && !canTranslate) {
-      _scheduleTranslationUnsupportedNotice();
-    }
-    unawaited(TranslationCapabilities.instance.refresh().then((_) {
-      if (!mounted) return;
-      final session = ref.read(callControllerProvider).activeSession;
-      if (session == null) return;
-      final supported = canTranslatePair(
-        session.callerLangCode,
-        session.myLangCode,
-      );
-      final isSameFamily = CallLanguageRegistry.isSameLanguageFamily(
-        session.callerLangCode,
-        session.myLangCode,
-      );
-      setState(() {
-        _answerWithTranslation = resolveIncomingAnswerTranslation(
-          callDocTranslationEnabled: session.translationEnabled,
-          callerLang: session.callerLangCode,
-          myLang: session.myLangCode,
-        );
-      });
-      if (!isSameFamily && !supported) {
-        _scheduleTranslationUnsupportedNotice();
-      }
-    }));
+    // Defer the coming-soon decision until the capability refresh settles (or
+    // fails back to cached/offline state); never snackbar from a stale cache.
+    unawaited(_refreshCapabilitiesAndDecide());
 
     // Rule: foreground -> in-app screen rings; background/locked -> native
     // CallKit rings. Never both. If CallKit is already showing, dismiss it
@@ -104,6 +81,44 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
       }
       final callerId = ref.read(callControllerProvider).activeSession?.callerId;
       unawaited(RingtoneManager().startIncomingRingtone(contactId: callerId));
+    }
+  }
+
+  Future<void> _refreshCapabilitiesAndDecide() async {
+    final refresh =
+        widget.refreshCapabilities ?? TranslationCapabilities.instance.refresh;
+    try {
+      // A false result leaves cached/offline capabilities untouched, so the
+      // policy lookup below still makes a deterministic fallback decision.
+      await refresh();
+    } catch (e) {
+      debugPrint('[IncomingCall] capability refresh failed: $e');
+    }
+    if (!mounted || _navigated) return;
+    final session = ref.read(callControllerProvider).activeSession;
+    if (session == null) return;
+
+    final sameLanguage = CallLanguageRegistry.isSameLanguageFamily(
+      session.callerLangCode,
+      session.myLangCode,
+    );
+    final canTranslate = canTranslatePair(
+      session.callerLangCode,
+      session.myLangCode,
+    );
+    setState(() {
+      if (!_userToggledTranslation) {
+        _answerWithTranslation = resolveIncomingAnswerTranslation(
+          callDocTranslationEnabled: session.translationEnabled,
+          callerLang: session.callerLangCode,
+          myLang: session.myLangCode,
+        );
+      } else if (!canTranslate) {
+        _answerWithTranslation = false;
+      }
+    });
+    if (!sameLanguage && !canTranslate) {
+      _scheduleTranslationUnsupportedNotice();
     }
   }
 
@@ -220,6 +235,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
       initialTranslationEnabled: _answerWithTranslation,
       onTranslationChanged: (value) {
         if (!mounted) return;
+        _userToggledTranslation = true;
         setState(() {
           _answerWithTranslation = resolveIncomingAnswerTranslation(
             callDocTranslationEnabled: value,

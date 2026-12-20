@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/calls/controllers/call_controller.dart';
 import 'package:livocal/features/calls/models/call_language.dart';
+import 'package:livocal/features/calls/services/translation_capabilities.dart';
 import 'package:livocal/features/calls/views/widgets/language_picker_sheet.dart';
 import 'package:livocal/shared/repositories/wallet_repository.dart';
 import 'package:livocal/shared/utils/abc.dart';
@@ -67,10 +68,18 @@ class _CallSetupSheetState extends ConsumerState<CallSetupSheet> {
     final current = peer
         ? (session?.peerLanguage ?? state.peerLanguage)
         : (session?.myLanguage ?? state.myLanguage);
+    final unsupportedCodes = CallLanguageRegistry.allLanguages
+        .where(
+          (lang) => !TranslationCapabilities.instance.supports(lang.code),
+        )
+        .map((lang) => lang.code)
+        .toSet();
     final picked = await showUniversalLanguagePicker(
       context,
       title: AppStrings.tr(ref, peer ? 'callerLanguage' : 'yourLanguage'),
       selectedCode: current.code,
+      languages: CallLanguageRegistry.allLanguages,
+      unsupportedCodes: unsupportedCodes,
     );
     if (picked == null || !mounted) return;
     final controller = ref.read(callControllerProvider.notifier);
