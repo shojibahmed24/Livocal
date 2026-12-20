@@ -14,3 +14,32 @@ export const APP_LANGUAGE_CODES = [
   'hr', 'sr', 'sk', 'sl', 'lt', 'lv', 'et', 'ca', 'sw', 'am', 'ha', 'yo',
   'zu', 'af', 'jv', 'su', 'sd', 'rw',
 ];
+
+const LANGUAGE_FAMILY_ALIASES = {
+  fil: 'tl',
+  nb: 'no',
+  iw: 'he',
+  in: 'id',
+  jw: 'jv',
+  mo: 'ro',
+};
+
+function languageFamilyBase(code) {
+  if (typeof code !== 'string') return '';
+  const base = code.trim().toLowerCase().replace(/_/g, '-').split('-')[0];
+  if (!base) return '';
+  return Object.prototype.hasOwnProperty.call(LANGUAGE_FAMILY_ALIASES, base)
+    ? LANGUAGE_FAMILY_ALIASES[base]
+    : base;
+}
+
+/**
+ * Returns true when two language codes resolve to the same base language
+ * family (e.g. `bn`/`bn-IN`, `tl`/`fil`, `he`/`iw`).
+ */
+export function isSameLanguageFamily(codeA, codeB) {
+  const baseA = languageFamilyBase(codeA);
+  const baseB = languageFamilyBase(codeB);
+  if (!baseA || !baseB) return false;
+  return baseA === baseB;
+}
