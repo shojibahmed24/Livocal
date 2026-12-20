@@ -1,13 +1,13 @@
 # Livocal 🎙️🌐
 
 > **Real-Time AI Voice Translation Calling & Secure Messaging**
-> Built with Flutter, WebRTC, Firebase, Node.js Gateway, and realtime speech translation via Google Gemini 4 Live Translate or Palabra.ai (selectable at runtime; Gemini is the default).
+> Built with Flutter, WebRTC, Firebase, Node.js Gateway, and realtime speech translation via Google Gemini 4 Live Translate, Palabra.ai or Soniox.ai (selectable at runtime; Gemini is the default).
 
 ---
 
 ## 🌟 Overview
 
-**Livocal** is an AI-powered voice calling and real-time messaging application designed to break down language barriers across the globe. By combining WebRTC peer-to-peer VoIP with provider-agnostic realtime speech translation (Google Gemini 4 Live Translate by default, or Palabra.ai when configured), Livocal translates conversational voice between 70+ languages in real time while preserving natural conversation flow.
+**Livocal** is an AI-powered voice calling and real-time messaging application designed to break down language barriers across the globe. By combining WebRTC peer-to-peer VoIP with provider-agnostic realtime speech translation (Google Gemini 4 Live Translate by default, or Palabra.ai / Soniox.ai when configured), Livocal translates conversational voice between 70+ languages in real time while preserving natural conversation flow.
 
 ### Key Highlights
 - **🗣️ Real-Time P2P Voice Translation:** Speak in Bengali, English, Spanish, Arabic, Hindi, Japanese, or 70+ other languages — the recipient hears fluent, low-latency translated audio in their own language.
@@ -47,7 +47,7 @@
                                 ┌──────────────────────────────────┐
                                 │  Active translation provider     │
                                 │  Gemini 4 Live Translate /       │
-                                │  Palabra.ai (optional)           │
+                                │  Palabra.ai / Soniox.ai (opt.)   │
                                 └──────────────────────────────────┘
 ```
 
@@ -85,7 +85,7 @@ flutter run
 
 ### 2. Backend Relay Gateway Setup
 
-The backend serves as a zero-trust proxy for realtime translation provider WebSockets (Gemini 4 Live Translate by default; Palabra.ai optional) and high-priority FCM call wakeup messages:
+The backend serves as a zero-trust proxy for realtime translation provider WebSockets (Gemini 4 Live Translate by default; Palabra.ai and Soniox.ai optional) and high-priority FCM call wakeup messages:
 
 ```bash
 cd backend
@@ -100,8 +100,18 @@ cp .env.example .env
 PORT=8080
 TRANSLATION_PROVIDER=gemini
 GEMINI_API_KEY=AIzaSy...
-# Optional: enables selecting Palabra.ai from /admin/translation-provider
+# Optional: enables selecting Palabra.ai or Soniox.ai from /admin/translation-provider
 PALABRA_API_KEY=
+SONIOX_API_KEY=
+# Optional Soniox overrides (defaults shown; URLs default to Soniox STT/TTS WebSockets)
+# SONIOX_STT_MODEL=stt-rt-v6
+# SONIOX_TTS_MODEL=tts-rt-v2
+# SONIOX_VOICE=Adrian
+# SONIOX_STT_URL=wss://stt-rt.soniox.com/transcribe-websocket
+# SONIOX_TTS_URL=wss://tts-rt.soniox.com/tts-websocket
+# SONIOX_ENDPOINT_LATENCY_LEVEL=2
+# SONIOX_ENDPOINT_SENSITIVITY=0.3
+# SONIOX_MAX_ENDPOINT_DELAY_MS=1500
 GEMINI_LIVE_MODEL=models/gemini-4-live-translate
 GEMINI_BOOT_PROBE=true
 GEMINI_TEXT_MODEL=gemini-3.5-flash

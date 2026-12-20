@@ -14,9 +14,13 @@ Set these Environment variables (Render Dashboard → Environment):
 | `GEMINI_API_KEY` | **yes** | Google AI Studio key. Never commit it. Also powers text translation and AI summaries. |
 | `GEMINI_LIVE_MODEL` | in Render config | Current live model is pinned to `models/gemini-4-live-translate`; keep this value aligned. |
 | `GEMINI_TEXT_MODEL` | yes | Default `gemini-3.5-flash` for chat translation, call summaries and proposals. |
-| `TRANSLATION_PROVIDER` | default | Environment default/fallback for the realtime voice provider (`gemini` default; `palabra` when configured). Admin override at `/admin/translation-provider` wins. |
-| `PALABRA_API_KEY` | optional | Owner action: set to enable selecting Palabra.ai from the admin provider switch. Leave unset to keep Gemini only. Never commit it. |
+| `TRANSLATION_PROVIDER` | default | Environment default/fallback for the realtime voice provider (`gemini` default; `palabra` or `soniox` when configured). Admin override at `/admin/translation-provider` wins. |
+| `PALABRA_API_KEY` | optional | Owner action: set to enable selecting Palabra.ai from the admin provider switch. Leave unset to keep it unselectable. Never commit it. |
 | `PALABRA_WS_URL` | optional | Default `wss://streaming.palabra.ai/streaming-api`; override only for testing. |
+| `SONIOX_API_KEY` | optional | Owner action: set to enable selecting Soniox.ai from the admin provider switch. Leave unset to keep it unselectable. Never commit it. |
+| `SONIOX_STT_URL` / `SONIOX_TTS_URL` | optional | Defaults `wss://stt-rt.soniox.com/transcribe-websocket` and `wss://tts-rt.soniox.com/tts-websocket`; override only for testing. |
+| `SONIOX_STT_MODEL` / `SONIOX_TTS_MODEL` / `SONIOX_VOICE` | optional | Defaults `stt-rt-v6`, `tts-rt-v2`, `Adrian`. |
+| `SONIOX_ENDPOINT_LATENCY_LEVEL` / `SONIOX_ENDPOINT_SENSITIVITY` / `SONIOX_MAX_ENDPOINT_DELAY_MS` | optional | Recommended low-latency defaults `2`, `0.3`, `1500` ms. Valid ranges: level `0-3`, sensitivity `-1..1`, max delay `500-3000` ms; invalid values fall back to defaults. |
 | `GEMINI_BOOT_PROBE` | optional | Default `true`. Set `false` to skip the Gemini boot handshake probe (`translationProbe.state: "disabled"`). |
 | `FIREBASE_SERVICE_ACCOUNT` | **yes** | Service-account JSON as a single-line string. |
 | `FIREBASE_STORAGE_BUCKET` | yes | `livocal24.firebasestorage.app` (or your project's bucket). |
@@ -48,9 +52,9 @@ Expected:
 }
 ```
 
-- `translationProbe.provider` is the active provider id (`gemini` or `palabra`), or `null` when none is configured.
-- `translationProbe.state`: Gemini reports `ready`, `closed` (with `code`/`reason`), `running`, `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`; Palabra reports `configured` or `no_key` without opening a billed upstream session.
-- `state: "no_key"` with `provider: null` → no provider key is configured; calls continue on direct voice and emit `TRANSLATION_UNAVAILABLE` (no minutes deducted). Add `GEMINI_API_KEY` (and/or `PALABRA_API_KEY`) or check the admin override.
+- `translationProbe.provider` is the active provider id (`gemini`, `palabra` or `soniox`), or `null` when none is configured.
+- `translationProbe.state`: Gemini reports `ready`, `closed` (with `code`/`reason`), `running`, `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`; Palabra and Soniox report `configured` or `no_key` without opening a billed upstream session.
+- `state: "no_key"` with `provider: null` → no provider key is configured; calls continue on direct voice and emit `TRANSLATION_UNAVAILABLE` (no minutes deducted). Add `GEMINI_API_KEY` (and/or `PALABRA_API_KEY`, `SONIOX_API_KEY`) or check the admin override.
 - A Gemini `closed` state with close code `1008` is an owner billing item on the Google Cloud project; do not treat it as a relay outage.
 - `/health` stays public-safe and does not expose keys, models or config booleans. Check TURN and registry details via the private monitor endpoint with `RULES_DEPLOY_SECRET`:
   ```bash
@@ -65,7 +69,8 @@ Expected:
       "source": "env",
       "providers": [
         { "id": "gemini", "configured": true, "supportedCount": 72, "notes": "..." },
-        { "id": "palabra", "configured": false, "supportedCount": 47, "notes": "..." }
+        { "id": "palabra", "configured": false, "supportedCount": 47, "notes": "..." },
+        { "id": "soniox", "configured": false, "supportedCount": 58, "notes": "..." }
       ]
     }
   }
@@ -75,10 +80,10 @@ Expected:
 
 ### Switching providers (owner)
 
-1. Optional: set `PALABRA_API_KEY` in Render (Environment → sync:false secret) and redeploy/restart so Palabra shows as configured.
+1. Optional: set `PALABRA_API_KEY` and/or `SONIOX_API_KEY` in Render (Environment → sync:false secret) and redeploy/restart so Palabra / Soniox show as configured. Optional Soniox model/voice/URL/endpoint tuning envs are listed in the table above.
 2. Sign in to the admin dashboard with admin TOTP, open **Translation Provider** (`/admin/translation-provider`), and select the configured provider. Saving writes `system_config/realtime_translation_provider` and applies to new calls; active calls keep their pinned provider.
 3. **Use environment default** resets the override to `TRANSLATION_PROVIDER`.
-4. Palabra supports 47 of 76 app languages (no Bangla target) and 10 concurrent streams/account. Before making Palabra the production active provider, update the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`.
+4. Palabra supports 47 of 76 app languages (no Bangla target) and 10 concurrent streams/account. Soniox supports 58 of 76 app languages (Bangla source+target; `zh-TW`/`pa` excluded), uses a two-stage STT + translation → TTS pipeline, and is still pending live-key verification. Before making Palabra or Soniox the production active provider, update the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`.
 
 ## 2. Firebase rules
 

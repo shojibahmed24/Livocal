@@ -92,6 +92,8 @@ jobs:
           node scripts/test_translation_registry.js
           node scripts/test_gemini_provider.js
           node scripts/test_palabra_provider.js
+          node scripts/test_soniox_languages.js
+          node scripts/test_soniox_provider.js
           node scripts/test_provider_runtime.js
           node scripts/test_translation_capabilities.js
           node scripts/test_admin_translation_provider.js

@@ -55,7 +55,8 @@ try {
   const healthy =
     probe.state === 'ready' ||
     probe.state === 'open' ||
-    (provider === 'palabra' && probe.state === 'configured');
+    ((provider === 'palabra' || provider === 'soniox') &&
+      probe.state === 'configured');
   if (healthy) {
     pass(
       'Translation live probe',

@@ -23,6 +23,10 @@ services:
       # provider from /admin/translation-provider. Keep server-side only.
       - key: PALABRA_API_KEY
         sync: false
+      # Optional: enables selecting Soniox.ai as the realtime translation
+      # provider from /admin/translation-provider. Keep server-side only.
+      - key: SONIOX_API_KEY
+        sync: false
       - key: GEMINI_LIVE_MODEL
         value: models/gemini-4-live-translate
       # One-shot handshake probe on boot (no audio). Runs by default; set
@@ -34,7 +38,7 @@ services:
       # Environment default/fallback for the active realtime provider. The
       # stored admin choice at /admin/translation-provider wins; when unset or
       # unusable, resolution falls back to this env value, then the first
-      # configured provider (gemini, then palabra).
+      # configured provider (gemini, then palabra, then soniox).
       - key: TRANSLATION_PROVIDER
         value: gemini
       - key: DEFAULT_VOICE

@@ -19,7 +19,7 @@ Manual check:
 curl -fsS https://livocal.app/health | jq '{commit,status,translationProbe}'
 ```
 
-`translationProbe.provider` is the active provider (`gemini` or `palabra`, or `null` when none is configured). Gemini probe states are `ready`, `closed` (with `code`/`reason`), `running`, `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`; Palabra reports `configured` or `no_key` without a billed upstream handshake.
+`translationProbe.provider` is the active provider (`gemini`, `palabra` or `soniox`, or `null` when none is configured). Gemini probe states are `ready`, `closed` (with `code`/`reason`), `running`, `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`; Palabra and Soniox report `configured` or `no_key` without a billed upstream handshake.
 
 ## 2. Load test
 
@@ -50,7 +50,7 @@ Render free cold starts can exceed this; run against the paid instance before la
 
 - Relay error webhook: `ERROR_WEBHOOK_URL` (Render env).
 - `/api/ops/health-detail` is private (`x-deploy-key: RULES_DEPLOY_SECRET`). It reports `hasTurn` and a `translation` block (`active`, `source`, and `providers: [{ id, configured, supportedCount, notes }]`); `translation.source` is `admin`, `env`, `env_fallback`, `fallback`, or `none`.
-- Runtime provider switch: admin dashboard **Translation Provider** (`/admin/translation-provider`, admin TOTP session required). Selecting Palabra requires the owner to add `PALABRA_API_KEY` in Render (secret, `sync: false`); saving applies to new calls and re-runs the boot probe. **Use environment default** resets the override to `TRANSLATION_PROVIDER` (default `gemini`). If Palabra becomes the active provider, update the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`.
+- Runtime provider switch: admin dashboard **Translation Provider** (`/admin/translation-provider`, admin TOTP session required). Selecting Palabra requires the owner to add `PALABRA_API_KEY` in Render (secret, `sync: false`); selecting Soniox requires `SONIOX_API_KEY` (secret, `sync: false`). Saving applies to new calls and re-runs the boot probe; both report `configured`/`no_key` without opening a billed upstream session. **Use environment default** resets the override to `TRANSLATION_PROVIDER` (default `gemini`). If Palabra or Soniox becomes the active provider, update the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`.
 - Admin audit/support inbox: `/admin/support`, `/admin/security`.
 
 ## 4. Firestore backup restore drill

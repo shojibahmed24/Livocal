@@ -78,6 +78,16 @@ The default realtime voice provider is Gemini (`TRANSLATION_PROVIDER=gemini` fal
 4. Palabra supports 47/76 app languages, has no Bangla target (bn pairs stay direct voice with the coming-soon notice), and allows 10 concurrent streams/account (~5 two-way calls). Gemini remains required for text translation and call summaries.
 5. **Before rollout**, owner updates the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`; switch back to Gemini (or reset) if Palabra needs to be disabled quickly.
 
+### 2c. Optional Soniox.ai provider switch (owner)
+
+The default realtime voice provider is Gemini (`TRANSLATION_PROVIDER=gemini` fallback). Soniox.ai is available as a third admin-selectable provider alongside Palabra.ai:
+
+1. Owner adds `SONIOX_API_KEY` in Render (Environment → `sync: false`) and redeploys/restarts. Optional overrides: `SONIOX_STT_MODEL`, `SONIOX_TTS_MODEL`, `SONIOX_VOICE`, `SONIOX_STT_URL`, `SONIOX_TTS_URL`, `SONIOX_ENDPOINT_LATENCY_LEVEL`, `SONIOX_ENDPOINT_SENSITIVITY`, `SONIOX_MAX_ENDPOINT_DELAY_MS`; defaults are `stt-rt-v6`, `tts-rt-v2`, `Adrian` and endpoint profile level 2, sensitivity 0.3, max delay 1500 ms.
+2. Admin signs in with TOTP and opens **Translation Provider** (`/admin/translation-provider`); Soniox becomes selectable once configured. Saving applies to new calls (active calls keep their pinned provider); **Use environment default** resets the override.
+3. Verify `/health` shows `translationProbe.provider = "soniox"` and `translationProbe.state = "configured"`, and `/api/ops/health-detail.translation.active = "soniox"` (source `admin`). Soniox reports `configured`/`no_key` without a billed handshake.
+4. Soniox supports 58/76 app languages, including Bangla as both source and target; `zh-TW`/`pa` stay direct voice with the coming-soon notice. It runs a two-stage STT + translation → TTS pipeline (higher latency than Gemini), is still pending live-key verification, and has an indicative cost of ~$0.88/hr per direction / ~$1.76/hr two-way. Gemini remains required for text translation and call summaries.
+5. **Before rollout**, owner updates the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`; switch back to Gemini (or reset) if Soniox needs to be disabled quickly.
+
 ---
 
 ## 3. Firestore backup (owner)
@@ -141,9 +151,9 @@ Install the same build on A and B, with B online.
 
 | Case | Expected |
 |---|---|
-| bn ↔ en translated call | Both hear the other language; `translationProbe.provider=gemini`, `translationProbe.state=ready`; minutes deduct only on caller. (If Palabra is active, bn pairs stay direct voice with the coming-soon notice and cost 0.) |
+| bn ↔ en translated call | Both hear the other language; `translationProbe.provider=gemini`, `translationProbe.state=ready`; minutes deduct only on caller. (If Palabra is active, bn pairs stay direct voice with the coming-soon notice and cost 0. If Soniox is active, bn works as source/target and `translationProbe.state=configured`.) |
 | Same language family (bn/bn-IN) | Direct WebRTC, no AI translation, free |
-| Unsupported (`as`, `or`, `ps`, `yo` on Gemini; any Palabra-unsupported pair such as bn on Palabra) | Direct voice + coming-soon/direct-voice notice, no charge |
+| Unsupported (`as`, `or`, `ps`, `yo` on Gemini; any Palabra-unsupported pair such as bn on Palabra; Soniox `zh-TW`/`pa` and other unmapped codes) | Direct voice + coming-soon/direct-voice notice, no charge |
 | Unanswered cross-language call | **0 minutes deducted** (Phase 1 fix) |
 | Provider-down fallback | Direct voice, **0 minutes deducted** (Phase 1 fix) |
 | 65-second translated call | 2 metered minutes total |
@@ -187,4 +197,4 @@ Either:
 - [ ] Two-phone test matrix green
 - [ ] Play policy decision implemented
 - [ ] iOS scope documented
-- [ ] Data Safety form matches `docs/DATA_SAFETY.md` (updated if Palabra is active)
+- [ ] Data Safety form matches `docs/DATA_SAFETY.md` (updated if Palabra or Soniox is active)

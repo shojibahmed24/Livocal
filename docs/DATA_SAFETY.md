@@ -12,11 +12,11 @@
 
 ## 1. Executive Summary & Security Architecture
 
-Livocal is a secure cross-lingual communication platform offering realtime messaging, WebRTC peer-to-peer voice calling, and zero-retention AI speech translation. Realtime voice-to-voice translation can run on either **Google Gemini 4 Live Translate** or **Palabra.ai**; the active provider is selected by the Livocal operator/admin for the deployment. Both providers process call audio in real time with zero data retention — audio and text are not stored or used for model training. Text translation and call summaries currently use Google Gemini. If Palabra.ai becomes the active provider, the Google Play Console Data Safety declaration must be reviewed and updated before rollout.
+Livocal is a secure cross-lingual communication platform offering realtime messaging, WebRTC peer-to-peer voice calling, and zero-retention AI speech translation. Realtime voice-to-voice translation can run on **Google Gemini 4 Live Translate**, **Palabra.ai** or **Soniox.ai**; the active provider is selected by the Livocal operator/admin for the deployment. Each provider processes call audio in real time with zero data retention — audio and text are not stored or used for model training. Text translation and call summaries currently use Google Gemini. If Palabra.ai or Soniox.ai becomes the active provider, the Google Play Console Data Safety declaration must be reviewed and updated before rollout.
 
 ### Core Security Guarantees:
 * **Encryption in Transit:** All traffic between client applications and backend relays operates over **TLS 1.3** and **WSS**. Peer-to-peer voice media is secured using **DTLS-SRTP**.
-* **Zero-Retention Voice Translation:** During cross-lingual calls, microphone PCM16 audio chunks are streamed through an authenticated, volatile in-memory gateway to the configured realtime provider — **Google Gemini 4 Live Translate** or **Palabra.ai** (selected by the operator/admin). Both providers process audio in real time with zero data retention; **audio frames are never written to disk, never logged, and never retained for AI model training**. Text translation and call summaries currently use Google Gemini.
+* **Zero-Retention Voice Translation:** During cross-lingual calls, microphone PCM16 audio chunks are streamed through an authenticated, volatile in-memory gateway to the configured realtime provider — **Google Gemini 4 Live Translate**, **Palabra.ai** or **Soniox.ai** (selected by the operator/admin). Each provider processes audio in real time with zero data retention; **audio frames are never written to disk, never logged, and never retained for AI model training**. Text translation and call summaries currently use Google Gemini.
 * **Intelligent Same-Language Bypass:** When both participants share the same spoken language, the AI interpreter is automatically bypassed for 100% direct peer-to-peer WebRTC audio streaming.
 * **No Address-Book Harvesting:** The full device address book is never stored or sold. Friend discovery sends only normalized phone numbers to an authenticated backend endpoint for matching against registered accounts; the backend returns matched profiles without exposing other users' numbers.
 * **Authenticator-App 2FA (TOTP):** Two-step verification uses a standard authenticator app (RFC 6238 TOTP). The secret is stored server-side in a relay-only Firestore document, never in the client, and login attempts are rate-limited with lockout protection. There is no hardware PIN keystore for two-step verification.
@@ -29,7 +29,7 @@ Livocal is a secure cross-lingual communication platform offering realtime messa
 Use the exact responses below when completing the Google Play Console Data Safety declaration:
 
 > [!IMPORTANT]
-> These answers cover the current **Google Gemini 4 Live Translate** default. If the active realtime provider is switched to **Palabra.ai**, review and update the Google Play Console Data Safety form (and App Store privacy answers) before that configuration is released.
+> These answers cover the current **Google Gemini 4 Live Translate** default. If the active realtime provider is switched to **Palabra.ai** or **Soniox.ai**, review and update the Google Play Console Data Safety form (and App Store privacy answers) before that configuration is released.
 
 ### 2.1 Overview & Security Practices
 | Question | Answer | Details / Justification |

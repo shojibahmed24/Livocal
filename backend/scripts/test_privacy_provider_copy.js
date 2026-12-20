@@ -1,10 +1,11 @@
 /**
  * Guards the public privacy policy's translation provider disclosure.
  *
- * Realtime voice translation can run on either registered provider, Google
- * Gemini 4 Live Translate or Palabra.ai, selected by the operator/admin. The
- * live policy must disclose both, keep text translation / AI summaries on
- * Google Gemini, and never mention the retired Microsoft Azure engine.
+ * Realtime voice translation can run on any registered provider, Google
+ * Gemini 4 Live Translate, Palabra.ai or Soniox.ai, selected by the
+ * operator/admin. The live policy must disclose all three, keep text
+ * translation / AI summaries on Google Gemini, and never mention the retired
+ * Microsoft Azure engine.
  *
  * Run: node scripts/test_privacy_provider_copy.js
  */
@@ -42,8 +43,18 @@ assert.match(
 );
 assert.match(
   englishBlock,
-  /Both process audio in real time and do not store or train on it\./,
-  'privacy policy must state both providers are realtime and do not store/train'
+  /Soniox\.ai/,
+  'privacy policy must name Soniox.ai as a possible voice translation provider'
+);
+assert.match(
+  englishBlock,
+  /currently <strong>Google Gemini 4 Live Translate<\/strong>, <strong>Palabra\.ai<\/strong> or <strong>Soniox\.ai<\/strong>\./,
+  'ephemeral processing sentence must list all three voice translation providers'
+);
+assert.match(
+  englishBlock,
+  /All three process audio in real time and do not store or train on it\./,
+  'privacy policy must state all three providers are realtime and do not store/train'
 );
 assert.match(
   englishBlock,
@@ -61,8 +72,13 @@ assert.match(
   'subprocessor list must include Palabra.ai when selected'
 );
 assert.match(
+  englishBlock,
+  /Soniox\.ai<\/strong> — voice-to-voice translation when selected as the active live translation provider\./,
+  'subprocessor list must include Soniox.ai when selected'
+);
+assert.match(
   bengaliBlock,
-  /ভয়েস-টু-ভয়েস অনুবাদ Livocal-এর কনফিগার করা তৃতীয় পক্ষের AI স্পিচ অনুবাদ প্রোভাইডার \(বর্তমানে Google Gemini 4 Live Translate অথবা Palabra\.ai\) করে/,
+  /ভয়েস-টু-ভয়েস অনুবাদ Livocal-এর কনফিগার করা তৃতীয় পক্ষের AI স্পিচ অনুবাদ প্রোভাইডার \(বর্তমানে Google Gemini 4 Live Translate, Palabra\.ai অথবা Soniox\.ai\) করে। তিনটিই রিয়েল টাইমে অডিও প্রক্রিয়া করে এবং তা সংরক্ষণ বা প্রশিক্ষণে ব্যবহার করে না।/,
   'Bengali privacy block must disclose the configured third-party providers'
 );
 assert.match(
@@ -75,6 +91,16 @@ assert.match(
   /Palabra\.ai/,
   'Bengali privacy block must name Palabra.ai'
 );
+assert.match(
+  bengaliBlock,
+  /Soniox\.ai/,
+  'Bengali privacy block must name Soniox.ai'
+);
+assert.match(
+  bengaliBlock,
+  /Soniox\.ai<\/strong> — সক্রিয় লাইভ অনুবাদ প্রোভাইডার হিসেবে নির্বাচিত হলে ভয়েস-টু-ভয়েস অনুবাদ।/,
+  'Bengali subprocessor list must include Soniox.ai when selected'
+);
 
 assert.doesNotMatch(
   source,
@@ -83,7 +109,7 @@ assert.doesNotMatch(
 );
 
 console.log(
-  'OK: privacy policy discloses Gemini + Palabra voice translation and removes Azure.'
+  'OK: privacy policy discloses Gemini + Palabra + Soniox voice translation and removes Azure.'
 );
 
 // The Play Data Safety spec must match the same engine disclosure and the real 2FA model.
@@ -93,6 +119,8 @@ const dataSafety = fs.readFileSync(
 );
 assert.match(dataSafety, /Gemini 4 Live Translate/);
 assert.match(dataSafety, /Palabra\.ai/);
+assert.match(dataSafety, /Soniox\.ai/);
+assert.match(dataSafety, /zero data retention/i);
 assert.match(dataSafety, /TOTP/);
 assert.doesNotMatch(
   dataSafety,
@@ -102,5 +130,5 @@ assert.doesNotMatch(
 assert.doesNotMatch(dataSafety, /Hardware-Backed PIN Protection/);
 
 console.log(
-  'OK: Data Safety spec covers Gemini + Palabra with TOTP and no Azure.'
+  'OK: Data Safety spec covers Gemini + Palabra + Soniox with zero retention, TOTP and no Azure.'
 );

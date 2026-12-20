@@ -10,6 +10,16 @@ voice-to-voice provider is resolved at runtime from the provider registry in
 - **Palabra.ai** (`palabra`) — covers 47 of the 76 app languages. Bangla
   (`bn`, `bn-IN`) is not supported yet, and up to 10 concurrent streams per
   account (~5 two-way calls) are allowed.
+- **Soniox.ai** (`soniox`) — covers 58 of the 76 app languages. Bangla
+  (`bn`, `bn-IN`) is supported as both source and target. Chinese Traditional
+  (`zh-TW`), Punjabi (`pa`) and 16 app languages without a Soniox code stay on
+  direct voice. Runs a two-stage STT + translation → TTS pipeline; live-key
+  verification is still pending.
+
+Same-language-family pairs (for example `bn`/`bn-IN`, `en`/`en-GB`,
+`pt`/`pt-PT`, `zh`/`zh-TW`) never reach any provider: the app, relay, registry
+and every adapter reject them, so the call stays free direct voice with no
+provider session and no billing.
 
 Text translation and call summaries always use Google Gemini, regardless of
 the active realtime voice provider.
@@ -22,12 +32,13 @@ Firestore setting cache and per-call provider pinning):
 1. **Admin override** — Firestore
    `system_config/realtime_translation_provider` (`{ provider, updatedAt,
    updatedBy }`) when that provider is registered and configured
-   (`PALABRA_API_KEY` / `GEMINI_API_KEY` present) → source `admin`.
+   (`GEMINI_API_KEY`, `PALABRA_API_KEY` or `SONIOX_API_KEY` present) → source
+   `admin`.
 2. **Environment default** — `TRANSLATION_PROVIDER` (defaults to `gemini` when
    unset or empty) when that provider is registered and configured → source
    `env`, or `env_fallback` when a stored override existed but was unusable.
 3. **Registry fallback** — first configured provider in registry order
-   (`gemini`, then `palabra`) → source `fallback`.
+   (`gemini`, then `palabra`, then `soniox`) → source `fallback`.
 4. **None configured** — `{ provider: null, source: 'none' }`. Calls continue
    with direct voice and the relay sends `TRANSLATION_UNAVAILABLE`.
 
@@ -55,6 +66,8 @@ backend/services/translation/
   providers/gemini.js      Gemini descriptor, session and probe
   providers/palabra.js     Palabra descriptor, session and probe
   providers/palabra_languages.js  Palabra source/target language map
+  providers/soniox.js      Soniox STT+TTS descriptor, session and probe
+  providers/soniox_languages.js   Soniox source/target language map
   transport.js             IPv4-first Gemini socket (1007 workaround)
   routing.js               translated audio -> peer socket
   probe.js                 Gemini boot-probe setup/close helpers
@@ -86,7 +99,8 @@ rate-limited (`apiLimiter`). Responses are sent with `Cache-Control: no-store`:
 }
 ```
 
-- `provider` is the active provider id (`gemini`, `palabra`, or `null`).
+- `provider` is the active provider id (`gemini`, `palabra`, `soniox`, or
+  `null`).
 - `languages` lists the active provider's supported canonical app codes. It is
   empty when no provider is configured.
 - Provider env/key names are never exposed.
@@ -94,11 +108,11 @@ rate-limited (`apiLimiter`). Responses are sent with `Cache-Control: no-store`:
 The app refreshes capabilities on launch, on incoming ring/answer and after an
 admin switch (next call). Language rows the active provider cannot translate
 are marked with the localized "coming soon" tag. When call participants use a
-pair the active provider does not support (for example Palabra with Bangla),
-the app shows the localized coming-soon/direct-voice notice and keeps the call
-as direct voice. The relay stays the final authority: unsupported pairs return
-`LANG_UNSUPPORTED` before `onReady`, so no minutes are charged. Older app
-builds still fall back to direct voice on that error.
+pair the active provider does not support (for example Palabra with Bangla, or
+Soniox with `zh-TW`/`pa`), the app shows the localized coming-soon/direct-voice
+notice and keeps the call as direct voice. The relay stays the final authority:
+unsupported pairs return `LANG_UNSUPPORTED` before `onReady`, so no minutes are
+charged. Older app builds still fall back to direct voice on that error.
 
 ## Spoken language (call routing)
 
@@ -118,7 +132,8 @@ configured), then open **Translation Provider**
 
 - Each registered provider card shows configured/not configured status,
   required env var name, language coverage (`supportedCount / totalCount`),
-  notes and limits. Unconfigured providers have their radio disabled.
+  notes and limits. Unconfigured providers have their radio disabled (for
+  example Palabra without `PALABRA_API_KEY` or Soniox without `SONIOX_API_KEY`).
 - Saving validates that the selected provider is registered and configured,
   writes `system_config/realtime_translation_provider`, invalidates the cache,
   re-runs the boot probe, and logs a
@@ -137,8 +152,8 @@ new call uses the new provider.
   - Gemini runs a real one-shot Live handshake at boot (after ~3 s, no audio
     generated) with states `ready`, `closed` + close `code`, `running`,
     `timeout`, `error`, `disabled`, `no_key`.
-  - Palabra does not open a billed upstream session on boot; its probe reports
-    `configured` or `no_key` without network access.
+  - Palabra and Soniox do not open a billed upstream session on boot; their
+    probes report `configured` or `no_key` without network access.
   - No configured provider reports `{ provider: null, state: 'no_key', at }`;
     an unexpected probe failure reports `state: 'error'`.
   - Set `GEMINI_BOOT_PROBE=false` to disable the Gemini handshake probe
@@ -163,6 +178,12 @@ new call uses the new provider.
         "configured": false,
         "supportedCount": 47,
         "notes": "Bangla is not supported as a translation target yet..."
+      },
+      {
+        "id": "soniox",
+        "configured": false,
+        "supportedCount": 58,
+        "notes": "Bangla is supported as both source and target; 58 of 76 app languages translatable..."
       }
     ]
   }
@@ -175,9 +196,9 @@ Provider `notes` come from each descriptor; no secret values or environment vari
 
 ```env
 # Environment default when no admin override is stored. "gemini" is the
-# built-in default; "palabra" selects Palabra.ai when its key is configured.
-# An unknown/unconfigured value falls through to the first configured provider
-# in registry order (gemini, then palabra).
+# built-in default; "palabra" or "soniox" selects that provider when its key is
+# configured. An unknown/unconfigured value falls through to the first
+# configured provider in registry order (gemini, then palabra, then soniox).
 TRANSLATION_PROVIDER=gemini
 
 # Required to configure/select Gemini voice translation and text translation.
@@ -190,6 +211,30 @@ PALABRA_API_KEY=
 # Optional Palabra WebSocket base URL override (default:
 # wss://streaming.palabra.ai/streaming-api). Useful for a local mock/test server.
 PALABRA_WS_URL=wss://streaming.palabra.ai/streaming-api
+
+# Optional: required to configure/select Soniox.ai realtime voice translation
+# (STT + one-way translation -> TTS). Keep server-side only; never embed in app.
+SONIOX_API_KEY=
+
+# Optional Soniox WebSocket endpoint overrides (defaults:
+# wss://stt-rt.soniox.com/transcribe-websocket and
+# wss://tts-rt.soniox.com/tts-websocket). Useful for local mock/test servers.
+SONIOX_STT_URL=wss://stt-rt.soniox.com/transcribe-websocket
+SONIOX_TTS_URL=wss://tts-rt.soniox.com/tts-websocket
+
+# Optional Soniox model and TTS voice overrides
+# (defaults: stt-rt-v6, tts-rt-v2, Adrian).
+SONIOX_STT_MODEL=stt-rt-v6
+SONIOX_TTS_MODEL=tts-rt-v2
+SONIOX_VOICE=Adrian
+
+# Optional Soniox low-latency endpoint tuning. Recommended profile defaults:
+# level 2, sensitivity 0.3, max delay 1500 ms. Valid ranges: level integer 0-3,
+# sensitivity -1..1, max delay integer 500-3000 ms; invalid values fall back to
+# the defaults.
+SONIOX_ENDPOINT_LATENCY_LEVEL=2
+SONIOX_ENDPOINT_SENSITIVITY=0.3
+SONIOX_MAX_ENDPOINT_DELAY_MS=1500
 
 # Live model used by Gemini calls/probes. The relay currently pins
 # models/gemini-4-live-translate (DEFAULT_MODEL in server.js / providers/gemini.js);
@@ -214,10 +259,50 @@ GEMINI_TEXT_MODEL=gemini-3.5-flash
   Bangla calls need translation.
 - **10 concurrent streams per account** (~5 two-way calls). Capacity or quota
   errors map to `TRANSLATION_CAPACITY`; the call continues on direct voice.
-- **Privacy/legal**: both Gemini and Palabra process audio in real time with
-  zero data retention. If Palabra becomes the active provider, update the
-  Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md` before
-  rollout.
+- **Privacy/legal**: Gemini, Palabra and Soniox process audio in real time with
+  zero data retention. If Palabra or Soniox becomes the active provider, update
+  the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`
+  before rollout.
+
+## Soniox pipeline, limits and tuning
+
+- **Pipeline**: Soniox runs as a two-stage pipeline. The relay streams 16 kHz
+  PCM16 mono audio to Soniox STT with one-way translation (`SONIOX_STT_MODEL`,
+  default `stt-rt-v6`), then sends each translated utterance to Soniox TTS
+  (`SONIOX_TTS_MODEL`, default `tts-rt-v2`; `SONIOX_VOICE`, default `Adrian`)
+  for 24 kHz PCM16 translated audio. The two hops add latency versus a single
+  speech-to-speech session. Soniox is a separate admin-selectable provider and
+  does not open any upstream session until a translated call needs it; the
+  probe reports `configured` or `no_key` without network access.
+- **58 of 76 app languages** (`providers/soniox_languages.js`); a code is
+  listed only when Soniox supports it as both speech source and translation
+  target (with TTS). Bangla (`bn`, `bn-IN`) is supported as both source and
+  target. `zh-TW` (Traditional Chinese; Soniox TTS supports Simplified only),
+  `pa` (Punjabi absent from Soniox's translation table) and the 16 app
+  languages with no Soniox code remain direct-voice only with the coming-soon
+  notice. Live-key verification is still pending, so `zh-TW`/`pa` stay
+  excluded defensively until validated.
+- **Recommended low-latency endpoint profile**: the adapter defaults are
+  `endpoint_latency_adjustment_level=2`, `endpoint_sensitivity=0.3` and
+  `max_endpoint_delay_ms=1500`. Override per deployment through
+  `SONIOX_ENDPOINT_LATENCY_LEVEL` (integer 0-3),
+  `SONIOX_ENDPOINT_SENSITIVITY` (-1..1) and `SONIOX_MAX_ENDPOINT_DELAY_MS`
+  (integer 500-3000 ms); invalid or out-of-range values fall back to the
+  defaults. Lower latency settings may trade accuracy; validate before
+  changing.
+- **Indicative cost estimate**: roughly **$0.88/hour per direction** and about
+  **$1.76/hour for a two-way translated call**; confirm current rates in the
+  Soniox dashboard before launch. Same-language pairs never reach Soniox (or
+  any provider) and remain free direct voice.
+- **Admin switch/reset**: selecting Soniox requires `SONIOX_API_KEY` in the
+  relay environment. Use **Translation Provider**
+  (`/admin/translation-provider`) to select Soniox for new calls and **Use
+  environment default** to reset the override; see the admin section above.
+- **Privacy/legal**: Soniox.ai processes audio in real time with zero data
+  retention. The public privacy policy (EN/BN) and `docs/DATA_SAFETY.md`
+  disclose Soniox.ai alongside Google Gemini 4 Live Translate and Palabra.ai.
+  If Soniox becomes the active provider, update the Google Play Console Data
+  Safety declaration per `docs/DATA_SAFETY.md` before rollout.
 
 ## Adding a provider
 
