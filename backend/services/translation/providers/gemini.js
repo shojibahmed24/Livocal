@@ -8,7 +8,10 @@
  */
 import { WebSocket } from 'ws';
 
-import { APP_LANGUAGE_CODES } from '../app_languages.js';
+import {
+  APP_LANGUAGE_CODES,
+  isSameLanguageFamily,
+} from '../app_languages.js';
 import {
   GEMINI_TRANSLATE_LANGUAGES,
   geminiLanguageCode,
@@ -235,6 +238,15 @@ export class GeminiTranslationSession {
   async start() {
     if (this.started || this.stopped) return;
     this.started = true;
+
+    if (isSameLanguageFamily(this.fromLang?.code, this.toLang?.code)) {
+      this.finished = true;
+      this._invoke('onError', {
+        code: 'LANG_UNSUPPORTED',
+        message: 'Same-language calls use direct voice.',
+      });
+      return;
+    }
 
     const apiKey = String(this.env?.GEMINI_API_KEY || '').trim();
     const sourceCode = geminiLanguageCode(this.fromLang?.code);

@@ -10,7 +10,10 @@ import crypto from 'node:crypto';
 
 import { WebSocket } from 'ws';
 
-import { APP_LANGUAGE_CODES } from '../app_languages.js';
+import {
+  APP_LANGUAGE_CODES,
+  isSameLanguageFamily,
+} from '../app_languages.js';
 import { palabraLanguage } from './palabra_languages.js';
 
 const PALABRA_WS_URL = 'wss://streaming.palabra.ai/streaming-api';
@@ -260,6 +263,15 @@ export class PalabraTranslationSession {
   async start() {
     if (this.started || this.closed) return;
     this.started = true;
+
+    if (isSameLanguageFamily(this.fromLang?.code, this.toLang?.code)) {
+      this.closed = true;
+      this._invoke('onError', {
+        code: 'LANG_UNSUPPORTED',
+        message: 'Same-language calls use direct voice.',
+      });
+      return;
+    }
 
     const apiKey = String(this.env?.PALABRA_API_KEY || '').trim();
     const source = palabraLanguage(this.fromLang?.code);

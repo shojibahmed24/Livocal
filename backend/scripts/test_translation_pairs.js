@@ -2,8 +2,9 @@
  * Guards the provider-agnostic translation contract for live calls.
  *
  * Gemini 4 Live Translate is the default engine and covers 72 of the 76 app
- * languages; Palabra.ai covers 47 and is selected through the runtime
- * registry/admin setting. Unsupported pairs stay on direct voice.
+ * languages; Palabra.ai covers 47 and Soniox covers 58, selected through the
+ * runtime registry/admin setting. Unsupported pairs and same-language family
+ * pairs stay on direct voice.
  *
  * Run: node scripts/test_translation_pairs.js
  */
@@ -23,6 +24,7 @@ import {
   providerForPair,
   resolveActiveProvider,
 } from '../services/translation/index.js';
+import { sonioxProvider } from '../services/translation/providers/soniox.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appLanguagesFile = path.resolve(
@@ -93,12 +95,15 @@ assert.equal(geminiLanguageCode('no'), 'no');
 // Registered providers and their capability counts.
 assert.deepEqual(
   PROVIDERS.map((provider) => provider.id),
-  ['gemini', 'palabra']
+  ['gemini', 'palabra', 'soniox']
 );
 const gemini = getProvider('gemini');
 const palabra = getProvider('palabra');
+const soniox = getProvider('soniox');
 assert.ok(gemini, 'gemini provider must be registered');
 assert.ok(palabra, 'palabra provider must be registered');
+assert.ok(soniox, 'soniox provider must be registered');
+assert.equal(soniox, sonioxProvider);
 
 assert.equal(gemini.supportedCodes().length, 72);
 assert.equal(gemini.supportedCodes().includes('bn'), true);
@@ -106,6 +111,23 @@ assert.equal(gemini.supportedCodes().includes('bn-IN'), true);
 assert.equal(palabra.supportedCodes().length, 47);
 assert.equal(palabra.supportedCodes().includes('bn'), false);
 assert.equal(palabra.supportedCodes().includes('bn-IN'), false);
+assert.equal(soniox.supportedCodes().length, 58);
+for (const code of [
+  'bn', 'bn-IN', 'en-GB', 'gu', 'kn', 'ml', 'mr', 'ta', 'te',
+]) {
+  assert.equal(
+    soniox.supportedCodes().includes(code),
+    true,
+    `Soniox must support ${code}`
+  );
+}
+for (const code of ['zh-TW', 'pa', 'ne']) {
+  assert.equal(
+    soniox.supportedCodes().includes(code),
+    false,
+    `Soniox must not support ${code}`
+  );
+}
 
 // Default runtime resolution: Gemini from env when TRANSLATION_PROVIDER is unset.
 {
@@ -129,6 +151,15 @@ assert.equal(palabra.supportedCodes().includes('bn-IN'), false);
   assert.equal(resolved.source, 'fallback');
 }
 
+// Explicit env selection of Soniox when its key is configured.
+{
+  const resolved = await resolveActiveProvider({
+    env: { SONIOX_API_KEY: 'test-soniox-key', TRANSLATION_PROVIDER: 'soniox' },
+  });
+  assert.equal(resolved.provider, soniox);
+  assert.equal(resolved.source, 'env');
+}
+
 // Pair capabilities are per provider, never global.
 assert.equal(providerForPair(palabra, 'bn', 'en'), null);
 assert.equal(providerForPair(palabra, 'en', 'bn'), null);
@@ -137,6 +168,43 @@ assert.equal(providerForPair(palabra, 'hi', 'en'), palabra);
 assert.equal(providerForPair(palabra, 'en', 'hi'), palabra);
 assert.equal(providerForPair(gemini, 'bn', 'en'), gemini);
 assert.equal(providerForPair(gemini, 'bn-IN', 'en'), gemini);
+assert.equal(providerForPair(soniox, 'bn', 'en'), soniox);
+assert.equal(providerForPair(soniox, 'bn-IN', 'hi'), soniox);
+assert.equal(providerForPair(soniox, 'pa', 'en'), null);
+
+// Same-language family pairs (dialect/script variants) must never be sent to
+// any provider, even when both codes are supported individually.
+for (const provider of [gemini, palabra, soniox]) {
+  for (const [from, to] of [
+    ['bn', 'bn-IN'],
+    ['en', 'en-GB'],
+    ['pt', 'pt-PT'],
+    ['zh', 'zh-TW'],
+  ]) {
+    assert.equal(
+      providerForPair(provider, from, to),
+      null,
+      `${provider.id} must reject same-language family pair ${from} ⇄ ${to}`
+    );
+  }
+}
+// Confirm the guard fires for providers that otherwise support both codes.
+assert.equal(
+  gemini.supportsCode('bn') && gemini.supportsCode('bn-IN'),
+  true
+);
+assert.equal(
+  palabra.supportsCode('en-GB') && palabra.supportsCode('en'),
+  true
+);
+assert.equal(
+  soniox.supportsCode('bn') && soniox.supportsCode('bn-IN'),
+  true
+);
+assert.equal(
+  gemini.supportsCode('zh') && gemini.supportsCode('zh-TW'),
+  true
+);
 
 const pairs = [
   ['bn', 'en'],
@@ -246,6 +314,49 @@ assert.ok(
 assert.match(relaySource, /clearCallProviderPin\(key\)/);
 assert.match(relaySource, /sweepCallProviderPins\(\)/);
 
+// Same-language early guard: placed inside initTranslationSession() right
+// after the old session reset and before any pin/provider resolution, pair
+// check or session creation, so same-language calls never touch a provider.
+assert.match(
+  relaySource,
+  /import \{ isSameLanguageFamily \} from '\.\/services\/translation\/app_languages\.js';/
+);
+const initBlockMatch = relaySource.match(
+  /async function initTranslationSession\(\) \{[\s\S]*?\r?\n  \}\r?\n\}\);/
+);
+assert.ok(initBlockMatch, 'initTranslationSession body must exist');
+const initBlock = initBlockMatch[0];
+const sameLanguageIndex = initBlock.indexOf(
+  'isSameLanguageFamily(sessionConfig.langA.code, sessionConfig.langB.code)'
+);
+assert.ok(sameLanguageIndex > 0, 'same-language guard must exist');
+assert.ok(
+  initBlock.indexOf('isTranslationReady = false;') < sameLanguageIndex,
+  'same-language guard must run after resetting translation readiness'
+);
+for (const needle of [
+  'getCallProviderPin(activeCallId)',
+  'resolveActiveProvider(',
+  'pinCallProvider(',
+  'providerForPair(',
+  'provider.createSession(',
+]) {
+  const index = initBlock.indexOf(needle);
+  assert.ok(index > 0, `initTranslationSession must contain ${needle}`);
+  assert.ok(
+    sameLanguageIndex < index,
+    `same-language guard must appear before ${needle}`
+  );
+}
+assert.match(
+  initBlock,
+  /type: 'error',\s*code: 'LANG_UNSUPPORTED',\s*message: 'Same-language calls use direct voice\.'/
+);
+assert.match(
+  initBlock.slice(sameLanguageIndex, sameLanguageIndex + 700),
+  /Same-language calls use direct voice\.[\s\S]{0,100}\}\s*\)\s*\);\s*\}\s*return;/
+);
+
 // Stale-init/session guards: a superseding init or connection cleanup must
 // invalidate in-flight provider lookups, session creation and old callbacks.
 assert.match(
@@ -340,6 +451,6 @@ assert.match(
 
 console.log(
   `OK: ${codes.length} app languages, ${translatedCodes.length} Gemini targets, ` +
-    `47 Palabra targets, ${DIRECT_VOICE_ONLY.size} direct-voice only; ` +
-    `${pairs.length} sample pairs verified.`
+    `47 Palabra targets, 58 Soniox targets, ${DIRECT_VOICE_ONLY.size} ` +
+    `direct-voice only; ${pairs.length} sample pairs verified.`
 );

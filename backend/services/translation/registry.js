@@ -4,7 +4,7 @@
  * Provider descriptors own language normalisation: `supportsCode(code)` is
  * called with canonical app language codes and must return a boolean.
  */
-import { APP_LANGUAGE_CODES } from './app_languages.js';
+import { APP_LANGUAGE_CODES, isSameLanguageFamily } from './app_languages.js';
 
 function normaliseId(value) {
   return String(value || '').trim().toLowerCase();
@@ -50,9 +50,13 @@ export function pickActiveProvider({
   return { provider: null, source: 'none' };
 }
 
-/** Returns the provider only when it supports both sides of the pair. */
+/**
+ * Returns the provider only when it supports both sides of the pair and the
+ * pair is not same-language family (dialect/script variants of one language).
+ */
 export function providerForPair(provider, fromCode, toCode) {
   if (!provider) return null;
+  if (isSameLanguageFamily(fromCode, toCode)) return null;
   if (!provider.supportsCode(fromCode) || !provider.supportsCode(toCode)) {
     return null;
   }

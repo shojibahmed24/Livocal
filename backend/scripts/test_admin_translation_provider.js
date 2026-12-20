@@ -31,6 +31,16 @@ const providers = [
     notes: 'Palabra streaming notes.',
     limits: { concurrentStreams: 10 },
   },
+  {
+    id: 'soniox',
+    displayName: 'Soniox',
+    configured: false,
+    requiredEnv: ['SONIOX_API_KEY'],
+    supportedCount: 58,
+    totalCount: 76,
+    notes: 'Soniox streaming notes.',
+    limits: {},
+  },
 ];
 
 const html = renderAdminTranslationProvider({
@@ -66,15 +76,62 @@ assert.doesNotMatch(
   /name="provider" value="palabra"[^>]*checked/,
   'unconfigured provider radio must not be checked'
 );
+assert.equal(
+  (html.match(/<article class="provider/g) || []).length,
+  3,
+  'all three provider cards must render'
+);
+assert.match(
+  html,
+  /name="provider" value="soniox"[^>]*disabled/,
+  'unconfigured Soniox radio should be disabled'
+);
+assert.doesNotMatch(
+  html,
+  /name="provider" value="soniox"[^>]*checked/,
+  'unconfigured Soniox radio must not be checked'
+);
 assert.ok(html.includes('GEMINI_API_KEY'), 'gemini env name missing');
 assert.ok(html.includes('PALABRA_API_KEY'), 'palabra env name missing');
+assert.ok(html.includes('SONIOX_API_KEY'), 'soniox env name missing');
+assert.ok(html.includes('Soniox'), 'soniox card missing');
 assert.ok(html.includes('Configured'), 'configured status missing');
 assert.ok(html.includes('Not configured'), 'not-configured status missing');
 assert.ok(html.includes('72 / 76 app languages'), 'coverage summary missing');
+assert.ok(html.includes('58 / 76 app languages'), 'soniox coverage summary missing');
 assert.ok(html.includes('Gemini live translation notes.'), 'notes missing');
 assert.ok(
   html.includes('Palabra streaming notes.'),
   'unconfigured provider notes missing'
+);
+assert.ok(
+  html.includes('Soniox streaming notes.'),
+  'Soniox notes missing'
+);
+
+// Soniox configured and active: its radio is enabled and checked.
+const sonioxConfiguredHtml = renderAdminTranslationProvider({
+  providers: providers.map((provider) =>
+    provider.id === 'soniox' ? { ...provider, configured: true } : provider
+  ),
+  active: { id: 'soniox', displayName: 'Soniox' },
+  activeSource: 'env',
+  csrf: 'tok',
+});
+assert.match(
+  sonioxConfiguredHtml,
+  /name="provider" value="soniox"[^>]*checked/,
+  'configured active Soniox radio should be checked'
+);
+assert.doesNotMatch(
+  sonioxConfiguredHtml,
+  /name="provider" value="soniox"[^>]*disabled/,
+  'configured Soniox radio must not be disabled'
+);
+assert.match(
+  sonioxConfiguredHtml,
+  /<strong>Soniox<\/strong>/,
+  'Soniox active provider summary missing'
 );
 assert.match(html, /10\s+concurrent/i, 'concurrent streams hint missing');
 assert.ok(html.includes('value="reset"'), 'reset action input missing');

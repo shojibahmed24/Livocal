@@ -33,6 +33,26 @@ import { getActiveCapabilities } from '../services/translation/index.js';
   assert.equal(caps.languages.includes('bn-IN'), false);
 }
 
+// Soniox selected explicitly: 58 languages incl. Bengali variants, no zh-TW.
+{
+  const caps = await getActiveCapabilities({
+    env: {
+      GEMINI_API_KEY: 'k',
+      PALABRA_API_KEY: 'p',
+      SONIOX_API_KEY: 's',
+      TRANSLATION_PROVIDER: 'soniox',
+    },
+  });
+  assert.equal(caps.provider, 'soniox');
+  assert.equal(caps.languages.length, 58);
+  assert.ok(caps.languages.includes('bn'));
+  assert.ok(caps.languages.includes('bn-IN'));
+  assert.ok(caps.languages.includes('en-GB'));
+  assert.equal(caps.languages.includes('zh-TW'), false);
+  assert.equal(caps.languages.includes('pa'), false);
+  assert.equal(caps.languages.includes('ne'), false);
+}
+
 // No provider configured: translation unavailable with an empty language list.
 {
   const caps = await getActiveCapabilities({ env: {} });
@@ -77,6 +97,7 @@ for (const token of [
 }
 assert.equal(routeBlock.includes('GEMINI_API_KEY'), false);
 assert.equal(routeBlock.includes('PALABRA_API_KEY'), false);
+assert.equal(routeBlock.includes('SONIOX_API_KEY'), false);
 
 console.log(
   'OK: translation capability route exposes active provider languages safely.'

@@ -12,6 +12,7 @@ import {
 } from './registry.js';
 import { geminiProvider } from './providers/gemini.js';
 import { palabraProvider } from './providers/palabra.js';
+import { sonioxProvider } from './providers/soniox.js';
 import {
   PROVIDER_SETTING_DOC,
   getStoredProvider,
@@ -30,7 +31,7 @@ import {
 } from './pinning.js';
 
 /** Ordered provider descriptors; order drives admin display and fallback. */
-export const PROVIDERS = [geminiProvider, palabraProvider];
+export const PROVIDERS = [geminiProvider, palabraProvider, sonioxProvider];
 
 /** Returns the registered provider descriptor for an id, or null. */
 export function getProvider(id) {

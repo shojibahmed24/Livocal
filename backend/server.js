@@ -44,6 +44,7 @@ import {
   validateProviderSelection,
 } from './services/translation/index.js';
 import { preferIpv4Egress } from './services/translation/transport.js';
+import { isSameLanguageFamily } from './services/translation/app_languages.js';
 import { selectTranslationTarget } from './services/translation/routing.js';
 import {
   deleteCloudinaryUrls,
@@ -13426,6 +13427,22 @@ wss.on('connection', (clientWs, req) => {
       translationSession = null;
     }
     isTranslationReady = false;
+
+    if (isSameLanguageFamily(sessionConfig.langA.code, sessionConfig.langB.code)) {
+      console.log(
+        `[${clientId}] Same-language pair ${sessionConfig.langA.code} ⇄ ${sessionConfig.langB.code}; using direct voice`
+      );
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(
+          JSON.stringify({
+            type: 'error',
+            code: 'LANG_UNSUPPORTED',
+            message: 'Same-language calls use direct voice.',
+          })
+        );
+      }
+      return;
+    }
 
     let provider = null;
     let providerSource = null;

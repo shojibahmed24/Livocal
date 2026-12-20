@@ -195,6 +195,23 @@ assert.equal(providerForPair(palabraFake, 'en', 'bn'), null);
 assert.equal(providerForPair(palabraFake, 'bn-IN', 'en'), null);
 assert.equal(providerForPair(geminiFake, 'bn', 'en'), geminiFake);
 assert.equal(providerForPair(null, 'bn', 'en'), null);
+assert.equal(providerForPair(geminiFake, 'en', 'hi'), geminiFake);
+
+// Same-language family pairs return null even when both codes are supported.
+for (const provider of [geminiFake, palabraFake]) {
+  for (const [from, to] of [
+    ['bn', 'bn-IN'],
+    ['en', 'en-GB'],
+    ['pt', 'pt-PT'],
+    ['zh', 'zh-TW'],
+  ]) {
+    assert.equal(
+      providerForPair(provider, from, to),
+      null,
+      `${provider.id} must reject same-language pair ${from} ⇄ ${to}`
+    );
+  }
+}
 
 // --- providerCapabilities ---
 assert.deepEqual(providerCapabilities(null), { provider: null, languages: [] });

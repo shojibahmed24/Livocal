@@ -107,10 +107,11 @@ const expectedGeminiCodes = APP_LANGUAGE_CODES.filter(
 // --- Runtime registry exports ---
 assert.deepEqual(
   PROVIDERS.map((provider) => provider.id),
-  ['gemini', 'palabra']
+  ['gemini', 'palabra', 'soniox']
 );
 assert.equal(getProvider('gemini'), PROVIDERS[0]);
 assert.equal(getProvider(' PALABRA '), PROVIDERS[1]);
+assert.equal(getProvider(' SONIOX '), PROVIDERS[2]);
 assert.equal(getProvider('azure'), null);
 assert.equal(getProvider(''), null);
 assert.deepEqual(providerCapabilities(null), { provider: null, languages: [] });
@@ -263,6 +264,47 @@ assert.deepEqual(providerCapabilities(null), { provider: null, languages: [] });
   assertIsoTimestamp(caps.updatedAt, 'capabilities.updatedAt');
 }
 
+// Soniox selected via env with all three keys configured.
+{
+  invalidateProviderCache();
+  const env = {
+    GEMINI_API_KEY: 'g',
+    PALABRA_API_KEY: 'p',
+    SONIOX_API_KEY: 's',
+    TRANSLATION_PROVIDER: 'soniox',
+  };
+  const resolved = await resolveActiveProvider({ env });
+  assert.equal(resolved.provider, PROVIDERS[2]);
+  assert.equal(resolved.source, 'env');
+  assert.equal(resolved.storedProvider, null);
+
+  const caps = await getActiveCapabilities({ env });
+  assert.equal(caps.provider, 'soniox');
+  assert.equal(caps.languages.length, 58);
+  assert.ok(caps.languages.includes('bn'));
+  assert.ok(caps.languages.includes('bn-IN'));
+  assert.ok(caps.languages.includes('en-GB'));
+  assert.equal(caps.languages.includes('zh-TW'), false);
+  assert.equal(caps.languages.includes('pa'), false);
+  assert.equal(caps.languages.includes('ne'), false);
+  assertIsoTimestamp(caps.updatedAt, 'capabilities.updatedAt');
+}
+
+// Only the Soniox key configured with a blank env selection falls back to it.
+{
+  invalidateProviderCache();
+  const env = { SONIOX_API_KEY: 's', TRANSLATION_PROVIDER: '' };
+  const resolved = await resolveActiveProvider({ env });
+  assert.equal(resolved.provider, PROVIDERS[2]);
+  assert.equal(resolved.source, 'fallback');
+  assert.equal(resolved.storedProvider, null);
+
+  const caps = await getActiveCapabilities({ env });
+  assert.equal(caps.provider, 'soniox');
+  assert.equal(caps.languages.length, 58);
+  assertIsoTimestamp(caps.updatedAt, 'capabilities.updatedAt');
+}
+
 // Stored admin selection wins over env when its provider is configured.
 {
   invalidateProviderCache();
@@ -396,12 +438,13 @@ assert.deepEqual(
 // --- describeProviders ---
 {
   const described = describeProviders({
-    env: { GEMINI_API_KEY: 'k', PALABRA_API_KEY: 'p' },
+    env: { GEMINI_API_KEY: 'k', PALABRA_API_KEY: 'p', SONIOX_API_KEY: 's' },
   });
-  assert.equal(described.length, 2);
+  assert.equal(described.length, 3);
   assert.deepEqual(described.map((provider) => provider.id), [
     'gemini',
     'palabra',
+    'soniox',
   ]);
   for (const provider of described) {
     assert.equal(provider.configured, true);
@@ -411,16 +454,24 @@ assert.deepEqual(
   }
   assert.equal(described[0].supportedCount, 72);
   assert.equal(described[1].supportedCount, 47);
+  assert.equal(described[2].supportedCount, 58);
+  assert.deepEqual(described[2].requiredEnv, ['SONIOX_API_KEY']);
 
   assert.deepEqual(
     describeProviders({ env: {} }).map((provider) => provider.configured),
-    [false, false]
+    [false, false, false]
   );
   assert.deepEqual(
     describeProviders({ env: { GEMINI_API_KEY: 'k' } }).map(
       (provider) => provider.configured
     ),
-    [true, false]
+    [true, false, false]
+  );
+  assert.deepEqual(
+    describeProviders({ env: { SONIOX_API_KEY: 's' } }).map(
+      (provider) => provider.configured
+    ),
+    [false, false, true]
   );
 }
 
@@ -538,6 +589,6 @@ assert.equal(MAX_CALL_PINS, 5000);
 
 console.log(
   `OK: provider runtime verified — ${PROVIDERS.length} providers, ` +
-    `${expectedGeminiCodes.length} Gemini / 47 Palabra languages, ` +
+    `${expectedGeminiCodes.length} Gemini / 47 Palabra / 58 Soniox languages, ` +
     'setting cache, capabilities, validation and call pins.'
 );

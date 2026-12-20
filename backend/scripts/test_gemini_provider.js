@@ -149,6 +149,37 @@ assert.equal(geminiProvider.supportedCodes().length, 72);
 assert.deepEqual(geminiProvider.supportedCodes(), expectedSupported);
 assert.match(geminiProvider.notes(), /72/);
 
+// --- Same-language family pair rejects without opening a socket ---
+{
+  const { calls, callbacks } = createCallbacks();
+  FakeWebSocket.reset();
+  const session = geminiProvider.createSession({
+    fromLang: { code: 'bn', englishName: 'Bengali', nativeName: 'বাংলা' },
+    toLang: {
+      code: 'bn-IN',
+      englishName: 'Bengali (India)',
+      nativeName: 'বাংলা',
+    },
+    voice: 'Aoede',
+    model: 'models/gemini-4-live-translate',
+    callbacks,
+    env: { GEMINI_API_KEY: 'test-key' },
+    WebSocketImpl: FakeWebSocket,
+  });
+  await session.start();
+  assert.equal(
+    FakeWebSocket.instances.length,
+    0,
+    'same-language pair must not construct a WebSocket'
+  );
+  assert.equal(calls.errors.length, 1);
+  assert.equal(calls.errors[0].code, 'LANG_UNSUPPORTED');
+  assert.equal(
+    calls.errors[0].message,
+    'Same-language calls use direct voice.'
+  );
+}
+
 // --- Prompt language sanitization (prompt-injection defense in depth) ---
 {
   const injectedEnglish = buildInterpreterPrompt({

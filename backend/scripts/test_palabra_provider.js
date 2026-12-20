@@ -208,6 +208,32 @@ await withMockServer(async (server) => {
   }
 });
 
+// --- Same-language family pair does not connect ---
+await withMockServer(async (server) => {
+  const { calls, callbacks } = createCallbacks();
+  const session = palabraProvider.createSession({
+    fromLang: { code: 'en' },
+    toLang: { code: 'en-GB' },
+    callbacks,
+    env: { PALABRA_API_KEY: 'k' },
+    wsBaseUrl: server.url,
+  });
+  try {
+    await session.start();
+    await delay(60);
+    assert.equal(server.connections.length, 0);
+    assert.equal(calls.errors.length, 1);
+    assert.equal(calls.errors[0].code, 'LANG_UNSUPPORTED');
+    assert.equal(
+      calls.errors[0].message,
+      'Same-language calls use direct voice.'
+    );
+    assert.equal(calls.ready, 0);
+  } finally {
+    session.stop();
+  }
+});
+
 // --- Happy path: handshake, chunking, output mapping, stop ---
 await withMockServer(async (server) => {
   const { calls, callbacks } = createCallbacks();
