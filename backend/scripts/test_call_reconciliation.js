@@ -259,6 +259,14 @@ try {
     assert.equal(summary.geminiCostUsd, summary.providerCostUsd);
     assert.equal(summary.retailBdt, 40);
     assertClose(summary.netProfitBdt, 32.8, 'Soniox netProfitBdt');
+    const endRecord = firestore.docs.get('call_billing_records/call_soniox_end');
+    assert.equal(endRecord.deductedAtEnd, 1);
+    assert.equal(endRecord.translationProvider, 'soniox');
+    assertClose(endRecord.providerCostUsd, 0.03, 'Soniox end providerCostUsd');
+    assert.equal(endRecord.geminiCostUsd, endRecord.providerCostUsd);
+    assert.equal(endRecord.retailBdt, 20);
+    assertClose(endRecord.costBdt, 3.6, 'Soniox end costBdt');
+    assertClose(endRecord.netProfitBdt, 16.4, 'Soniox end netProfitBdt');
   }
 
   // Palabra calls use the Palabra per-minute rate.
@@ -279,6 +287,13 @@ try {
     assertClose(summary.providerCostUsd, 0.16, 'Palabra providerCostUsd');
     assert.equal(summary.geminiCostUsd, summary.providerCostUsd);
     assertClose(summary.netProfitBdt, 20.8, 'Palabra netProfitBdt');
+    const endRecord = firestore.docs.get('call_billing_records/call_palabra_end');
+    assert.equal(endRecord.translationProvider, 'palabra');
+    assertClose(endRecord.providerCostUsd, 0.08, 'Palabra end providerCostUsd');
+    assert.equal(endRecord.geminiCostUsd, endRecord.providerCostUsd);
+    assert.equal(endRecord.retailBdt, 20);
+    assertClose(endRecord.costBdt, 9.6, 'Palabra end costBdt');
+    assertClose(endRecord.netProfitBdt, 10.4, 'Palabra end netProfitBdt');
   }
 
   // Legacy calls without a provider default to Gemini pricing.
@@ -297,6 +312,13 @@ try {
     assertClose(summary.providerCostUsd, 0.07, 'legacy Gemini providerCostUsd');
     assert.equal(summary.geminiCostUsd, summary.providerCostUsd);
     assertClose(summary.netProfitBdt, 31.6, 'legacy Gemini netProfitBdt');
+    const endRecord = firestore.docs.get('call_billing_records/call_legacy_end');
+    assert.equal(endRecord.translationProvider, 'gemini');
+    assertClose(endRecord.providerCostUsd, 0.035, 'legacy end providerCostUsd');
+    assert.equal(endRecord.geminiCostUsd, endRecord.providerCostUsd);
+    assert.equal(endRecord.retailBdt, 20);
+    assertClose(endRecord.costBdt, 4.2, 'legacy end costBdt');
+    assertClose(endRecord.netProfitBdt, 15.8, 'legacy end netProfitBdt');
   }
 
   // A valid stored providerCostUsd on the call overrides the provider default,
@@ -317,6 +339,12 @@ try {
     assert.equal(summary.translationProvider, 'soniox');
     assertClose(summary.providerCostUsd, 0.1, 'custom providerCostUsd');
     assertClose(summary.netProfitBdt, 28, 'custom netProfitBdt');
+    const endRecord = firestore.docs.get('call_billing_records/call_custom_cost_end');
+    assert.equal(endRecord.translationProvider, 'soniox');
+    assertClose(endRecord.providerCostUsd, 0.05, 'custom end providerCostUsd');
+    assert.equal(endRecord.geminiCostUsd, endRecord.providerCostUsd);
+    assertClose(endRecord.costBdt, 6, 'custom end costBdt');
+    assertClose(endRecord.netProfitBdt, 14, 'custom end netProfitBdt');
   }
   {
     const firestore = createFakeFirestore();
@@ -333,6 +361,9 @@ try {
     const summary = firestore.docs.get('call_summaries/call_bad_cost');
     assert.equal(summary.translationProvider, 'palabra');
     assertClose(summary.providerCostUsd, 0.16, 'fallback Palabra cost');
+    const endRecord = firestore.docs.get('call_billing_records/call_bad_cost_end');
+    assert.equal(endRecord.translationProvider, 'palabra');
+    assertClose(endRecord.providerCostUsd, 0.08, 'fallback end providerCostUsd');
   }
 } finally {
   for (const key of costEnvKeys) {

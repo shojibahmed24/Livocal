@@ -104,6 +104,20 @@ export async function finalizeCallBilling({
       callData?.isTranslatedCall === true;
     const billCallerId = String(callData?.callerId || callerUid);
     const callerOwnsBilling = String(callData?.callerId || '') === callerUid;
+    const translationProvider = normalizeProviderId(
+      callData?.translationProvider || 'gemini'
+    );
+    const rawCallProviderCost = callData?.providerCostUsd;
+    const parsedCallProviderCost =
+      rawCallProviderCost === null ||
+      rawCallProviderCost === undefined ||
+      rawCallProviderCost === ''
+        ? Number.NaN
+        : Number(rawCallProviderCost);
+    const minuteCostUsd =
+      Number.isFinite(parsedCallProviderCost) && parsedCallProviderCost >= 0
+        ? parsedCallProviderCost
+        : providerMinuteCostUsd(translationProvider);
 
     const billedSnap = await firestore
       .collection('call_billing_records')
@@ -157,6 +171,10 @@ export async function finalizeCallBilling({
             }
             const deducted = unbilled - toDeduct;
             if (deducted <= 0) return 0;
+            const endProviderCostUsd = deducted * minuteCostUsd;
+            const endRetailBdt = deducted * 20.0;
+            const endCostBdt = endProviderCostUsd * 120.0;
+            const endNetProfitBdt = endRetailBdt - endCostBdt;
 
             t.update(walletRef, {
               trialMinutes: newTrial,
@@ -176,6 +194,12 @@ export async function finalizeCallBilling({
               durationSeconds,
               minuteIndex: alreadyBilled + 1,
               deductedAtEnd: deducted,
+              translationProvider,
+              providerCostUsd: endProviderCostUsd,
+              geminiCostUsd: endProviderCostUsd,
+              retailBdt: endRetailBdt,
+              costBdt: endCostBdt,
+              netProfitBdt: endNetProfitBdt,
               timestamp: now.toISOString(),
             });
             return deducted;
@@ -211,20 +235,6 @@ export async function finalizeCallBilling({
       };
     }
 
-    const translationProvider = normalizeProviderId(
-      callData?.translationProvider || 'gemini'
-    );
-    const rawCallProviderCost = callData?.providerCostUsd;
-    const parsedCallProviderCost =
-      rawCallProviderCost === null ||
-      rawCallProviderCost === undefined ||
-      rawCallProviderCost === ''
-        ? Number.NaN
-        : Number(rawCallProviderCost);
-    const minuteCostUsd =
-      Number.isFinite(parsedCallProviderCost) && parsedCallProviderCost >= 0
-        ? parsedCallProviderCost
-        : providerMinuteCostUsd(translationProvider);
     const providerCostUsd = translatedCall
       ? finalBilledMinutes * minuteCostUsd
       : 0;
