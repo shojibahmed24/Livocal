@@ -8,6 +8,7 @@ import {
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   setDoc,
@@ -198,15 +199,41 @@ await assertFails(
 await assertFails(getDoc(doc(anon(), 'password_resets', 'token')));
 
 // 9. Shared per-call provider pins are Admin SDK only (relay writes them).
+await testEnv.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), 'call_provider_pins', 'p1'), {
+    providerId: 'gemini',
+    createdAtMs: 1,
+    expiresAtMs: 2,
+  });
+});
 await assertFails(getDoc(doc(alice(), 'call_provider_pins', 'p1')));
 await assertFails(
-  setDoc(doc(alice(), 'call_provider_pins', 'p1'), {
+  setDoc(doc(alice(), 'call_provider_pins', 'p2'), {
     providerId: 'gemini',
     createdAtMs: 1,
     expiresAtMs: 2,
   })
 );
+await assertFails(
+  updateDoc(doc(alice(), 'call_provider_pins', 'p1'), {
+    providerId: 'palabra',
+  })
+);
+await assertFails(deleteDoc(doc(alice(), 'call_provider_pins', 'p1')));
 await assertFails(getDoc(doc(anon(), 'call_provider_pins', 'p1')));
+await assertFails(
+  setDoc(doc(anon(), 'call_provider_pins', 'p3'), {
+    providerId: 'gemini',
+    createdAtMs: 1,
+    expiresAtMs: 2,
+  })
+);
+await assertFails(
+  updateDoc(doc(anon(), 'call_provider_pins', 'p1'), {
+    expiresAtMs: 3,
+  })
+);
+await assertFails(deleteDoc(doc(anon(), 'call_provider_pins', 'p1')));
 
 await testEnv.cleanup();
 console.log('Firestore rules emulator checks: PASS');

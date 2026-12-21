@@ -51,7 +51,14 @@ export async function getSharedCallProviderPin(
     if (data === undefined || data === null) return null;
 
     const provider = normaliseProviderId(data.providerId);
-    if (!provider) return null;
+    if (!provider) {
+      try {
+        await ref.delete();
+      } catch (err) {
+        warn('failed to delete invalid shared provider pin', err);
+      }
+      return null;
+    }
 
     const expiresAtMs = Number(data.expiresAtMs);
     if (!Number.isFinite(expiresAtMs) || expiresAtMs <= nowMs) {
@@ -81,14 +88,17 @@ export async function getSharedCallProviderPin(
 /**
  * Reserves the shared pin for a call, first writer wins. Returns the effective
  * (existing live or newly written) normalised provider id, or null for invalid
- * inputs. On Firestore failure logs a sanitized warning and returns the
+ * inputs. An optional `isValidProvider` predicate rejects live pins for
+ * providers that are no longer registered, replacing them with the requested
+ * provider. On Firestore failure logs a sanitized warning and returns the
  * requested normalised provider id so local pinning still works.
  */
 export async function reserveSharedCallProviderPin(
   firestore,
   callId,
   providerId,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  isValidProvider = null
 ) {
   const id = normaliseCallId(callId);
   const provider = normaliseProviderId(providerId);
@@ -101,10 +111,13 @@ export async function reserveSharedCallProviderPin(
       const snapshot = await transaction.get(ref);
       const data = snapshotData(snapshot);
       const existing = normaliseProviderId(data?.providerId);
+      const existingValid =
+        existing &&
+        (typeof isValidProvider !== 'function' || Boolean(isValidProvider(existing)));
       const expiresAtMs = Number(data?.expiresAtMs);
 
       if (
-        existing &&
+        existingValid &&
         Number.isFinite(expiresAtMs) &&
         expiresAtMs > nowMs
       ) {

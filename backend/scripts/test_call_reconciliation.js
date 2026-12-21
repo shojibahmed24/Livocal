@@ -130,6 +130,7 @@ assert.match(source, /translationProvider:\s*providerId/);
 
 function createFakeFirestore() {
   const docs = new Map();
+  const docReads = [];
 
   function collection(path) {
     return {
@@ -139,6 +140,7 @@ function createFakeFirestore() {
           id,
           path: fullPath,
           async get() {
+            docReads.push(fullPath);
             const data = docs.get(fullPath);
             return { exists: data !== undefined, data: () => data };
           },
@@ -182,6 +184,7 @@ function createFakeFirestore() {
 
   return {
     docs,
+    docReads,
     collection,
     async runTransaction(fn) {
       const tx = {
@@ -440,6 +443,33 @@ try {
     } finally {
       delete process.env.USD_BDT_RATE;
     }
+  }
+
+  // Direct-voice calls carry no billing ledger rows and must skip the pack
+  // lookup entirely; their summary keeps zero retail/cost.
+  {
+    const firestore = createFakeFirestore();
+    seedReconciliationCall(firestore, 'call_direct_voice', {
+      translationEnabled: false,
+      isTranslatedCall: false,
+    });
+    const result = await finalizeCallBilling({
+      firestore,
+      callId: 'call_direct_voice',
+      callerUid: 'alice',
+      nowMs: now,
+    });
+    assert.equal(result.status, 200);
+    assert.equal(
+      firestore.docReads.filter((p) => p === 'system_config/minute_packs').length,
+      0,
+      'non-translated calls must skip minute_packs lookup'
+    );
+    const summary = firestore.docs.get('call_summaries/call_direct_voice');
+    assert.equal(summary.isTranslatedCall, false);
+    assert.equal(summary.providerCostUsd, 0);
+    assert.equal(summary.retailBdt, 0);
+    assert.equal(summary.netProfitBdt, 0);
   }
 
   // When the call doc lacks translationProvider, fall back to the first ledger

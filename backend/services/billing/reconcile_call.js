@@ -124,18 +124,21 @@ export async function finalizeCallBilling({
         'gemini'
     );
 
-    let packs = null;
-    try {
-      const packsSnap = await firestore
-        .collection('system_config')
-        .doc('minute_packs')
-        .get();
-      const packsData = packsSnap?.exists ? packsSnap.data() : null;
-      packs = normalizePacks(packsData?.packs ?? null);
-    } catch (_) {
-      packs = null;
+    let rates = null;
+    if (translatedCall) {
+      let packs = null;
+      try {
+        const packsSnap = await firestore
+          .collection('system_config')
+          .doc('minute_packs')
+          .get();
+        const packsData = packsSnap?.exists ? packsSnap.data() : null;
+        packs = normalizePacks(packsData?.packs ?? null);
+      } catch (_) {
+        packs = null;
+      }
+      rates = billingRatesFromPacks(packs, translationProvider);
     }
-    const rates = billingRatesFromPacks(packs, translationProvider);
 
     if (
       shouldReconcile({

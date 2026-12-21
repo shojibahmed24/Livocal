@@ -57,6 +57,8 @@ function createFakeDb() {
   const db = {
     collections,
     queries,
+    // Serializes transaction callbacks through a promise tail. This models
+    // first-writer-wins ordering, not Firestore's conflict-retry path.
     collection(name) {
       return {
         doc(id) {
@@ -200,6 +202,15 @@ assert.equal(PIN_TTL_MS, 2 * 60 * 60 * 1000);
   assert.equal(await getSharedCallProviderPin(db, 'missing', t0), null);
   assert.equal(await getSharedCallProviderPin(null, 'missing', t0), null);
 
+  // Invalid stored provider ids are deleted on read instead of lingering.
+  db.seed(CALL_PIN_COLLECTION, 'invalid-provider', {
+    providerId: '   ',
+    createdAtMs: t0,
+    expiresAtMs: t0 + PIN_TTL_MS,
+  });
+  assert.equal(await getSharedCallProviderPin(db, 'invalid-provider', t0), null);
+  assert.equal(pinData(db, 'invalid-provider'), null);
+
   assert.equal(await clearSharedCallProviderPin(db, '   '), undefined);
   assert.equal(await clearSharedCallProviderPin(db, null), undefined);
   assert.equal(await clearSharedCallProviderPin(null, 'call-x'), undefined);
@@ -275,7 +286,48 @@ assert.equal(PIN_TTL_MS, 2 * 60 * 60 * 1000);
   });
 }
 
+// --- Optional provider validator replaces live pins for unregistered ids ---
+{
+  const db = createFakeDb();
+  const known = (id) => ['gemini', 'palabra', 'soniox'].includes(id);
+  db.seed(CALL_PIN_COLLECTION, 'legacy-unknown', {
+    providerId: 'azure',
+    createdAtMs: t0,
+    expiresAtMs: t0 + PIN_TTL_MS,
+  });
+  assert.equal(
+    await reserveSharedCallProviderPin(
+      db,
+      'legacy-unknown',
+      'palabra',
+      t0 + 1000,
+      known
+    ),
+    'palabra',
+    'unregistered live pin must be replaced with the requested provider'
+  );
+  assert.deepEqual(pinData(db, 'legacy-unknown'), {
+    providerId: 'palabra',
+    createdAtMs: t0 + 1000,
+    expiresAtMs: t0 + 1000 + PIN_TTL_MS,
+  });
+  assert.equal(
+    await reserveSharedCallProviderPin(
+      db,
+      'legacy-unknown',
+      'gemini',
+      t0 + 2000,
+      known
+    ),
+    'palabra',
+    'registered live pin still keeps the first writer'
+  );
+  assert.equal(pinData(db, 'legacy-unknown').expiresAtMs, t0 + 2000 + PIN_TTL_MS);
+}
+
 // --- Concurrent-style reservations converge on the first provider ---
+// The fake runs these sequentially via its transaction tail; this still checks
+// that a later reservation sees and preserves the first writer's pin.
 {
   const db = createFakeDb();
   const results = await Promise.all([

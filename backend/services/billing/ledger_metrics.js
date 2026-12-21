@@ -9,8 +9,8 @@ import {
   normalizeProviderId,
   parseProviderCostUsd,
   providerMinuteCostUsd,
-  resolveProviderCostUsd,
 } from './provider_costs.js';
+import { billingRatesFromPacks } from './rates.js';
 
 function defaultToMillis(value) {
   if (!value) return 0;
@@ -21,21 +21,17 @@ function defaultToMillis(value) {
   return Number.isFinite(ms) ? ms : 0;
 }
 
-function parseNonNegative(value) {
-  if (value === null || value === undefined) return null;
-  if (typeof value !== 'number' && typeof value !== 'string') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const parsed = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-}
-
 export function summarizeLedgerRows(
   rows,
-  { rates, cutoffMs = 0, toMillis } = {}
+  { rates, cutoffMs = 0, toMillis, env = process.env } = {}
 ) {
   const list = Array.isArray(rows) ? rows : [];
   const tsToMillis = typeof toMillis === 'function' ? toMillis : defaultToMillis;
-  const bdtPerMinute = parseNonNegative(rates?.bdtPerMinute) ?? 0;
+  const effectiveRates =
+    parseProviderCostUsd(rates?.bdtPerMinute) !== null
+      ? rates
+      : billingRatesFromPacks(null, 'gemini', env);
+  const bdtPerMinute = parseProviderCostUsd(effectiveRates.bdtPerMinute);
 
   let totalBilledMinutes = 0;
   let totalRetailBdt = 0;
@@ -59,7 +55,7 @@ export function summarizeLedgerRows(
     totalBilledMinutes += minutes;
 
     const rawRetail = data.retailBdt ?? data.retailRateBdt;
-    const parsedRetail = parseNonNegative(rawRetail);
+    const parsedRetail = parseProviderCostUsd(rawRetail);
     totalRetailBdt +=
       parsedRetail !== null ? parsedRetail : bdtPerMinute * minutes;
 
@@ -67,10 +63,11 @@ export function summarizeLedgerRows(
       data.translationProvider || 'gemini'
     );
     const rawCost = data.providerCostUsd ?? data.geminiCostUsd;
-    const hasValidRawCost = parseProviderCostUsd(rawCost) !== null;
-    const rowCost = hasValidRawCost
-      ? resolveProviderCostUsd(rawCost, providerId)
-      : providerMinuteCostUsd(providerId) * minutes;
+    const parsedCost = parseProviderCostUsd(rawCost);
+    const rowCost =
+      parsedCost !== null
+        ? parsedCost
+        : providerMinuteCostUsd(providerId, env) * minutes;
     totalProviderCostUsd += rowCost;
     costByProvider[providerId] += rowCost;
   }

@@ -28,6 +28,26 @@ import {
 import { sonioxProvider } from '../services/translation/providers/soniox.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+
+function importedNamesFrom(sourceText, modulePath) {
+  const escaped = modulePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matches = [
+    ...sourceText.matchAll(
+      new RegExp(
+        `import\\s*\\{([^}]*)\\}\\s*from\\s*['"]\\./${escaped}['"]`,
+        'g'
+      )
+    ),
+  ];
+  const names = new Set();
+  for (const match of matches) {
+    for (const part of match[1].split(',')) {
+      const name = part.trim().split(/\s+as\s+/)[0].trim();
+      if (name) names.add(name);
+    }
+  }
+  return names;
+}
 const appLanguagesFile = path.resolve(
   here,
   '../../lib/features/calls/models/call_language.dart'
@@ -318,9 +338,17 @@ assert.match(relaySource, /sweepCallProviderPins\(\)/);
 // Shared Firestore pins across relay instances: local map remains the fast
 // cache, every call leg reserves/reads/clears the shared pin and expired docs
 // are swept on the existing 10-minute interval.
-assert.match(
+const sharedPinImports = importedNamesFrom(
   relaySource,
-  /import \{\s*clearSharedCallProviderPin,\s*getSharedCallProviderPin,\s*reserveSharedCallProviderPin,\s*sweepSharedCallProviderPins,?\s*\} from '\.\/services\/translation\/shared_pin\.js';/,
+  'services/translation/shared_pin.js'
+);
+assert.ok(
+  [
+    'clearSharedCallProviderPin',
+    'getSharedCallProviderPin',
+    'reserveSharedCallProviderPin',
+    'sweepSharedCallProviderPins',
+  ].every((name) => sharedPinImports.has(name)),
   'server must import the shared pin helpers'
 );
 assert.match(
@@ -397,8 +425,13 @@ for (const needle of [
 }
 assert.match(
   initBlock,
-  /if \(localPinnedId\) \{[\s\S]{0,480}reserveSharedCallProviderPin\(\s*firestoreDb,\s*activeCallId,\s*localPinnedId\s*\)/,
-  'local pin cache must be reserved in the shared store (first writer wins)'
+  /if \(localPinnedId && !validLocalPinId && activeCallId\) \{\s*clearCallProviderPin\(activeCallId\);\s*\}/,
+  'invalid cached local pin must be cleared before resolution'
+);
+assert.match(
+  initBlock,
+  /if \(validLocalPinId\) \{[\s\S]{0,520}reserveSharedCallProviderPin\(\s*firestoreDb,\s*activeCallId,\s*validLocalPinId,\s*Date\.now\(\),\s*isRegisteredProvider\s*\)/,
+  'valid local pin cache must be reserved in the shared store (first writer wins)'
 );
 assert.match(
   initBlock,
@@ -407,8 +440,8 @@ assert.match(
 );
 assert.match(
   initBlock,
-  /reserveSharedCallProviderPin\(\s*firestoreDb,\s*activeCallId,\s*provider\.id\s*\)/,
-  'new call provider resolution must reserve the shared pin'
+  /reserveSharedCallProviderPin\(\s*firestoreDb,\s*activeCallId,\s*provider\.id,\s*Date\.now\(\),\s*isRegisteredProvider\s*\)/,
+  'new call provider resolution must reserve the shared pin with a registered-provider check'
 );
 assert.match(
   initBlock,

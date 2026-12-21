@@ -317,6 +317,32 @@ test('summarizeLedgerRows applies custom exchange rate, provider costs and cutof
   }
 });
 
+test('summarizeLedgerRows defaults invalid rates and threads env into fallbacks', () => {
+  const env = {
+    GEMINI_MINUTE_COST_USD: '0.07',
+    SONIOX_MINUTE_COST_USD: '0.02',
+  };
+  const noRates = summarizeLedgerRows(
+    [
+      { timestamp: 1, translationProvider: 'gemini' },
+      { timestamp: 2, translationProvider: 'soniox', deductedAtEnd: 2 },
+    ],
+    { env }
+  );
+  assert.equal(noRates.totalBilledMinutes, 3);
+  assert.equal(noRates.totalRetailBdt, 60);
+  assertClose(noRates.totalProviderCostUsd, 0.07 + 0.04, 'env fallback costs');
+  assertClose(noRates.costByProvider.gemini, 0.07, 'default gemini cost');
+  assertClose(noRates.costByProvider.soniox, 0.04, 'default soniox cost');
+
+  const badRates = summarizeLedgerRows(
+    [{ translationProvider: 'soniox', deductedAtEnd: 2 }],
+    { rates: { bdtPerMinute: 'nope' }, env }
+  );
+  assert.equal(badRates.totalRetailBdt, 40);
+  assertClose(badRates.totalProviderCostUsd, 0.04, 'invalid rates fallback cost');
+});
+
 test('server billing rates, WS provider tracking and ledger writes are wired', () => {
   const server = fs.readFileSync(
     new URL('../server.js', import.meta.url),
@@ -427,15 +453,18 @@ test('server billing rates, WS provider tracking and ledger writes are wired', (
     new URL('../services/billing/ledger_metrics.js', import.meta.url),
     'utf8'
   );
-  assert.match(ledgerMetricsSource, /resolveProviderCostUsd/);
+  assert.match(ledgerMetricsSource, /billingRatesFromPacks/);
+  assert.match(ledgerMetricsSource, /parseProviderCostUsd/);
+  assert.doesNotMatch(ledgerMetricsSource, /resolveProviderCostUsd/);
   assert.match(ledgerMetricsSource, /providerMinuteCostUsd/);
   assert.match(ledgerMetricsSource, /deductedAtEnd/);
 
-  const resolveLedgerStart = server.indexOf('function resolveLedgerProviderCost(');
-  const resolveLedgerBlock = server.slice(resolveLedgerStart, resolveLedgerStart + 260);
-  assert.ok(resolveLedgerStart > 0);
-  assert.match(resolveLedgerBlock, /resolveProviderCostUsd/);
-  assert.doesNotMatch(resolveLedgerBlock, /Number\(raw\)/);
+  const resolveLedgerMatch = server.match(
+    /function resolveLedgerProviderCost\([\s\S]*?\n\}/
+  );
+  assert.ok(resolveLedgerMatch, 'resolveLedgerProviderCost must exist in server.js');
+  assert.match(resolveLedgerMatch[0], /resolveProviderCostUsd/);
+  assert.doesNotMatch(resolveLedgerMatch[0], /Number\(raw\)/);
 });
 
 test('admin UI and CSV export use provider cost fields', () => {

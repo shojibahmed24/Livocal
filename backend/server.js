@@ -13530,15 +13530,23 @@ wss.on('connection', (clientWs, req) => {
     const localPinnedId = activeCallId
       ? getCallProviderPin(activeCallId)
       : null;
-    if (localPinnedId) {
-      let effectivePinId = localPinnedId;
+    const validLocalPinId =
+      localPinnedId && getProvider(localPinnedId) ? localPinnedId : null;
+    const isRegisteredProvider = (id) => Boolean(getProvider(id));
+    if (localPinnedId && !validLocalPinId && activeCallId) {
+      clearCallProviderPin(activeCallId);
+    }
+    if (validLocalPinId) {
+      let effectivePinId = validLocalPinId;
       if (activeCallId && firestoreDb) {
         // Local cache may lag a pin already written by another instance;
         // first writer wins in Firestore so every instance converges.
         const sharedPinId = await reserveSharedCallProviderPin(
           firestoreDb,
           activeCallId,
-          localPinnedId
+          validLocalPinId,
+          Date.now(),
+          isRegisteredProvider
         );
         if (
           initGeneration !== translationInitGeneration ||
@@ -13597,7 +13605,9 @@ wss.on('connection', (clientWs, req) => {
           const effectiveId = await reserveSharedCallProviderPin(
             firestoreDb,
             activeCallId,
-            provider.id
+            provider.id,
+            Date.now(),
+            isRegisteredProvider
           );
           if (
             initGeneration !== translationInitGeneration ||
