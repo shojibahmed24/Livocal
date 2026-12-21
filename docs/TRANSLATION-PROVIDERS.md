@@ -27,8 +27,11 @@ the active realtime voice provider.
 
 ## Active provider resolution
 
-`resolveActiveProvider()` runs whenever a call needs a provider (with a 30 s
-Firestore setting cache and per-call provider pinning):
+`resolveActiveProvider()` runs whenever a call needs a provider. It reads
+`system_config/realtime_translation_provider` fresh from Firestore on every
+resolution (so an admin switch on one instance applies to new calls on every
+instance immediately) and pins each call's provider in a Firestore collection
+shared across relay instances:
 
 1. **Admin override** — Firestore
    `system_config/realtime_translation_provider` (`{ provider, updatedAt,
@@ -47,20 +50,25 @@ An unknown or unconfigured stored override logs a warning and falls through to
 the env default. API keys are never written to Firestore.
 
 A call pins the first provider it resolves for all sockets that belong to that
-call (callee join, reconnect, `swap_languages` re-init). The pin has a sliding
-2-hour TTL and is capped in memory. An admin switch applies to new calls;
-existing calls stay on their pinned provider. If the pinned provider does not
-support a pair (including after a mid-call language change), the relay sends
-`LANG_UNSUPPORTED` before any upstream session starts, so the call stays direct
-voice and is not billed.
+call (callee join, reconnect, `swap_languages` re-init, another relay instance
+or a restarted process). The shared pin lives at admin-only
+`call_provider_pins/{callId}` (`{ providerId, createdAtMs, expiresAtMs }`;
+`firestore.rules` denies all client read/write access) with a sliding 2-hour
+TTL. The in-memory pin map remains a fast local cache for the hot path; a
+reservation uses a Firestore transaction so the first writer wins even when two
+instances resolve different providers at the same time. An admin switch
+applies to new calls; existing calls stay on their pinned provider. If the
+pinned provider does not support a pair (including after a mid-call language
+change), the relay sends `LANG_UNSUPPORTED` before any upstream session starts,
+so the call stays direct voice and is not billed.
 
-**Single-instance assumption:** the 30 s provider-setting cache and the
-per-call provider pins are in-memory per relay process. Deployment assumes a
-single Render instance. Scaling to multiple instances requires a shared
-provider-setting store (so an admin switch applies everywhere within the cache
-window) and a persisted provider pin such as a provider field on the call
-document (so every instance pins/reconnects to the same provider); process
-restarts also drop active-call pins.
+Multi-instance behavior: the stored provider setting is read fresh per new call
+and call pins are shared in Firestore, so admin switches and provider pins stay
+consistent across relay instances. `getStoredProvider()` keeps its 30-second
+cache for other callers, while the local pin map stays a fast cache. Shared
+pins are cleaned on call end/finalize and expired pins are removed by a
+10-minute sweep; if Firestore is unavailable, resolution falls back to the
+local cache/registry behavior without failing the call.
 
 ## Layout
 
@@ -68,8 +76,9 @@ restarts also drop active-call pins.
 backend/services/translation/
   index.js                 registry imports, active provider resolution, capabilities
   registry.js              pure selection / validation / capability helpers
-  provider_setting.js      Firestore setting + 30 s cache
-  pinning.js               per-call provider pin store (2 h sliding TTL, capped)
+  provider_setting.js      Firestore setting (fresh read for call resolution, 30 s cache)
+  pinning.js               in-memory per-call provider pin cache (2 h sliding TTL, capped)
+  shared_pin.js            Firestore-backed shared per-call provider pins (Admin SDK only)
   app_languages.js         76 canonical app language codes
   languages.js             Gemini target-language map
   errors.js                provider error-code -> app allow-list mapping
@@ -161,16 +170,17 @@ configured), then open **Translation Provider**
   The active provider summary also shows the current probe state (for example
   `Probe: ready`, `Probe: configured`, `Probe: running` or `Probe: disabled`).
 - Saving validates that the selected provider is registered and configured,
-  writes `system_config/realtime_translation_provider`, invalidates the cache,
-  re-runs the boot probe, and logs a
-  `translation_provider_update` admin audit event.
+  writes `system_config/realtime_translation_provider`, invalidates the local
+  cache, re-runs the boot probe, and logs a
+  `translation_provider_update` admin audit event. Because new calls read the
+  setting fresh, the switch applies immediately on every relay instance.
 - **Use environment default** (`action=reset`) deletes the stored setting,
   invalidates the cache, re-runs the boot probe, and logs
   `translation_provider_reset`; resolution falls back to the
   `TRANSLATION_PROVIDER` env default.
 
-No server restart is needed. Active calls keep their pinned provider; the next
-new call uses the new provider.
+No server restart is needed. Active calls keep their pinned provider (shared in
+`call_provider_pins`); the next new call on any instance uses the new provider.
 
 ## Health and operations
 

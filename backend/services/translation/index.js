@@ -52,15 +52,21 @@ export function getProvider(id) {
  * Resolves the active provider for a new call session.
  *
  * Order: stored admin choice (when configured), env TRANSLATION_PROVIDER
- * (default Gemini), first configured provider, or none. A stored choice that
- * is unknown or no longer configured logs a warning and falls through.
+ * (default Gemini), first configured provider, or none. The stored setting is
+ * read fresh from Firestore on every resolution so an admin switch on one
+ * relay instance governs new calls on every instance immediately; other
+ * callers of getStoredProvider keep the short cache. A stored choice that is
+ * unknown or no longer configured logs a warning and falls through.
  */
 export async function resolveActiveProvider({
   db = null,
   fresh = false,
   env = process.env,
 } = {}) {
-  const storedProvider = await getStoredProvider(db, { fresh });
+  // `fresh` is accepted for backwards compatibility; resolution always reads
+  // the stored setting fresh so call-time switches apply across instances.
+  void fresh;
+  const storedProvider = await getStoredProvider(db, { fresh: true });
   const picked = pickActiveProvider({
     providers: PROVIDERS,
     storedId: storedProvider,

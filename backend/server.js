@@ -43,6 +43,12 @@ import {
   sweepCallProviderPins,
   validateProviderSelection,
 } from './services/translation/index.js';
+import {
+  clearSharedCallProviderPin,
+  getSharedCallProviderPin,
+  reserveSharedCallProviderPin,
+  sweepSharedCallProviderPins,
+} from './services/translation/shared_pin.js';
 import { preferIpv4Egress } from './services/translation/transport.js';
 import {
   SAME_LANGUAGE_DIRECT_MESSAGE,
@@ -12282,6 +12288,7 @@ const linkedCalleeSockets = new Map();
 function finalizeBillingSession(key) {
   if (!key) return;
   clearCallProviderPin(key);
+  void clearSharedCallProviderPin(firestoreDb, key);
   pendingCalleeSockets.delete(key);
   const linked = linkedCalleeSockets.get(key);
   if (!linked || linked.readyState !== WebSocket.OPEN) {
@@ -13032,6 +13039,10 @@ wss.on('connection', (clientWs, req) => {
           console.log(`[${clientId}] Forwarded call_ended to peer on ${sessionKey}`);
         }
         clearCallProviderPin(activeCallId || sessionKey);
+        void clearSharedCallProviderPin(
+          firestoreDb,
+          activeCallId || sessionKey
+        );
         finalizeBillingSession(sessionKey);
         cleanup(1000);
         try {
@@ -13516,12 +13527,53 @@ wss.on('connection', (clientWs, req) => {
 
     let provider = null;
     let providerSource = null;
-    if (activeCallId) {
-      const pinnedId = getCallProviderPin(activeCallId);
-      if (pinnedId) {
-        const pinnedProvider = getProvider(pinnedId);
-        if (pinnedProvider) {
-          provider = pinnedProvider;
+    const localPinnedId = activeCallId
+      ? getCallProviderPin(activeCallId)
+      : null;
+    if (localPinnedId) {
+      let effectivePinId = localPinnedId;
+      if (activeCallId && firestoreDb) {
+        // Local cache may lag a pin already written by another instance;
+        // first writer wins in Firestore so every instance converges.
+        const sharedPinId = await reserveSharedCallProviderPin(
+          firestoreDb,
+          activeCallId,
+          localPinnedId
+        );
+        if (
+          initGeneration !== translationInitGeneration ||
+          isClosing ||
+          clientWs.readyState !== WebSocket.OPEN
+        ) {
+          return;
+        }
+        if (sharedPinId) effectivePinId = sharedPinId;
+        clearCallProviderPin(activeCallId);
+        pinCallProvider(activeCallId, effectivePinId);
+      }
+      const pinnedProvider = getProvider(effectivePinId);
+      if (pinnedProvider) {
+        provider = pinnedProvider;
+        providerSource = 'pinned';
+      }
+    } else if (activeCallId && firestoreDb) {
+      // No local cache yet (other instance or restart): read the shared pin.
+      const sharedPinId = await getSharedCallProviderPin(
+        firestoreDb,
+        activeCallId
+      );
+      if (
+        initGeneration !== translationInitGeneration ||
+        isClosing ||
+        clientWs.readyState !== WebSocket.OPEN
+      ) {
+        return;
+      }
+      if (sharedPinId) {
+        const sharedProvider = getProvider(sharedPinId);
+        if (sharedProvider) {
+          pinCallProvider(activeCallId, sharedProvider.id);
+          provider = sharedProvider;
           providerSource = 'pinned';
         }
       }
@@ -13539,15 +13591,41 @@ wss.on('connection', (clientWs, req) => {
       providerSource = resolved.source;
       if (activeCallId && provider) {
         // Concurrent first setups for the same call can resolve different
-        // providers while an admin switch lands. Honor the winning pin so
-        // both legs of the call use the same provider.
-        const effectiveId = pinCallProvider(activeCallId, provider.id);
-        const effectiveProvider = getProvider(effectiveId);
-        if (effectiveProvider) {
-          if (effectiveProvider.id !== provider.id) {
-            providerSource = 'pinned';
+        // providers while an admin switch lands. Reserve the shared pin and
+        // honor the winning provider so every leg and instance agrees.
+        if (firestoreDb) {
+          const effectiveId = await reserveSharedCallProviderPin(
+            firestoreDb,
+            activeCallId,
+            provider.id
+          );
+          if (
+            initGeneration !== translationInitGeneration ||
+            isClosing ||
+            clientWs.readyState !== WebSocket.OPEN
+          ) {
+            return;
           }
-          provider = effectiveProvider;
+          if (effectiveId) {
+            clearCallProviderPin(activeCallId);
+            pinCallProvider(activeCallId, effectiveId);
+          }
+          const effectiveProvider = getProvider(effectiveId);
+          if (effectiveProvider) {
+            if (effectiveProvider.id !== provider.id) {
+              providerSource = 'pinned';
+            }
+            provider = effectiveProvider;
+          }
+        } else {
+          const effectiveId = pinCallProvider(activeCallId, provider.id);
+          const effectiveProvider = getProvider(effectiveId);
+          if (effectiveProvider) {
+            if (effectiveProvider.id !== provider.id) {
+              providerSource = 'pinned';
+            }
+            provider = effectiveProvider;
+          }
         }
       }
     }
@@ -13858,6 +13936,9 @@ setInterval(() => {
 // Drop expired per-call provider pins left behind by abandoned ringing calls.
 setInterval(() => {
   sweepCallProviderPins();
+  if (firestoreDb) {
+    void sweepSharedCallProviderPins(firestoreDb);
+  }
 }, 10 * 60 * 1000).unref?.();
 
 async function runBookingReminderJob() {

@@ -376,6 +376,12 @@ service cloud.firestore {
       }
     }
 
+    // Shared per-call translation provider pins (Admin SDK relay only).
+    // Clients must never read or write provider pins.
+    match /call_provider_pins/{callId} {
+      allow read, write: if false;
+    }
+
     // 4. FCM Push Notification Registration Tokens (Owner only, server accesses via Admin SDK)
     match /fcmTokens/{userId} {
       allow read, write: if isAuthenticated() && request.auth.uid == userId;

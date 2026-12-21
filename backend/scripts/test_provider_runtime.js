@@ -8,6 +8,7 @@
  * Run: node scripts/test_provider_runtime.js
  */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 import { APP_LANGUAGE_CODES } from '../services/translation/app_languages.js';
 import { sanitizeLogText } from '../services/translation/log_safety.js';
@@ -441,8 +442,9 @@ assert.deepEqual(providerCapabilities(null), { provider: null, languages: [] });
   assertIsoTimestamp(caps.updatedAt, 'capabilities.updatedAt');
 }
 
-// Admin saves invalidate the cache so switches apply immediately; external
-// Firestore writes need invalidateProviderCache().
+// resolveActiveProvider reads the stored setting fresh on every resolution so
+// an admin switch on one instance governs new calls on every instance
+// immediately; getStoredProvider keeps its 30 s cache for other callers.
 {
   invalidateProviderCache();
   const db = createFakeDb();
@@ -458,14 +460,42 @@ assert.deepEqual(providerCapabilities(null), { provider: null, languages: [] });
   assert.equal(switched.source, 'admin');
   assert.equal(switched.storedProvider, 'palabra');
 
+  // Cross-instance external write: getStoredProvider keeps serving its cache
+  // while resolveActiveProvider reflects the Firestore change without any
+  // explicit invalidation.
+  assert.equal(await getStoredProvider(db, { fresh: true }), 'palabra');
   storedDoc(db).provider = 'gemini';
-  const cached = await resolveActiveProvider({ db, env });
-  assert.equal(cached.provider, PROVIDERS[1]);
+  assert.equal(
+    await getStoredProvider(db),
+    'palabra',
+    'getStoredProvider cache semantics must stay unchanged'
+  );
+  const fresh = await resolveActiveProvider({ db, env });
+  assert.equal(fresh.provider, PROVIDERS[0]);
+  assert.equal(fresh.source, 'admin');
+  assert.equal(fresh.storedProvider, 'gemini');
+  assert.equal(await getStoredProvider(db, { fresh: true }), 'gemini');
   invalidateProviderCache();
-  const invalidated = await resolveActiveProvider({ db, env });
-  assert.equal(invalidated.provider, PROVIDERS[0]);
-  assert.equal(invalidated.source, 'admin');
-  assert.equal(invalidated.storedProvider, 'gemini');
+  assert.equal(await getStoredProvider(db), 'gemini');
+}
+
+// Static guard: resolveActiveProvider always requests a fresh stored read.
+{
+  const indexSource = fs.readFileSync(
+    new URL('../services/translation/index.js', import.meta.url),
+    'utf8'
+  );
+  const resolveBlock = (
+    indexSource.match(
+      /export async function resolveActiveProvider\([\s\S]*?\r?\n\}\r?\n/
+    ) || ['']
+  )[0];
+  assert.ok(resolveBlock, 'resolveActiveProvider must exist in index.js');
+  assert.match(
+    resolveBlock,
+    /getStoredProvider\(db,\s*\{\s*fresh:\s*true\s*\}\)/,
+    'resolveActiveProvider must read the stored provider fresh'
+  );
 }
 
 // --- validateProviderSelection wrapper ---

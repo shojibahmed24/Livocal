@@ -315,6 +315,30 @@ assert.ok(
 assert.match(relaySource, /clearCallProviderPin\(key\)/);
 assert.match(relaySource, /sweepCallProviderPins\(\)/);
 
+// Shared Firestore pins across relay instances: local map remains the fast
+// cache, every call leg reserves/reads/clears the shared pin and expired docs
+// are swept on the existing 10-minute interval.
+assert.match(
+  relaySource,
+  /import \{\s*clearSharedCallProviderPin,\s*getSharedCallProviderPin,\s*reserveSharedCallProviderPin,\s*sweepSharedCallProviderPins,?\s*\} from '\.\/services\/translation\/shared_pin\.js';/,
+  'server must import the shared pin helpers'
+);
+assert.match(
+  relaySource,
+  /function finalizeBillingSession\(key\) \{[\s\S]{0,180}clearCallProviderPin\(key\);\s*void clearSharedCallProviderPin\(firestoreDb, key\);/,
+  'finalizeBillingSession must clear the shared pin fire-and-forget'
+);
+assert.match(
+  relaySource,
+  /clearCallProviderPin\(activeCallId \|\| sessionKey\);\s*void clearSharedCallProviderPin\(\s*firestoreDb,\s*activeCallId \|\| sessionKey\s*\);/,
+  'call_ended/hangup must clear the shared pin fire-and-forget'
+);
+assert.match(
+  relaySource,
+  /sweepCallProviderPins\(\);[\s\S]{0,140}if \(firestoreDb\) \{\s*void sweepSharedCallProviderPins\(firestoreDb\);\s*\}/,
+  'pin sweep interval must also sweep shared pins when Firestore is ready'
+);
+
 // Per-provider billing: the winning provider is tracked per connection,
 // stamped on the call doc and passed into billing rates. Cleanup resets it.
 assert.match(relaySource, /let activeTranslationProviderId = null;/);
@@ -357,6 +381,8 @@ assert.ok(
 );
 for (const needle of [
   'getCallProviderPin(activeCallId)',
+  'getSharedCallProviderPin(',
+  'reserveSharedCallProviderPin(',
   'resolveActiveProvider(',
   'pinCallProvider(',
   'providerForPair(',
@@ -369,6 +395,31 @@ for (const needle of [
     `same-language guard must appear before ${needle}`
   );
 }
+assert.match(
+  initBlock,
+  /if \(localPinnedId\) \{[\s\S]{0,480}reserveSharedCallProviderPin\(\s*firestoreDb,\s*activeCallId,\s*localPinnedId\s*\)/,
+  'local pin cache must be reserved in the shared store (first writer wins)'
+);
+assert.match(
+  initBlock,
+  /else if \(activeCallId && firestoreDb\) \{[\s\S]{0,220}getSharedCallProviderPin\(\s*firestoreDb,\s*activeCallId\s*\)/,
+  'missing local pin must read the shared pin'
+);
+assert.match(
+  initBlock,
+  /reserveSharedCallProviderPin\(\s*firestoreDb,\s*activeCallId,\s*provider\.id\s*\)/,
+  'new call provider resolution must reserve the shared pin'
+);
+assert.match(
+  initBlock,
+  /clearCallProviderPin\(activeCallId\);\s*pinCallProvider\(activeCallId, effectivePinId\);/,
+  'shared effective pin must update the local mirror'
+);
+assert.match(
+  initBlock,
+  /clearCallProviderPin\(activeCallId\);\s*pinCallProvider\(activeCallId, effectiveId\);/,
+  'new call shared effective pin must update the local mirror'
+);
 assert.match(
   initBlock,
   /type: 'error',\s*code: 'LANG_UNSUPPORTED',\s*message: SAME_LANGUAGE_DIRECT_MESSAGE/
@@ -428,6 +479,35 @@ assert.match(
   /if \([\s\S]{0,120}initGeneration !== translationInitGeneration[\s\S]{0,80}isClosing[\s\S]{0,100}clientWs\.readyState !== WebSocket\.OPEN/,
   'provider lookup await must re-check generation, closing and socket state'
 );
+function assertStaleGuardAfterSharedAwait(pattern, label, expectedCount) {
+  const matches = [...initBlock.matchAll(pattern)];
+  assert.equal(
+    matches.length,
+    expectedCount,
+    `expected ${expectedCount} ${label} await(s) in initTranslationSession`
+  );
+  for (const match of matches) {
+    const after = initBlock.slice(
+      match.index + match[0].length,
+      match.index + match[0].length + 520
+    );
+    assert.match(
+      after,
+      /initGeneration !== translationInitGeneration[\s\S]{0,80}isClosing[\s\S]{0,120}clientWs\.readyState !== WebSocket\.OPEN/,
+      `${label} await must re-check generation, closing and socket state`
+    );
+  }
+}
+assertStaleGuardAfterSharedAwait(
+  /await reserveSharedCallProviderPin\(/g,
+  'shared pin reserve',
+  2
+);
+assertStaleGuardAfterSharedAwait(
+  /await getSharedCallProviderPin\(/g,
+  'shared pin read',
+  1
+);
 assert.match(
   relaySource,
   /const session = provider\.createSession\(/,
@@ -449,8 +529,40 @@ assert.match(
   /await session\.start\(\);[\s\S]{0,300}initGeneration !== translationInitGeneration[\s\S]{0,120}isClosing/,
   'post-start await must re-check generation and closing'
 );
+const rulesSource = fs.readFileSync(
+  new URL('../../firestore.rules', import.meta.url),
+  'utf8'
+);
+const sharedPinRuleBlock = (
+  rulesSource.match(
+    /^    match \/call_provider_pins\/\{callId\} \{[\s\S]*?^    \}/m
+  ) || ['']
+)[0];
+assert.ok(
+  sharedPinRuleBlock,
+  'call_provider_pins must have a top-level rules match block'
+);
+assert.match(
+  sharedPinRuleBlock,
+  /allow read, write: if false;/,
+  'call_provider_pins must deny all client read/write access'
+);
 const packageJson = JSON.parse(
   fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+);
+assert.equal(
+  packageJson.scripts?.['test:shared-pins'],
+  'node scripts/test_shared_pins.js',
+  'package.json must expose test:shared-pins'
+);
+const ciWorkflow = fs.readFileSync(
+  new URL('../../.github/workflows/flutter_ci.yml', import.meta.url),
+  'utf8'
+);
+assert.match(
+  ciWorkflow,
+  /^\s*node scripts\/test_shared_pins\.js\s*$/m,
+  'CI must run the shared pin checks'
 );
 assert.equal(
   Object.prototype.hasOwnProperty.call(

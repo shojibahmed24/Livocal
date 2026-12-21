@@ -41,6 +41,7 @@
     "test:soniox-languages": "node scripts/test_soniox_languages.js",
     "test:soniox-provider": "node scripts/test_soniox_provider.js",
     "test:runtime": "node scripts/test_provider_runtime.js",
+    "test:shared-pins": "node scripts/test_shared_pins.js",
     "test:ipv4": "node scripts/test_gemini_ipv4.js",
     "test:probe": "node scripts/test_gemini_probe.js",
     "test:routing": "node scripts/test_translation_routing.js",

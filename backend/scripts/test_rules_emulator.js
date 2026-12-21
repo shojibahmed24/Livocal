@@ -197,5 +197,16 @@ await assertFails(
 // 8. Reset tokens are server-only.
 await assertFails(getDoc(doc(anon(), 'password_resets', 'token')));
 
+// 9. Shared per-call provider pins are Admin SDK only (relay writes them).
+await assertFails(getDoc(doc(alice(), 'call_provider_pins', 'p1')));
+await assertFails(
+  setDoc(doc(alice(), 'call_provider_pins', 'p1'), {
+    providerId: 'gemini',
+    createdAtMs: 1,
+    expiresAtMs: 2,
+  })
+);
+await assertFails(getDoc(doc(anon(), 'call_provider_pins', 'p1')));
+
 await testEnv.cleanup();
 console.log('Firestore rules emulator checks: PASS');
