@@ -3,6 +3,7 @@ let activeWalletsList = [];
     let currentP2PFilter = 'all';
     let adminAuthStopped = false;
     let adminTableLimit = 100;
+    const providerNames = { gemini: 'Gemini', palabra: 'Palabra', soniox: 'Soniox' };
 
     function escapeHtml(str) {
       if (str === null || str === undefined) return '';
@@ -538,7 +539,6 @@ let activeWalletsList = [];
         const callerStr = r.callerId ? r.callerId.substring(0, 10) : '-';
         const calleeStr = r.calleeId ? r.calleeId.substring(0, 10) : '-';
         const providerId = String(r.translationProvider || 'gemini').toLowerCase();
-        const providerNames = { gemini: 'Gemini', palabra: 'Palabra', soniox: 'Soniox' };
         const providerLabel = providerNames[providerId] || providerId;
         const providerCostUsd = Number(r.providerCostUsd ?? r.geminiCostUsd) || 0;
 
@@ -2075,7 +2075,6 @@ let activeWalletsList = [];
             var h = await res.json();
             var translation = h.translation || {};
             var providers = Array.isArray(translation.providers) ? translation.providers : [];
-            var providerNames = { gemini: 'Gemini', palabra: 'Palabra', soniox: 'Soniox' };
             var probe = translation.probe || {};
             var probeState = probe.state ? String(probe.state) : '—';
             var probeTone = probeState === 'ready' || probeState === 'configured'

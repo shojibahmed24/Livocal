@@ -127,6 +127,31 @@ await assertFails(getDoc(doc(carol(), 'calls', 'c1')));
 await assertSucceeds(
   updateDoc(doc(alice(), 'calls', 'c1'), { status: 'connected' })
 );
+// Clients cannot create calls with server-billing fields or arbitrary keys.
+await assertFails(
+  setDoc(doc(alice(), 'calls', 'c_extra_cost'), {
+    callerId: 'alice',
+    calleeId: 'bob',
+    status: 'ringing',
+    providerCostUsd: 0,
+  })
+);
+await assertFails(
+  setDoc(doc(alice(), 'calls', 'c_extra_provider'), {
+    callerId: 'alice',
+    calleeId: 'bob',
+    status: 'ringing',
+    translationProvider: 'gemini',
+  })
+);
+await assertFails(
+  setDoc(doc(alice(), 'calls', 'c_extra_field'), {
+    callerId: 'alice',
+    calleeId: 'bob',
+    status: 'ringing',
+    arbitraryField: true,
+  })
+);
 
 // 5. Reports: a user may create one but never read the queue.
 await assertSucceeds(

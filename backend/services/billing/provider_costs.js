@@ -34,3 +34,29 @@ export function providerMinuteCostUsd(providerId, env = process.env) {
   }
   return PROVIDER_COST_DEFAULTS[provider];
 }
+
+/**
+ * Parses a stored per-row USD cost. Returns null when the raw value is not a
+ * finite non-negative number so callers can apply their own fallback.
+ */
+export function parseProviderCostUsd(raw) {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== 'number' && typeof raw !== 'string') return null;
+  if (typeof raw === 'string' && raw.trim() === '') return null;
+  const parsed = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return parsed;
+}
+
+/**
+ * Resolves a stored USD cost override, falling back to the per-provider
+ * minute rate when the raw value is missing or invalid.
+ */
+export function resolveProviderCostUsd(
+  raw,
+  providerId = 'gemini',
+  env = process.env
+) {
+  const parsed = parseProviderCostUsd(raw);
+  return parsed !== null ? parsed : providerMinuteCostUsd(providerId, env);
+}

@@ -177,6 +177,25 @@ const audioFrames = (connection) =>
   assert.equal(palabraProvider.isConfigured({}), false);
 }
 
+// --- Missing key reports generic unavailability without connecting ---
+{
+  const { calls, callbacks } = createCallbacks();
+  const session = palabraProvider.createSession({
+    fromLang: { code: 'hi' },
+    toLang: { code: 'en' },
+    callbacks,
+    env: {},
+  });
+  await session.start();
+  assert.equal(session.ws, null);
+  assert.equal(calls.errors.length, 1);
+  assert.deepEqual(calls.errors[0], {
+    code: 'TRANSLATION_UNAVAILABLE',
+    message: 'Translation is not available right now.',
+  });
+  assert.equal(session.closed, true);
+}
+
 // --- Probe (no network handshake) ---
 {
   const noKey = await palabraProvider.probe({ env: {} });

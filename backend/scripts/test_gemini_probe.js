@@ -99,6 +99,10 @@ assert.ok(
   'probe catch path must only overwrite the current generation'
 );
 assert.ok(
+  catchGuard < probeBlock.indexOf("console.warn('[TranslationProbe] failed:'", catchIndex),
+  'superseded probe failures must return before logging a stale warning'
+);
+assert.ok(
   (probeBlock.match(
     /if \(generation !== translationProbeGeneration\) return null;/g
   ) || []).length >= 3,

@@ -5,10 +5,9 @@ import {
   shouldReconcile,
   sumBilledMinutes,
 } from './reconcile.js';
-import {
-  normalizeProviderId,
-  providerMinuteCostUsd,
-} from './provider_costs.js';
+import { normalizeProviderId } from './provider_costs.js';
+import { normalizePacks } from './packs.js';
+import { billingRatesFromPacks } from './rates.js';
 
 function parseMs(value) {
   if (value == null) return 0;
@@ -104,21 +103,39 @@ export async function finalizeCallBilling({
       callData?.isTranslatedCall === true;
     const billCallerId = String(callData?.callerId || callerUid);
     const callerOwnsBilling = String(callData?.callerId || '') === callerUid;
-    const translationProvider = normalizeProviderId(
-      callData?.translationProvider || 'gemini'
-    );
-    // Pricing comes only from server-side env/default provider rates; the
-    // client-writable call document must never override cost accounting.
-    const minuteCostUsd = providerMinuteCostUsd(translationProvider);
 
     const billedSnap = await firestore
       .collection('call_billing_records')
       .where('callId', '==', callId)
       .get();
-    const alreadyBilled = sumBilledMinutes(
-      billedSnap.docs.map((doc) => doc.data() || {})
-    );
+    const billedRows = billedSnap.docs.map((doc) => doc.data() || {});
+    const alreadyBilled = sumBilledMinutes(billedRows);
     let finalBilledMinutes = alreadyBilled;
+
+    // Provider identity is server-derived: prefer the call doc stamped by the
+    // relay, then fall back to the first ledger row that recorded a provider.
+    // The client-writable call document must never override cost accounting.
+    const firstLedgerRowWithTranslationProvider = billedRows.find(
+      (row) => row?.translationProvider
+    )?.translationProvider;
+    const translationProvider = normalizeProviderId(
+      callData?.translationProvider ||
+        firstLedgerRowWithTranslationProvider ||
+        'gemini'
+    );
+
+    let packs = null;
+    try {
+      const packsSnap = await firestore
+        .collection('system_config')
+        .doc('minute_packs')
+        .get();
+      const packsData = packsSnap?.exists ? packsSnap.data() : null;
+      packs = normalizePacks(packsData?.packs ?? null);
+    } catch (_) {
+      packs = null;
+    }
+    const rates = billingRatesFromPacks(packs, translationProvider);
 
     if (
       shouldReconcile({
@@ -163,9 +180,10 @@ export async function finalizeCallBilling({
             }
             const deducted = unbilled - toDeduct;
             if (deducted <= 0) return 0;
-            const endProviderCostUsd = deducted * minuteCostUsd;
-            const endRetailBdt = deducted * 20.0;
-            const endCostBdt = endProviderCostUsd * 120.0;
+            const endProviderCostUsd = deducted * rates.providerCostUsd;
+            const endRetailBdt = deducted * rates.bdtPerMinute;
+            const endCostBdt =
+              deducted * rates.providerCostUsd * rates.exchangeRate;
             const endNetProfitBdt = endRetailBdt - endCostBdt;
 
             t.update(walletRef, {
@@ -228,11 +246,13 @@ export async function finalizeCallBilling({
     }
 
     const providerCostUsd = translatedCall
-      ? finalBilledMinutes * minuteCostUsd
+      ? finalBilledMinutes * rates.providerCostUsd
       : 0;
-    const retailBdt = translatedCall ? finalBilledMinutes * 20.0 : 0;
+    const retailBdt = translatedCall
+      ? finalBilledMinutes * rates.bdtPerMinute
+      : 0;
     const netProfitBdt = translatedCall
-      ? retailBdt - providerCostUsd * 120.0
+      ? retailBdt - providerCostUsd * rates.exchangeRate
       : 0;
 
     await summaryRef.set(

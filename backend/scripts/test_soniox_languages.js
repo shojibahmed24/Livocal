@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   APP_LANGUAGE_CODES,
   isSameLanguageFamily,
+  normaliseLanguageFamilyBase,
 } from '../services/translation/app_languages.js';
 import {
   SONIOX_LANGUAGES,
@@ -169,6 +170,21 @@ for (const [a, b] of [
   );
 }
 assert.equal(isSameLanguageFamily(undefined, 'bn'), false);
+
+// --- normaliseLanguageFamilyBase ---
+assert.equal(normaliseLanguageFamilyBase(' bn-IN '), 'bn');
+assert.equal(normaliseLanguageFamilyBase('zh_CN'), 'zh');
+assert.equal(normaliseLanguageFamilyBase('fil-PH'), 'tl');
+assert.equal(normaliseLanguageFamilyBase('nb'), 'no');
+assert.equal(normaliseLanguageFamilyBase('iw'), 'he');
+assert.equal(normaliseLanguageFamilyBase('in'), 'id');
+assert.equal(normaliseLanguageFamilyBase('jw'), 'jv');
+assert.equal(normaliseLanguageFamilyBase('mo'), 'ro');
+assert.equal(normaliseLanguageFamilyBase('mo-RO'), 'ro');
+assert.equal(normaliseLanguageFamilyBase(''), '');
+assert.equal(normaliseLanguageFamilyBase('   '), '');
+assert.equal(normaliseLanguageFamilyBase(null), '');
+assert.equal(normaliseLanguageFamilyBase(undefined), '');
 
 console.log(
   `OK: ${SONIOX_SUPPORTED_CODES.length} Soniox languages, same-language family helper verified.`

@@ -28,7 +28,7 @@ const LANGUAGE_FAMILY_ALIASES = {
   mo: 'ro',
 };
 
-function languageFamilyBase(code) {
+export function normaliseLanguageFamilyBase(code) {
   if (typeof code !== 'string') return '';
   const base = code.trim().toLowerCase().replace(/_/g, '-').split('-')[0];
   if (!base) return '';
@@ -42,8 +42,8 @@ function languageFamilyBase(code) {
  * family (e.g. `bn`/`bn-IN`, `tl`/`fil`, `he`/`iw`).
  */
 export function isSameLanguageFamily(codeA, codeB) {
-  const baseA = languageFamilyBase(codeA);
-  const baseB = languageFamilyBase(codeB);
+  const baseA = normaliseLanguageFamilyBase(codeA);
+  const baseB = normaliseLanguageFamilyBase(codeB);
   if (!baseA || !baseB) return false;
   return baseA === baseB;
 }

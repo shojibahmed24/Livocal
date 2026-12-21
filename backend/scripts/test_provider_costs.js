@@ -9,7 +9,13 @@ import {
   PROVIDER_COST_DEFAULTS,
   normalizeProviderId,
   providerMinuteCostUsd,
+  resolveProviderCostUsd,
 } from '../services/billing/provider_costs.js';
+import {
+  billingRatesFromPacks,
+  exchangeRateFromEnv,
+} from '../services/billing/rates.js';
+import { summarizeLedgerRows } from '../services/billing/ledger_metrics.js';
 import { buildExport } from '../services/admin/export.js';
 
 let passed = 0;
@@ -17,6 +23,13 @@ function test(name, fn) {
   fn();
   passed += 1;
   console.log(`ok ${passed} - ${name}`);
+}
+
+function assertClose(actual, expected, message) {
+  assert.ok(
+    Number.isFinite(actual) && Math.abs(actual - expected) < 1e-9,
+    `${message || 'value'}: expected ${expected}, got ${actual}`
+  );
 }
 
 test('provider cost defaults match the billing contract', () => {
@@ -100,29 +113,257 @@ test('providerMinuteCostUsd reads process.env by default', () => {
   }
 });
 
+test('resolveProviderCostUsd accepts valid row costs and falls back per provider', () => {
+  assert.equal(resolveProviderCostUsd(0, 'soniox', {}), 0);
+  assert.equal(resolveProviderCostUsd('0', 'soniox', {}), 0);
+  assert.equal(resolveProviderCostUsd(0.05, 'gemini', {}), 0.05);
+  assert.equal(resolveProviderCostUsd('0.03', 'palabra', {}), 0.03);
+  assert.equal(resolveProviderCostUsd(0, 'gemini', { GEMINI_MINUTE_COST_USD: '0.09' }), 0);
+  for (const bad of [
+    -0.01,
+    -1,
+    '',
+    '   ',
+    null,
+    undefined,
+    'abc',
+    'NaN',
+    'Infinity',
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    {},
+    [],
+    true,
+  ]) {
+    assert.equal(
+      resolveProviderCostUsd(bad, 'palabra', {}),
+      0.08,
+      `invalid raw cost ${String(bad)} must fall back to provider rate`
+    );
+  }
+  assert.equal(
+    resolveProviderCostUsd(null, 'soniox', { SONIOX_MINUTE_COST_USD: '0.02' }),
+    0.02
+  );
+  assert.equal(
+    resolveProviderCostUsd(-1, 'gemini', { GEMINI_MINUTE_COST_USD: '0' }),
+    0
+  );
+});
+
+test('exchangeRateFromEnv requires a finite positive rate', () => {
+  assert.equal(exchangeRateFromEnv({}), 120);
+  assert.equal(exchangeRateFromEnv({ USD_BDT_RATE: '125' }), 125);
+  assert.equal(exchangeRateFromEnv({ USD_BDT_RATE: 130 }), 130);
+  assert.equal(exchangeRateFromEnv({ USD_BDT_RATE: ' 118.5 ' }), 118.5);
+  for (const bad of ['', '   ', '0', 0, '-5', 'abc', 'NaN', 'Infinity', null, undefined]) {
+    assert.equal(
+      exchangeRateFromEnv({ USD_BDT_RATE: bad }),
+      120,
+      `invalid USD_BDT_RATE ${String(bad)} must fall back to 120`
+    );
+  }
+});
+
+test('billingRatesFromPacks derives rates from starter pack, provider and env', () => {
+  const defaults = billingRatesFromPacks(null, 'gemini', {});
+  assert.equal(defaults.bdtPerMinute, 20);
+  assert.equal(defaults.usdtPerMinute, 1);
+  assert.equal(defaults.exchangeRate, 120);
+  assert.equal(defaults.translationProvider, 'gemini');
+  assert.equal(defaults.providerCostUsd, 0.035);
+  assert.equal(defaults.geminiCostUsd, 0.035);
+  assert.equal(defaults.costBdt, 4.2);
+
+  const custom = billingRatesFromPacks(
+    { starter_60: { baseMinutes: 50, priceBdt: 999, priceUsdt: 9 } },
+    ' SONIOX ',
+    { USD_BDT_RATE: '110', SONIOX_MINUTE_COST_USD: '0.02' }
+  );
+  assert.equal(custom.bdtPerMinute, 999 / 50);
+  assert.equal(custom.usdtPerMinute, 9 / 50);
+  assert.equal(custom.exchangeRate, 110);
+  assert.equal(custom.translationProvider, 'soniox');
+  assert.equal(custom.providerCostUsd, 0.02);
+  assert.equal(custom.geminiCostUsd, 0.02);
+  assertClose(custom.costBdt, 2.2, 'custom costBdt');
+
+  const firstPack = billingRatesFromPacks(
+    { pro_180: { baseMinutes: 180, priceBdt: 3600, priceUsdt: 18 } },
+    'palabra',
+    {}
+  );
+  assert.equal(firstPack.bdtPerMinute, 20);
+  assert.equal(firstPack.providerCostUsd, 0.08);
+
+  const missingPrices = billingRatesFromPacks(
+    { starter_60: { baseMinutes: 0, priceBdt: 0, priceUsdt: 0 } },
+    'gemini',
+    {}
+  );
+  assert.equal(missingPrices.bdtPerMinute, 20);
+  assert.equal(missingPrices.usdtPerMinute, 1);
+});
+
+test('summarizeLedgerRows handles per-minute rows, end rows and legacy fallbacks', () => {
+  const rates = billingRatesFromPacks(null, 'gemini', {});
+  const rows = [
+    {
+      timestamp: '2026-12-21T10:00:00.000Z',
+      translationProvider: 'soniox',
+      providerCostUsd: 0.03,
+      geminiCostUsd: 0.03,
+      retailBdt: 20,
+    },
+    { timestamp: 1000 },
+    {
+      timestamp: '2026-12-21T11:00:00.000Z',
+      translationProvider: 'palabra',
+      deductedAtEnd: 3,
+      providerCostUsd: 0.2,
+      retailBdt: 60,
+    },
+    {
+      timestamp: '2026-12-21T12:00:00.000Z',
+      translationProvider: 'soniox',
+      deductedAtEnd: 2,
+    },
+  ];
+  const summary = summarizeLedgerRows(rows, { rates });
+  assert.equal(summary.totalBilledMinutes, 7);
+  assert.equal(summary.totalRetailBdt, 140);
+  assertClose(
+    summary.totalProviderCostUsd,
+    0.03 + 0.035 + 0.2 + 0.06,
+    'totalProviderCostUsd'
+  );
+  assertClose(summary.costByProvider.gemini, 0.035, 'gemini cost');
+  assertClose(summary.costByProvider.palabra, 0.2, 'palabra cost');
+  assertClose(summary.costByProvider.soniox, 0.09, 'soniox cost');
+
+  // Invalid deductedAtEnd values count as a single minute; legacy retailRateBdt
+  // is used as the row total.
+  const oddRows = [
+    { deductedAtEnd: 0, retailRateBdt: 25, providerCostUsd: 0.01 },
+    { deductedAtEnd: -2, translationProvider: 'soniox' },
+    { deductedAtEnd: 1.5, translationProvider: 'palabra' },
+    { deductedAtEnd: '3' },
+  ];
+  const odd = summarizeLedgerRows(oddRows, { rates });
+  assert.equal(odd.totalBilledMinutes, 4);
+  assertClose(odd.totalRetailBdt, 25 + 20 + 20 + 20, 'odd retail');
+  assertClose(
+    odd.totalProviderCostUsd,
+    0.01 + 0.03 + 0.08 + 0.035,
+    'odd provider cost'
+  );
+});
+
+test('summarizeLedgerRows applies custom exchange rate, provider costs and cutoff', () => {
+  const key = 'SONIOX_MINUTE_COST_USD';
+  const previous = process.env[key];
+  process.env[key] = '0.05';
+  try {
+    const rates = billingRatesFromPacks(
+      { starter_60: { baseMinutes: 50, priceBdt: 1500, priceUsdt: 15 } },
+      'gemini',
+      { USD_BDT_RATE: '100' }
+    );
+    assert.equal(rates.bdtPerMinute, 30);
+    assert.equal(rates.exchangeRate, 100);
+
+    const rows = [
+      {
+        timestamp: '2026-12-20T10:00:00.000Z',
+        translationProvider: 'soniox',
+        retailBdt: 30,
+        providerCostUsd: 0.05,
+      },
+      {
+        timestamp: '2026-12-21T10:00:00.000Z',
+        translationProvider: 'soniox',
+        deductedAtEnd: 2,
+        providerCostUsd: 0.5,
+        retailBdt: 60,
+      },
+      {
+        timestamp: '2026-12-21T11:00:00.000Z',
+        translationProvider: 'soniox',
+        deductedAtEnd: 2,
+      },
+    ];
+    const cutoff = Date.parse('2026-12-21T00:00:00.000Z');
+    const summary = summarizeLedgerRows(rows, { rates, cutoffMs: cutoff });
+    assert.equal(summary.totalBilledMinutes, 4);
+    assert.equal(summary.totalRetailBdt, 120);
+    assertClose(summary.totalProviderCostUsd, 0.6, 'custom provider total');
+    assertClose(summary.costByProvider.soniox, 0.6, 'custom soniox cost');
+    assertClose(summary.costByProvider.gemini, 0, 'untouched gemini cost');
+
+    const all = summarizeLedgerRows(rows, { rates });
+    assert.equal(all.totalBilledMinutes, 5);
+    assert.equal(all.totalRetailBdt, 150);
+    assertClose(all.totalProviderCostUsd, 0.05 + 0.5 + 0.1, 'all provider cost');
+
+    const customTime = summarizeLedgerRows(
+      [{ timestamp: { ms: 100 }, retailBdt: 10, providerCostUsd: 0 }],
+      { rates: { ...rates, bdtPerMinute: 20 }, cutoffMs: 200, toMillis: (v) => v?.ms ?? 0 }
+    );
+    assert.equal(customTime.totalBilledMinutes, 0);
+    assert.equal(customTime.totalRetailBdt, 0);
+  } finally {
+    if (previous === undefined) delete process.env[key];
+    else process.env[key] = previous;
+  }
+});
+
 test('server billing rates, WS provider tracking and ledger writes are wired', () => {
   const server = fs.readFileSync(
     new URL('../server.js', import.meta.url),
     'utf8'
   );
-  assert.match(
-    server,
-    /import \{[^}]*normalizeProviderId[^}]*providerMinuteCostUsd[^}]*\} from '\.\/services\/billing\/provider_costs\.js';/,
+  const importsFrom = (source, modulePath) => {
+    const escaped = modulePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const matches = [...source.matchAll(
+      new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*['"]\\./${escaped}['"]`, 'g')
+    )];
+    const names = new Set();
+    for (const match of matches) {
+      for (const part of match[1].split(',')) {
+        const name = part.trim().split(/\s+as\s+/)[0].trim();
+        if (name) names.add(name);
+      }
+    }
+    return names;
+  };
+  assert.ok(
+    ['normalizeProviderId', 'providerMinuteCostUsd', 'resolveProviderCostUsd'].every(
+      (name) => importsFrom(server, 'services/billing/provider_costs.js').has(name)
+    ),
     'server must import the provider cost helpers'
   );
-  assert.match(
+  assert.ok(
+    importsFrom(server, 'services/billing/rates.js').has('billingRatesFromPacks'),
+    'server must import shared billing rates'
+  );
+  assert.ok(
+    importsFrom(server, 'services/billing/ledger_metrics.js').has('summarizeLedgerRows'),
+    'server must import the ledger metrics helper'
+  );
+  assert.doesNotMatch(
     server,
-    /function billingRatesFromPacks\(packs, providerId = 'gemini'\)/
+    /function billingRatesFromPacks\(/,
+    'server must not keep a duplicate billingRatesFromPacks implementation'
   );
-  const ratesStart = server.indexOf('function billingRatesFromPacks(');
-  const ratesBlock = server.slice(
-    ratesStart,
-    server.indexOf('const DEFAULT_LANG_A', ratesStart)
+
+  const ratesSource = fs.readFileSync(
+    new URL('../services/billing/rates.js', import.meta.url),
+    'utf8'
   );
-  assert.match(ratesBlock, /normalizeProviderId\(providerId\)/);
-  assert.match(ratesBlock, /providerCostUsd/);
-  assert.match(ratesBlock, /geminiCostUsd:\s*providerCostUsd/);
-  assert.match(ratesBlock, /costBdt:\s*providerCostUsd \* exchangeRate/);
+  assert.match(ratesSource, /exchangeRateFromEnv/);
+  assert.match(ratesSource, /normalizeProviderId\(providerId\)/);
+  assert.match(ratesSource, /geminiCostUsd:\s*providerCostUsd/);
+  assert.match(ratesSource, /costBdt:\s*providerCostUsd \* exchangeRate/);
 
   assert.match(server, /let activeTranslationProviderId = null;/);
   assert.match(
@@ -168,11 +409,33 @@ test('server billing rates, WS provider tracking and ledger writes are wired', (
     server.indexOf("app.get('/api/admin/wallets'", metricsStart)
   );
   assert.ok(metricsStart > 0 && metricsBlock.length > 0);
-  assert.match(metricsBlock, /data\.providerCostUsd \?\? data\.geminiCostUsd/);
+  assert.match(metricsBlock, /await getBillingPacks\(\)/);
+  assert.match(metricsBlock, /billingRatesFromPacks\(billingPacks, 'gemini'\)/);
+  assert.match(metricsBlock, /summarizeLedgerRows\(billingRows, \{/);
+  assert.match(metricsBlock, /cutoffMs: cutoff/);
+  assert.match(metricsBlock, /totalProviderCostUsd \* rates\.exchangeRate/);
+  assert.match(metricsBlock, /amount \* rates\.exchangeRate/);
   assert.match(metricsBlock, /totalProviderCostUsd/);
   assert.match(metricsBlock, /totalGeminiCostUsd/);
+  assert.match(metricsBlock, /totalGeminiCostBdt/);
   assert.match(metricsBlock, /costByProvider/);
+  assert.doesNotMatch(metricsBlock, /\*\s*120(?:\.0)?\b/);
+  assert.doesNotMatch(metricsBlock, /activeRatePerMinuteBdt:\s*20/);
   assert.doesNotMatch(metricsBlock, /geminiCostPerMinuteUsd:\s*0\.035/);
+
+  const ledgerMetricsSource = fs.readFileSync(
+    new URL('../services/billing/ledger_metrics.js', import.meta.url),
+    'utf8'
+  );
+  assert.match(ledgerMetricsSource, /resolveProviderCostUsd/);
+  assert.match(ledgerMetricsSource, /providerMinuteCostUsd/);
+  assert.match(ledgerMetricsSource, /deductedAtEnd/);
+
+  const resolveLedgerStart = server.indexOf('function resolveLedgerProviderCost(');
+  const resolveLedgerBlock = server.slice(resolveLedgerStart, resolveLedgerStart + 260);
+  assert.ok(resolveLedgerStart > 0);
+  assert.match(resolveLedgerBlock, /resolveProviderCostUsd/);
+  assert.doesNotMatch(resolveLedgerBlock, /Number\(raw\)/);
 });
 
 test('admin UI and CSV export use provider cost fields', () => {
@@ -182,6 +445,11 @@ test('admin UI and CSV export use provider cost fields', () => {
   );
   assert.doesNotMatch(adminJs, /0\.035/, 'admin.js must not hardcode Gemini cost');
   assert.match(adminJs, /gemini:\s*'Gemini'[^}]*soniox:\s*'Soniox'/);
+  assert.equal(
+    (adminJs.match(/(?:const|let|var)\s+providerNames\s*=/g) || []).length,
+    1,
+    'providerNames map must be declared once at top scope'
+  );
   assert.match(
     adminJs,
     /Number\(r\.providerCostUsd\s*\?\?\s*r\.geminiCostUsd\)\s*\|\|\s*0/

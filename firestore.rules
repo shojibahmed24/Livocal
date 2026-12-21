@@ -323,6 +323,14 @@ service cloud.firestore {
         && request.resource.data.calleeId is string
         && request.resource.data.calleeId.size() > 0
         && request.resource.data.calleeId.size() <= 128
+        && request.resource.data.keys().hasOnly([
+          'callId', 'callerId', 'callerName', 'callerAvatar', 'callerPhone',
+          'calleeId', 'calleeName', 'calleeAvatar', 'calleePhone',
+          'callerLangCode', 'calleeLangCode', 'translationEnabled',
+          'isTranslatedCall', 'status', 'createdAt', 'connectedAt',
+          'offer', 'answer', 'iceRestart', 'answerRestart',
+          'calleeNeedsIceRestart'
+        ])
         && !exists(/databases/$(database)/documents/users/$(request.resource.data.calleeId)/blocked_users/$(request.auth.uid));
       // Both participants (caller & verified callee) can observe and update call state
       // Security: Caller & Callee IDs cannot be spoofed or mutated to hijack existing calls

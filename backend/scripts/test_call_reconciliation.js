@@ -106,12 +106,18 @@ assert.match(service, /finalBillingRecordId/);
 assert.match(service, /translationStartedAt/);
 assert.doesNotMatch(service, /finalBilledMinutes\s*=\s*clientMinutes/);
 assert.match(service, /callData\?\.callerId/);
-assert.match(service, /providerMinuteCostUsd/);
+assert.match(service, /billingRatesFromPacks/);
+assert.match(service, /normalizePacks/);
+assert.match(service, /collection\('system_config'\)/);
+assert.match(service, /doc\('minute_packs'\)/);
+assert.match(service, /firstLedgerRowWithTranslationProvider/);
 assert.match(service, /callData\?\.translationProvider/);
 assert.match(service, /translationProvider,/);
 assert.match(service, /providerCostUsd,/);
 assert.match(service, /geminiCostUsd:\s*providerCostUsd/);
 assert.doesNotMatch(service, /\*\s*0\.035/);
+assert.doesNotMatch(service, /\*\s*20\.0/);
+assert.doesNotMatch(service, /\*\s*120\.0/);
 assert.doesNotMatch(
   service,
   /callData\?\.providerCostUsd/,
@@ -237,6 +243,7 @@ const costEnvKeys = [
   'GEMINI_MINUTE_COST_USD',
   'PALABRA_MINUTE_COST_USD',
   'SONIOX_MINUTE_COST_USD',
+  'USD_BDT_RATE',
 ];
 const savedCostEnv = Object.fromEntries(
   costEnvKeys.map((key) => [key, process.env[key]])
@@ -392,6 +399,83 @@ try {
     } finally {
       delete process.env.PALABRA_MINUTE_COST_USD;
     }
+  }
+
+  // Custom minute packs and USD_BDT_RATE drive both the end ledger row and
+  // the call summary.
+  {
+    process.env.USD_BDT_RATE = '100';
+    try {
+      const firestore = createFakeFirestore();
+      firestore.docs.set('system_config/minute_packs', {
+        packs: {
+          starter_60: { baseMinutes: 60, priceBdt: 1800, priceUsdt: 15 },
+        },
+      });
+      seedReconciliationCall(firestore, 'call_custom_rates', {
+        translationProvider: 'soniox',
+      });
+      const result = await finalizeCallBilling({
+        firestore,
+        callId: 'call_custom_rates',
+        callerUid: 'alice',
+        nowMs: now,
+      });
+      assert.equal(result.status, 200);
+      assert.equal(result.body.finalBilledMinutes, 2);
+      const summary = firestore.docs.get('call_summaries/call_custom_rates');
+      assert.equal(summary.totalMinutesBilled, 2);
+      assert.equal(summary.translationProvider, 'soniox');
+      assertClose(summary.providerCostUsd, 0.06, 'custom summary providerCostUsd');
+      assert.equal(summary.retailBdt, 60);
+      assertClose(summary.netProfitBdt, 54, 'custom summary netProfitBdt');
+      const endRecord = firestore.docs.get(
+        'call_billing_records/call_custom_rates_end'
+      );
+      assert.equal(endRecord.deductedAtEnd, 1);
+      assertClose(endRecord.providerCostUsd, 0.03, 'custom end providerCostUsd');
+      assert.equal(endRecord.retailBdt, 30);
+      assertClose(endRecord.costBdt, 3, 'custom end costBdt');
+      assertClose(endRecord.netProfitBdt, 27, 'custom end netProfitBdt');
+    } finally {
+      delete process.env.USD_BDT_RATE;
+    }
+  }
+
+  // When the call doc lacks translationProvider, fall back to the first ledger
+  // row that recorded one.
+  {
+    const firestore = createFakeFirestore();
+    seedReconciliationCall(firestore, 'call_ledger_provider');
+    const firstRow = firestore.docs.get('call_billing_records/call_ledger_provider_1');
+    firestore.docs.set('call_billing_records/call_ledger_provider_1', {
+      ...firstRow,
+      translationProvider: 'palabra',
+      providerCostUsd: 0.08,
+      geminiCostUsd: 0.08,
+    });
+    const result = await finalizeCallBilling({
+      firestore,
+      callId: 'call_ledger_provider',
+      callerUid: 'alice',
+      nowMs: now,
+    });
+    assert.equal(result.status, 200);
+    const summary = firestore.docs.get('call_summaries/call_ledger_provider');
+    assert.equal(summary.translationProvider, 'palabra');
+    assertClose(summary.providerCostUsd, 0.16, 'ledger fallback providerCostUsd');
+    assert.equal(summary.geminiCostUsd, summary.providerCostUsd);
+    assert.equal(summary.retailBdt, 40);
+    assertClose(summary.netProfitBdt, 20.8, 'ledger fallback netProfitBdt');
+    const endRecord = firestore.docs.get(
+      'call_billing_records/call_ledger_provider_end'
+    );
+    assert.equal(endRecord.translationProvider, 'palabra');
+    assertClose(endRecord.providerCostUsd, 0.08, 'ledger fallback end providerCostUsd');
+    assert.equal(endRecord.geminiCostUsd, endRecord.providerCostUsd);
+    assert.equal(endRecord.retailBdt, 20);
+    assertClose(endRecord.costBdt, 9.6, 'ledger fallback end costBdt');
+    assertClose(endRecord.netProfitBdt, 10.4, 'ledger fallback end netProfitBdt');
   }
 } finally {
   for (const key of costEnvKeys) {

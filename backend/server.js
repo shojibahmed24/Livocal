@@ -185,7 +185,10 @@ import { finalizeCallBilling } from './services/billing/reconcile_call.js';
 import {
   normalizeProviderId,
   providerMinuteCostUsd,
+  resolveProviderCostUsd,
 } from './services/billing/provider_costs.js';
+import { billingRatesFromPacks } from './services/billing/rates.js';
+import { summarizeLedgerRows } from './services/billing/ledger_metrics.js';
 import { deployFirestoreRules } from './services/deploy_rules.js';
 import { deployStorageRules } from './services/deploy_storage_rules.js';
 import { attachWsUpgradeRouter } from './services/ws_upgrade_router.js';
@@ -7609,37 +7612,31 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
       return Number.isFinite(ms) ? ms : 0;
     };
 
-    // 1. Aggregate call billing records
+    // 1. Aggregate call billing records with the active pack/exchange rates
+    let billingPacks = null;
+    try {
+      billingPacks = await getBillingPacks();
+    } catch (_) {
+      billingPacks = null;
+    }
+    const rates = billingRatesFromPacks(billingPacks, 'gemini');
     const billingSnap = await firestoreDb.collection('call_billing_records').limit(5000).get();
-    let totalBilledMinutes = 0;
-    let totalRetailBdt = 0;
-    let totalProviderCostUsd = 0;
-    const costByProvider = { gemini: 0, palabra: 0, soniox: 0 };
-
+    const billingRows = [];
     billingSnap.forEach((doc) => {
-      const data = doc.data() || {};
-      const ts = toMillis(
-        data.timestamp || data.createdAt || data.completedAt
-      );
-      if (cutoff && ts && ts < cutoff) return;
-      totalBilledMinutes += 1;
-      totalRetailBdt += (Number(data.retailBdt ?? data.retailRateBdt) || 20.0);
-      const providerId = normalizeProviderId(data.translationProvider || 'gemini');
-      const rawCost = data.providerCostUsd ?? data.geminiCostUsd;
-      const parsedCost = Number(rawCost);
-      const cost =
-        rawCost !== null &&
-        rawCost !== undefined &&
-        rawCost !== '' &&
-        Number.isFinite(parsedCost) &&
-        parsedCost >= 0
-          ? parsedCost
-          : providerMinuteCostUsd(providerId);
-      totalProviderCostUsd += cost;
-      costByProvider[providerId] += cost;
+      billingRows.push(doc.data() || {});
+    });
+    const {
+      totalBilledMinutes,
+      totalRetailBdt,
+      totalProviderCostUsd,
+      costByProvider,
+    } = summarizeLedgerRows(billingRows, {
+      rates,
+      cutoffMs: cutoff,
+      toMillis,
     });
 
-    const totalProviderCostBdt = totalProviderCostUsd * 120.0;
+    const totalProviderCostBdt = totalProviderCostUsd * rates.exchangeRate;
     const netProfitBdt = totalRetailBdt - totalProviderCostBdt;
 
     // 2. Aggregate recharge transactions
@@ -7660,10 +7657,12 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
         data.paymentMethod === 'Admin Manual Credit' ||
         data.paymentMethod === 'Admin Trial Grant' ||
         amount <= 0;
-      // USD/USDT rows store the USD list price; the official pack prices map
-      // to BDT at 120. BDT rows are already in taka.
+      // USD/USDT rows store the USD list price; convert them at the active
+      // exchange rate. BDT rows are already in taka.
       totalRechargeRevenueBdt +=
-        currency === 'USD' || currency === 'USDT' ? amount * 120 : amount;
+        currency === 'USD' || currency === 'USDT'
+          ? amount * rates.exchangeRate
+          : amount;
       if (!freeCredit) {
         totalPaidMinutesPurchased += (Number(data.minutesAdded) || 0);
       }
@@ -7723,7 +7722,7 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
         totalRechargeRevenueBdt,
         totalPaidMinutesPurchased,
         rangeDays: days,
-        activeRatePerMinuteBdt: 20.0,
+        activeRatePerMinuteBdt: rates.bdtPerMinute,
         geminiCostPerMinuteUsd: providerMinuteCostUsd('gemini'),
       },
       updatedAt: new Date().toISOString(),
@@ -12307,37 +12306,12 @@ const SAFE_LANG_CODE_REGEX = /^[a-zA-Z]{2,4}(-[a-zA-Z0-9]{2,4})?$/;
 const SAFE_NAME_REGEX = /^[a-zA-Z0-9\s()/\-]{2,40}$/;
 
 function resolveLedgerProviderCost(record, providerId = normalizeProviderId(record?.translationProvider || 'gemini')) {
-  const raw = record?.providerCostUsd ?? record?.geminiCostUsd;
-  const parsed = raw === null || raw === undefined || raw === '' ? Number.NaN : Number(raw);
-  if (Number.isFinite(parsed) && parsed >= 0) return parsed;
-  return providerMinuteCostUsd(providerId);
+  return resolveProviderCostUsd(
+    record?.providerCostUsd ?? record?.geminiCostUsd,
+    providerId
+  );
 }
 
-/**
- * Revenue/profit reference for the billing ledger. Uses the current
- * starter pack (the base rate) instead of a stale hardcoded ৳20/min.
- * Costs use the call's translation provider and per-provider env overrides.
- */
-function billingRatesFromPacks(packs, providerId = 'gemini') {
-  const pack =
-    packs?.starter_60 ||
-    (packs && typeof packs === 'object' ? Object.values(packs)[0] : null);
-  const minutes = Math.max(1, Number(pack?.baseMinutes) || 1);
-  const priceBdt = Number(pack?.priceBdt) || 20;
-  const priceUsdt = Number(pack?.priceUsdt) || 1;
-  const exchangeRate = Number(process.env.USD_BDT_RATE) || 120;
-  const translationProvider = normalizeProviderId(providerId);
-  const providerCostUsd = providerMinuteCostUsd(translationProvider);
-  return {
-    bdtPerMinute: priceBdt / minutes,
-    usdtPerMinute: priceUsdt / minutes,
-    exchangeRate,
-    translationProvider,
-    providerCostUsd,
-    geminiCostUsd: providerCostUsd,
-    costBdt: providerCostUsd * exchangeRate,
-  };
-}
 const DEFAULT_LANG_A = { code: 'bn', englishName: 'Bengali', nativeName: 'বাংলা', speechStyleHint: 'spoken conversational Bengali' };
 const DEFAULT_LANG_B = { code: 'en', englishName: 'English', nativeName: 'English', speechStyleHint: 'clear conversational English' };
 
@@ -13969,12 +13943,12 @@ async function runTranslationProbe() {
     };
     return translationProbe;
   } catch (err) {
+    if (generation !== translationProbeGeneration) return null;
     const message = String(err?.message || 'probe failed')
       .replace(/key=[^&\s]+/gi, 'key=[redacted]')
       .replace(/token=[^&\s]+/gi, 'token=[redacted]')
       .slice(0, 160);
     console.warn('[TranslationProbe] failed:', message);
-    if (generation !== translationProbeGeneration) return null;
     translationProbe = { provider: null, state: 'error', at: now() };
     return translationProbe;
   }

@@ -14,6 +14,7 @@ import {
   APP_LANGUAGE_CODES,
   SAME_LANGUAGE_DIRECT_MESSAGE,
   isSameLanguageFamily,
+  normaliseLanguageFamilyBase,
 } from '../app_languages.js';
 import { SONIOX_SUPPORTED_CODES, sonioxLanguage } from './soniox_languages.js';
 
@@ -37,13 +38,6 @@ const PROVIDER_ERROR_MESSAGE =
 const START_TIMEOUT_MESSAGE = 'Translation provider startup timed out.';
 
 const SONIOX_SUPPORTED_CODE_SET = new Set(SONIOX_SUPPORTED_CODES);
-const TOKEN_LANGUAGE_ALIASES = {
-  fil: 'tl',
-  nb: 'no',
-  iw: 'he',
-  in: 'id',
-  jw: 'jv',
-};
 const CAPACITY_ERROR_TYPES = new Set([
   'organization_balance_exhausted',
   'organization_monthly_budget_exhausted',
@@ -100,19 +94,10 @@ function resolveStartTimeoutMs(value) {
   return resolvePositiveMs(value, DEFAULT_START_TIMEOUT_MS);
 }
 
-function tokenLanguageBase(code) {
-  if (typeof code !== 'string') return '';
-  const base = code.trim().toLowerCase().split('-')[0];
-  if (!base) return '';
-  return Object.prototype.hasOwnProperty.call(TOKEN_LANGUAGE_ALIASES, base)
-    ? TOKEN_LANGUAGE_ALIASES[base]
-    : base;
-}
-
 function tokenMatchesTargetLanguage(language, targetIso) {
   if (typeof language !== 'string' || language.trim() === '') return true;
-  const tokenBase = tokenLanguageBase(language);
-  const targetBase = tokenLanguageBase(targetIso);
+  const tokenBase = normaliseLanguageFamilyBase(language);
+  const targetBase = normaliseLanguageFamilyBase(targetIso);
   if (!tokenBase || !targetBase) return false;
   return tokenBase === targetBase;
 }

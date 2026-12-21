@@ -887,6 +887,32 @@ await withMockServers(async ({ stt, tts }) => {
     acceptedLanguage: 'fil-PH',
     text: 'Kumusta',
   });
+  // Moldovan alias and underscore tags resolve through the shared helper.
+  await assertTranslatedTokenLanguage({
+    stt,
+    tts,
+    fromCode: 'en',
+    toCode: 'ro',
+    acceptedLanguage: 'mo',
+    text: 'Bună',
+  });
+  await assertTranslatedTokenLanguage({
+    stt,
+    tts,
+    fromCode: 'hi',
+    toCode: 'bn',
+    acceptedLanguage: 'bn_BD',
+    text: 'নমস্কার',
+  });
+  // Hebrew legacy alias (iw -> he).
+  await assertTranslatedTokenLanguage({
+    stt,
+    tts,
+    fromCode: 'en',
+    toCode: 'he',
+    acceptedLanguage: 'iw',
+    text: 'שלום',
+  });
   // Missing token language is accepted.
   await assertTranslatedTokenLanguage({
     stt,

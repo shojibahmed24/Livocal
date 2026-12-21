@@ -584,8 +584,8 @@ assert.match(
   'loadHealth must render the translation block from health detail'
 );
 assert.match(
-  loadHealthBlock,
-  /providerNames\s*=\s*\{[^}]*\bsoniox:\s*'Soniox'/,
+  adminJs,
+  /(?:const|let|var)\s+providerNames\s*=\s*\{[^}]*\bsoniox:\s*'Soniox'/,
   'Health tab provider labels must include Soniox'
 );
 assert.match(

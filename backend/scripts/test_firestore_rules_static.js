@@ -41,6 +41,34 @@ assert.ok(
   'calls updates must be limited to status/timestamps/language fields'
 );
 for (const field of [
+  'callId',
+  'callerName',
+  'callerPhone',
+  'calleeName',
+  'translationEnabled',
+  'isTranslatedCall',
+  'createdAt',
+  'connectedAt',
+]) {
+  assert.ok(
+    calls.includes(`'${field}'`),
+    `calls create allow-list must include client field ${field}`
+  );
+}
+const createBlock = calls.slice(
+  calls.indexOf('allow create:'),
+  calls.indexOf('allow read:')
+);
+assert.ok(
+  createBlock.includes('request.resource.data.keys().hasOnly(['),
+  'calls create must restrict keys to the client allow-list'
+);
+assert.ok(
+  !createBlock.includes('providerCostUsd') &&
+    !createBlock.includes('translationProvider'),
+  'calls create allow-list must exclude server billing fields'
+);
+for (const field of [
   'offer',
   'answer',
   'iceRestart',

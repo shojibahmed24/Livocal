@@ -290,8 +290,8 @@ export class PalabraTranslationSession {
     if (!apiKey) {
       this.closed = true;
       this._invoke('onError', {
-        code: 'TRANSLATION_PROVIDER_ERROR',
-        message: 'Translation provider is not configured.',
+        code: 'TRANSLATION_UNAVAILABLE',
+        message: 'Translation is not available right now.',
       });
       return;
     }
