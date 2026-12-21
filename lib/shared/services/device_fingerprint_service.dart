@@ -19,7 +19,7 @@ class DeviceFingerprintService {
   DeviceFingerprintService._internal();
 
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
-    aOptions: AndroidOptions(resetOnError: true),
+    aOptions: AndroidOptions(resetOnError: true, migrateWithBackup: true),
   );
 
   String? _cachedFingerprint;

@@ -47,7 +47,7 @@ class GeminiLiveTranslator {
   static const String prefVoiceName = 'gemini_live_voice_name';
 
   static const _secureStorage = FlutterSecureStorage(
-    aOptions: AndroidOptions(resetOnError: true),
+    aOptions: AndroidOptions(resetOnError: true, migrateWithBackup: true),
   );
   static String? _cachedApiKey;
 

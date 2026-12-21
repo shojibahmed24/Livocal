@@ -11,7 +11,7 @@ class SecurePinService {
   static const _hashPrefix = 'v2';
   static const _iterations = 40000;
   static const _secureStorage = FlutterSecureStorage(
-    aOptions: AndroidOptions(resetOnError: true),
+    aOptions: AndroidOptions(resetOnError: true, migrateWithBackup: true),
   );
 
   static bool _isHashed(String value) => value.startsWith('$_hashPrefix\$');
