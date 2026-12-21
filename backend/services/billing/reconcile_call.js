@@ -107,17 +107,9 @@ export async function finalizeCallBilling({
     const translationProvider = normalizeProviderId(
       callData?.translationProvider || 'gemini'
     );
-    const rawCallProviderCost = callData?.providerCostUsd;
-    const parsedCallProviderCost =
-      rawCallProviderCost === null ||
-      rawCallProviderCost === undefined ||
-      rawCallProviderCost === ''
-        ? Number.NaN
-        : Number(rawCallProviderCost);
-    const minuteCostUsd =
-      Number.isFinite(parsedCallProviderCost) && parsedCallProviderCost >= 0
-        ? parsedCallProviderCost
-        : providerMinuteCostUsd(translationProvider);
+    // Pricing comes only from server-side env/default provider rates; the
+    // client-writable call document must never override cost accounting.
+    const minuteCostUsd = providerMinuteCostUsd(translationProvider);
 
     const billedSnap = await firestore
       .collection('call_billing_records')

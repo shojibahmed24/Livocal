@@ -112,6 +112,11 @@ assert.match(service, /translationProvider,/);
 assert.match(service, /providerCostUsd,/);
 assert.match(service, /geminiCostUsd:\s*providerCostUsd/);
 assert.doesNotMatch(service, /\*\s*0\.035/);
+assert.doesNotMatch(
+  service,
+  /callData\?\.providerCostUsd/,
+  'client-writable call-doc providerCostUsd must never override pricing'
+);
 
 // The relay must record the real translation start and provider, not the client.
 assert.match(source, /translationStartedAt:\s*FieldValue\.serverTimestamp\(\)/);
@@ -321,49 +326,72 @@ try {
     assertClose(endRecord.netProfitBdt, 15.8, 'legacy end netProfitBdt');
   }
 
-  // A valid stored providerCostUsd on the call overrides the provider default,
-  // while an invalid value falls back to the provider rate.
+  // A client-writable call-doc providerCostUsd must be ignored; env overrides
+  // are the only pricing tuning path and apply per provider.
   {
-    const firestore = createFakeFirestore();
-    seedReconciliationCall(firestore, 'call_custom_cost', {
-      translationProvider: 'soniox',
-      providerCostUsd: 0.05,
-    });
-    await finalizeCallBilling({
-      firestore,
-      callId: 'call_custom_cost',
-      callerUid: 'alice',
-      nowMs: now,
-    });
-    const summary = firestore.docs.get('call_summaries/call_custom_cost');
-    assert.equal(summary.translationProvider, 'soniox');
-    assertClose(summary.providerCostUsd, 0.1, 'custom providerCostUsd');
-    assertClose(summary.netProfitBdt, 28, 'custom netProfitBdt');
-    const endRecord = firestore.docs.get('call_billing_records/call_custom_cost_end');
-    assert.equal(endRecord.translationProvider, 'soniox');
-    assertClose(endRecord.providerCostUsd, 0.05, 'custom end providerCostUsd');
-    assert.equal(endRecord.geminiCostUsd, endRecord.providerCostUsd);
-    assertClose(endRecord.costBdt, 6, 'custom end costBdt');
-    assertClose(endRecord.netProfitBdt, 14, 'custom end netProfitBdt');
+    process.env.SONIOX_MINUTE_COST_USD = '0.05';
+    try {
+      const firestore = createFakeFirestore();
+      seedReconciliationCall(firestore, 'call_env_override', {
+        translationProvider: 'soniox',
+        providerCostUsd: 0,
+      });
+      await finalizeCallBilling({
+        firestore,
+        callId: 'call_env_override',
+        callerUid: 'alice',
+        nowMs: now,
+      });
+      const summary = firestore.docs.get('call_summaries/call_env_override');
+      assert.equal(summary.translationProvider, 'soniox');
+      assertClose(summary.providerCostUsd, 0.1, 'env Soniox providerCostUsd');
+      assert.equal(summary.geminiCostUsd, summary.providerCostUsd);
+      assert.equal(summary.retailBdt, 40);
+      assertClose(summary.netProfitBdt, 28, 'env Soniox netProfitBdt');
+      const endRecord = firestore.docs.get(
+        'call_billing_records/call_env_override_end'
+      );
+      assert.equal(endRecord.translationProvider, 'soniox');
+      assertClose(endRecord.providerCostUsd, 0.05, 'env Soniox end providerCostUsd');
+      assert.equal(endRecord.geminiCostUsd, endRecord.providerCostUsd);
+      assert.equal(endRecord.retailBdt, 20);
+      assertClose(endRecord.costBdt, 6, 'env Soniox end costBdt');
+      assertClose(endRecord.netProfitBdt, 14, 'env Soniox end netProfitBdt');
+    } finally {
+      delete process.env.SONIOX_MINUTE_COST_USD;
+    }
   }
   {
-    const firestore = createFakeFirestore();
-    seedReconciliationCall(firestore, 'call_bad_cost', {
-      translationProvider: 'palabra',
-      providerCostUsd: 'not-a-number',
-    });
-    await finalizeCallBilling({
-      firestore,
-      callId: 'call_bad_cost',
-      callerUid: 'alice',
-      nowMs: now,
-    });
-    const summary = firestore.docs.get('call_summaries/call_bad_cost');
-    assert.equal(summary.translationProvider, 'palabra');
-    assertClose(summary.providerCostUsd, 0.16, 'fallback Palabra cost');
-    const endRecord = firestore.docs.get('call_billing_records/call_bad_cost_end');
-    assert.equal(endRecord.translationProvider, 'palabra');
-    assertClose(endRecord.providerCostUsd, 0.08, 'fallback end providerCostUsd');
+    process.env.PALABRA_MINUTE_COST_USD = '-0.25';
+    try {
+      const firestore = createFakeFirestore();
+      seedReconciliationCall(firestore, 'call_invalid_env_cost', {
+        translationProvider: 'palabra',
+        providerCostUsd: 'not-a-number',
+      });
+      await finalizeCallBilling({
+        firestore,
+        callId: 'call_invalid_env_cost',
+        callerUid: 'alice',
+        nowMs: now,
+      });
+      const summary = firestore.docs.get('call_summaries/call_invalid_env_cost');
+      assert.equal(summary.translationProvider, 'palabra');
+      assertClose(summary.providerCostUsd, 0.16, 'fallback Palabra providerCostUsd');
+      assert.equal(summary.geminiCostUsd, summary.providerCostUsd);
+      assertClose(summary.netProfitBdt, 20.8, 'fallback Palabra netProfitBdt');
+      const endRecord = firestore.docs.get(
+        'call_billing_records/call_invalid_env_cost_end'
+      );
+      assert.equal(endRecord.translationProvider, 'palabra');
+      assertClose(endRecord.providerCostUsd, 0.08, 'fallback Palabra end providerCostUsd');
+      assert.equal(endRecord.geminiCostUsd, endRecord.providerCostUsd);
+      assert.equal(endRecord.retailBdt, 20);
+      assertClose(endRecord.costBdt, 9.6, 'fallback Palabra end costBdt');
+      assertClose(endRecord.netProfitBdt, 10.4, 'fallback Palabra end netProfitBdt');
+    } finally {
+      delete process.env.PALABRA_MINUTE_COST_USD;
+    }
   }
 } finally {
   for (const key of costEnvKeys) {
