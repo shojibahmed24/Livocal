@@ -7,7 +7,22 @@ import 'package:flutter/foundation.dart';
 class AppCheckService {
   AppCheckService._();
 
+  static bool _enabled = false;
+
+  static bool get isEnabled => _enabled;
+
+  /// Marks App Check active after [FirebaseAppCheck.activate] succeeds.
+  static void markActivated() {
+    _enabled = true;
+  }
+
+  /// Clears activation state between tests.
+  static void resetForTests() {
+    _enabled = false;
+  }
+
   static Future<String?> token() async {
+    if (!_enabled) return null;
     try {
       return await FirebaseAppCheck.instance.getToken();
     } catch (e) {

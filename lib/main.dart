@@ -36,6 +36,7 @@ import 'package:livocal/features/settings/services/block_service.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/services/native_channel.dart';
 import 'package:livocal/shared/services/analytics_service.dart';
+import 'package:livocal/shared/services/app_check_service.dart';
 import 'package:livocal/shared/services/security_service.dart';
 import 'package:livocal/shared/services/pinned_tls.dart';
 import 'package:livocal/shared/utils/navigator_key.dart';
@@ -127,6 +128,7 @@ Future<void> _bootstrapDeferred() async {
         appleProvider:
             kDebugMode ? AppleProvider.debug : AppleProvider.deviceCheck,
       );
+      AppCheckService.markActivated();
     }, 'app check');
   }
 

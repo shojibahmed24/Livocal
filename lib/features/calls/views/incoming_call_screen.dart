@@ -235,7 +235,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     await showCallSetupSheet(
       context,
       interactive: false,
-      translationInteractive: canTranslatePair(callerLang, myLang),
+      translationInteractive: canTranslate,
       initialTranslationEnabled: _answerWithTranslation,
       onTranslationChanged: (value) {
         if (!mounted || !canTranslate) return;

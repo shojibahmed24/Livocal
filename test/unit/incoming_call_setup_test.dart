@@ -43,9 +43,14 @@ void main() {
     expect(start, greaterThan(0));
     final body = source.substring(start, start + 700);
     expect(
-      body.contains('translationInteractive: canTranslatePair('),
+      body.contains('translationInteractive: canTranslate,'),
       isTrue,
       reason: 'supported incoming pairs must reveal the manual toggle',
+    );
+    expect(
+      body.contains('translationInteractive: canTranslatePair('),
+      isFalse,
+      reason: 'toggle interactivity must reuse the computed pair support',
     );
     expect(
       body.contains('if (!mounted || !canTranslate) return;'),

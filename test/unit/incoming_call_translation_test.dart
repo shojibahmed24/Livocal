@@ -192,6 +192,16 @@ void main() {
       reason:
           'post-await guard must verify generation, call snapshot, connected status and peer language',
     );
+    expect(
+      afterRefresh.contains('callId: callId,'),
+      isTrue,
+      reason: 'translator connect must use the verified call id snapshot',
+    );
+    expect(
+      afterRefresh.contains('callId: remote.callId'),
+      isFalse,
+      reason: 'post-refresh translator connect must not reuse remote call id',
+    );
 
     final cleanupStart = source.indexOf('Future<void> _cleanupActiveResources()');
     expect(cleanupStart, greaterThanOrEqualTo(0));

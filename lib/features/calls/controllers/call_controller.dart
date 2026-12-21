@@ -1061,7 +1061,7 @@ class CallController extends StateNotifier<CallControllerState> {
               langA: langA,
               langB: langB,
               bidirectional: state.isBidirectionalSingleDevice,
-              callId: remote.callId,
+              callId: callId,
             );
           } else {
             _geminiTranslator.updateLanguagePair(
