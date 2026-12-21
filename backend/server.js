@@ -182,6 +182,10 @@ import {
 } from './services/billing/play.js';
 import { verifyPlayPurchase } from './services/billing/verify.js';
 import { finalizeCallBilling } from './services/billing/reconcile_call.js';
+import {
+  normalizeProviderId,
+  providerMinuteCostUsd,
+} from './services/billing/provider_costs.js';
 import { deployFirestoreRules } from './services/deploy_rules.js';
 import { deployStorageRules } from './services/deploy_storage_rules.js';
 import { attachWsUpgradeRouter } from './services/ws_upgrade_router.js';
@@ -6982,7 +6986,7 @@ app.post('/api/wallet/deduct-minute', authenticateRequest, async (req, res) => {
 
   try {
     const walletRef = firestoreDb.collection('users').doc(callerUid).collection('wallet').doc('current');
-    const billingRates = billingRatesFromPacks(await getBillingPacks());
+    const billingRates = billingRatesFromPacks(await getBillingPacks(), callData?.translationProvider || 'gemini');
 
     const result = await firestoreDb.runTransaction(async (t) => {
       const snap = await t.get(walletRef);
@@ -7032,10 +7036,11 @@ app.post('/api/wallet/deduct-minute', authenticateRequest, async (req, res) => {
       const billingRef = firestoreDb
         .collection('call_billing_records')
         .doc(`${cleanCallId}_${billingMinuteIndex}`);
-      const geminiCostUsd = billingRates.geminiCostUsd;
+      const translationProvider = billingRates.translationProvider;
+      const providerCostUsd = billingRates.providerCostUsd;
       const retailBdt = billingRates.bdtPerMinute;
       const usdToBdt = billingRates.exchangeRate;
-      const costBdt = geminiCostUsd * usdToBdt;
+      const costBdt = providerCostUsd * usdToBdt;
       const netProfitBdt = retailBdt - costBdt;
 
       t.create(billingRef, {
@@ -7046,7 +7051,9 @@ app.post('/api/wallet/deduct-minute', authenticateRequest, async (req, res) => {
         isTranslatedCall: true,
         durationSeconds: 60,
         minuteIndex: billingMinuteIndex,
-        geminiCostUsd,
+        translationProvider,
+        providerCostUsd,
+        geminiCostUsd: providerCostUsd,
         retailBdt,
         retailBdtPerMinute: retailBdt,
         retailUsdtPerMinute: billingRates.usdtPerMinute,
@@ -7606,21 +7613,34 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
     const billingSnap = await firestoreDb.collection('call_billing_records').limit(5000).get();
     let totalBilledMinutes = 0;
     let totalRetailBdt = 0;
-    let totalGeminiCostUsd = 0;
+    let totalProviderCostUsd = 0;
+    const costByProvider = { gemini: 0, palabra: 0, soniox: 0 };
 
     billingSnap.forEach((doc) => {
-      const data = doc.data();
+      const data = doc.data() || {};
       const ts = toMillis(
         data.timestamp || data.createdAt || data.completedAt
       );
       if (cutoff && ts && ts < cutoff) return;
       totalBilledMinutes += 1;
       totalRetailBdt += (Number(data.retailBdt ?? data.retailRateBdt) || 20.0);
-      totalGeminiCostUsd += (Number(data.geminiCostUsd) || 0.035);
+      const providerId = normalizeProviderId(data.translationProvider || 'gemini');
+      const rawCost = data.providerCostUsd ?? data.geminiCostUsd;
+      const parsedCost = Number(rawCost);
+      const cost =
+        rawCost !== null &&
+        rawCost !== undefined &&
+        rawCost !== '' &&
+        Number.isFinite(parsedCost) &&
+        parsedCost >= 0
+          ? parsedCost
+          : providerMinuteCostUsd(providerId);
+      totalProviderCostUsd += cost;
+      costByProvider[providerId] += cost;
     });
 
-    const totalGeminiCostBdt = totalGeminiCostUsd * 120.0;
-    const netProfitBdt = totalRetailBdt - totalGeminiCostBdt;
+    const totalProviderCostBdt = totalProviderCostUsd * 120.0;
+    const netProfitBdt = totalRetailBdt - totalProviderCostBdt;
 
     // 2. Aggregate recharge transactions
     const rechargesSnap = await firestoreDb.collection('recharge_transactions').limit(5000).get();
@@ -7677,6 +7697,13 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
       }
     }
 
+    const roundedCostByProvider = {};
+    for (const providerId of Object.keys(costByProvider)) {
+      roundedCostByProvider[providerId] = Number(
+        costByProvider[providerId].toFixed(4)
+      );
+    }
+
     return res.json({
       success: true,
       metrics: {
@@ -7684,8 +7711,11 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
         activeUsers,
         totalBilledMinutes,
         totalRetailBdt,
-        totalGeminiCostUsd: Number(totalGeminiCostUsd.toFixed(4)),
-        totalGeminiCostBdt: Math.round(totalGeminiCostBdt),
+        totalProviderCostUsd: Number(totalProviderCostUsd.toFixed(4)),
+        totalProviderCostBdt: Math.round(totalProviderCostBdt),
+        totalGeminiCostUsd: Number(totalProviderCostUsd.toFixed(4)),
+        totalGeminiCostBdt: Math.round(totalProviderCostBdt),
+        costByProvider: roundedCostByProvider,
         netProfitBdt: Math.round(netProfitBdt),
         totalProfitBdt: Math.round(totalProfitBdt),
         totalRevenueBdt,
@@ -7694,7 +7724,7 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
         totalPaidMinutesPurchased,
         rangeDays: days,
         activeRatePerMinuteBdt: 20.0,
-        geminiCostPerMinuteUsd: 0.035,
+        geminiCostPerMinuteUsd: providerMinuteCostUsd('gemini'),
       },
       updatedAt: new Date().toISOString(),
     });
@@ -7809,7 +7839,19 @@ app.get('/api/admin/billing-ledger', authenticateAdmin, async (req, res) => {
             : new Date(raw).getTime();
         if (Number.isFinite(ts) && ts < cutoff) return;
       }
-      records.push({ id: doc.id, ...data });
+      const translationProvider = normalizeProviderId(
+        data.translationProvider || 'gemini'
+      );
+      const providerCostUsd = resolveLedgerProviderCost(
+        data,
+        translationProvider
+      );
+      records.push({
+        ...data,
+        id: doc.id,
+        translationProvider,
+        providerCostUsd,
+      });
     });
 
     return res.json({
@@ -10119,13 +10161,22 @@ app.get('/api/admin/users/:uid', authenticateAdmin, async (req, res) => {
       })
       .map((doc) => {
         const b = doc.data() || {};
+        const translationProvider = normalizeProviderId(
+          b.translationProvider || 'gemini'
+        );
+        const providerCostUsd = resolveLedgerProviderCost(
+          b,
+          translationProvider
+        );
         return {
           id: doc.id,
           callId: b.callId || '',
           minuteIndex: b.minuteIndex || 0,
           minutes: 1,
           revenueBdt: b.retailBdt ?? b.retailRateBdt ?? 0,
-          cost: b.geminiCostUsd || 0,
+          cost: providerCostUsd,
+          translationProvider,
+          providerCostUsd,
           at: b.timestamp || b.createdAt || null,
         };
       })
@@ -12255,11 +12306,19 @@ function finalizeBillingSession(key) {
 const SAFE_LANG_CODE_REGEX = /^[a-zA-Z]{2,4}(-[a-zA-Z0-9]{2,4})?$/;
 const SAFE_NAME_REGEX = /^[a-zA-Z0-9\s()/\-]{2,40}$/;
 
+function resolveLedgerProviderCost(record, providerId = normalizeProviderId(record?.translationProvider || 'gemini')) {
+  const raw = record?.providerCostUsd ?? record?.geminiCostUsd;
+  const parsed = raw === null || raw === undefined || raw === '' ? Number.NaN : Number(raw);
+  if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+  return providerMinuteCostUsd(providerId);
+}
+
 /**
  * Revenue/profit reference for the billing ledger. Uses the current
  * starter pack (the base rate) instead of a stale hardcoded ৳20/min.
+ * Costs use the call's translation provider and per-provider env overrides.
  */
-function billingRatesFromPacks(packs) {
+function billingRatesFromPacks(packs, providerId = 'gemini') {
   const pack =
     packs?.starter_60 ||
     (packs && typeof packs === 'object' ? Object.values(packs)[0] : null);
@@ -12267,13 +12326,16 @@ function billingRatesFromPacks(packs) {
   const priceBdt = Number(pack?.priceBdt) || 20;
   const priceUsdt = Number(pack?.priceUsdt) || 1;
   const exchangeRate = Number(process.env.USD_BDT_RATE) || 120;
-  const geminiCostUsd = Number(process.env.GEMINI_MINUTE_COST_USD) || 0.035;
+  const translationProvider = normalizeProviderId(providerId);
+  const providerCostUsd = providerMinuteCostUsd(translationProvider);
   return {
     bdtPerMinute: priceBdt / minutes,
     usdtPerMinute: priceUsdt / minutes,
     exchangeRate,
-    geminiCostUsd,
-    costBdt: geminiCostUsd * exchangeRate,
+    translationProvider,
+    providerCostUsd,
+    geminiCostUsd: providerCostUsd,
+    costBdt: providerCostUsd * exchangeRate,
   };
 }
 const DEFAULT_LANG_A = { code: 'bn', englishName: 'Bengali', nativeName: 'বাংলা', speechStyleHint: 'spoken conversational Bengali' };
@@ -12339,6 +12401,7 @@ wss.on('connection', (clientWs, req) => {
   console.log(`[${clientId}] Client connected from ${clientIp}`);
 
   let translationSession = null;
+  let activeTranslationProviderId = null;
   let translationInitGeneration = 0;
   let isTranslationReady = false;
   let isClosing = false;
@@ -12423,6 +12486,7 @@ wss.on('connection', (clientWs, req) => {
       translationSession = null;
     }
     isTranslationReady = false;
+    activeTranslationProviderId = null;
 
     if (minuteMeteringInterval) {
       clearInterval(minuteMeteringInterval);
@@ -13010,14 +13074,16 @@ wss.on('connection', (clientWs, req) => {
    *  tells the client the session is live. Shared by every provider. */
   async function handleUpstreamReady() {
   console.log(`[${clientId}] Translation upstream ready`);
+  const providerId = normalizeProviderId(activeTranslationProviderId || 'gemini');
 
   // Server-authoritative start of a billable translated session. Clients may
-  // write connectedAt for WebRTC, but only the relay writes this field.
+  // write connectedAt for WebRTC, but only the relay writes these fields.
   if (activeCallId && firestoreDb) {
     try {
       await firestoreDb.collection('calls').doc(activeCallId).set(
         {
           translationStartedAt: FieldValue.serverTimestamp(),
+          translationProvider: providerId,
         },
         { merge: true }
       );
@@ -13069,7 +13135,7 @@ wss.on('connection', (clientWs, req) => {
         let persistentSession = null;
         try {
           const walletRef = firestoreDb.collection('users').doc(authenticatedUid).collection('wallet').doc('current');
-          const billingRates = billingRatesFromPacks(await getBillingPacks());
+          const billingRates = billingRatesFromPacks(await getBillingPacks(), providerId);
           const deductionResult = await firestoreDb.runTransaction(async (t) => {
             const snap = await t.get(walletRef);
             if (!snap.exists) {
@@ -13106,10 +13172,11 @@ wss.on('connection', (clientWs, req) => {
 
             // Audit ledger record in call_billing_records
             const billingRef = firestoreDb.collection('call_billing_records').doc();
-            const geminiCostUsd = billingRates.geminiCostUsd;
+            const translationProvider = billingRates.translationProvider;
+            const providerCostUsd = billingRates.providerCostUsd;
             const retailBdt = billingRates.bdtPerMinute;
             const usdToBdt = billingRates.exchangeRate;
-            const costBdt = geminiCostUsd * usdToBdt;
+            const costBdt = providerCostUsd * usdToBdt;
             const netProfitBdt = retailBdt - costBdt;
 
             t.set(billingRef, {
@@ -13119,7 +13186,9 @@ wss.on('connection', (clientWs, req) => {
               isTranslatedCall: true,
               durationSeconds: 60,
               minuteIndex: 1,
-              geminiCostUsd,
+              translationProvider,
+              providerCostUsd,
+              geminiCostUsd: providerCostUsd,
               retailBdt,
               retailBdtPerMinute: retailBdt,
               retailUsdtPerMinute: billingRates.usdtPerMinute,
@@ -13167,7 +13236,7 @@ wss.on('connection', (clientWs, req) => {
                 return;
               }
               const walletDocRef = firestoreDb.collection('users').doc(authenticatedUid).collection('wallet').doc('current');
-              const rates = persistentSession.rates || billingRatesFromPacks(await getBillingPacks());
+              const rates = persistentSession.rates || billingRatesFromPacks(await getBillingPacks(), activeTranslationProviderId || 'gemini');
               const result = await firestoreDb.runTransaction(async (t) => {
                 const snap = await t.get(walletDocRef);
                 if (!snap.exists) {
@@ -13203,10 +13272,23 @@ wss.on('connection', (clientWs, req) => {
                 });
 
                 const billingRef = firestoreDb.collection('call_billing_records').doc();
-                const geminiCostUsd = rates.geminiCostUsd;
+                const translationProvider = normalizeProviderId(
+                  rates.translationProvider || activeTranslationProviderId || 'gemini'
+                );
+                const rawProviderCost = rates.providerCostUsd ?? rates.geminiCostUsd;
+                const parsedProviderCost =
+                  rawProviderCost === null ||
+                  rawProviderCost === undefined ||
+                  rawProviderCost === ''
+                    ? Number.NaN
+                    : Number(rawProviderCost);
+                const providerCostUsd =
+                  Number.isFinite(parsedProviderCost) && parsedProviderCost >= 0
+                    ? parsedProviderCost
+                    : providerMinuteCostUsd(translationProvider);
                 const retailBdt = rates.bdtPerMinute;
                 const usdToBdt = rates.exchangeRate;
-                const costBdt = geminiCostUsd * usdToBdt;
+                const costBdt = providerCostUsd * usdToBdt;
                 const netProfitBdt = retailBdt - costBdt;
 
                 t.set(billingRef, {
@@ -13216,7 +13298,9 @@ wss.on('connection', (clientWs, req) => {
                   isTranslatedCall: true,
                   durationSeconds: 60,
                   minuteIndex: persistentSession.billedMinutes + 1,
-                  geminiCostUsd,
+                  translationProvider,
+                  providerCostUsd,
+                  geminiCostUsd: providerCostUsd,
                   retailBdt,
                   retailBdtPerMinute: retailBdt,
                   retailUsdtPerMinute: rates.usdtPerMinute,
@@ -13438,6 +13522,7 @@ wss.on('connection', (clientWs, req) => {
       translationSession = null;
     }
     isTranslationReady = false;
+    activeTranslationProviderId = null;
 
     if (isSameLanguageFamily(sessionConfig.langA.code, sessionConfig.langB.code)) {
       console.log(
@@ -13539,6 +13624,7 @@ wss.on('connection', (clientWs, req) => {
       return;
     }
 
+    activeTranslationProviderId = normalizeProviderId(provider.id);
     console.log(
       `[${clientId}] Connecting upstream translation: ${provider.id} (${providerSource})`
     );
@@ -13695,6 +13781,7 @@ wss.on('connection', (clientWs, req) => {
           } catch (_) {}
           translationSession = null;
           isTranslationReady = false;
+          activeTranslationProviderId = null;
         }
         return;
       }

@@ -288,6 +288,29 @@ DEFAULT_VOICE=Aoede
 GEMINI_TEXT_MODEL=gemini-3.5-flash
 ```
 
+## Billing cost estimates
+
+Translation cost is accounted per provider, per billed call minute. When a
+provider session becomes ready, the relay records `translationProvider` on the
+call document. Ledger records (`call_billing_records`), call summaries, admin
+metrics and ledger CSV exports record `translationProvider` and
+`providerCostUsd`, while keeping the legacy `geminiCostUsd` field as an alias
+equal to `providerCostUsd` for older consumers.
+
+| Provider | Default USD / call minute | Env override |
+|---|---|---|
+| Gemini (`gemini`) | `0.035` | `GEMINI_MINUTE_COST_USD` |
+| Palabra (`palabra`) | `0.08` (two streams × `$0.04/min`) | `PALABRA_MINUTE_COST_USD` |
+| Soniox (`soniox`) | `0.03` (indicative two-direction estimate) | `SONIOX_MINUTE_COST_USD` |
+
+The Palabra and Soniox defaults are indicative estimates based on current
+vendor pricing assumptions; confirm current rates in the provider dashboards
+and override them with the env vars above when needed. Non-negative finite
+values are accepted (`0` is allowed); empty, invalid or negative values fall
+back to the provider default, and unknown provider ids fall back to Gemini
+pricing. Older ledger rows and call summaries without a provider field stay on
+Gemini pricing.
+
 ## Palabra limits
 
 - **47 of 76 app languages** (`providers/palabra_languages.js`); a language is

@@ -143,15 +143,15 @@
         </div>
       </div>
 
-      <!-- Gemini AI API Cost -->
+      <!-- Translation Provider AI Cost -->
       <div class="kpi-card" style="--kpi-color: #f43f5e;">
         <div class="kpi-header">
-          <span class="kpi-title">Gemini Live Cost</span>
+          <span class="kpi-title">Provider AI Cost</span>
           <span class="kpi-icon">🧠</span>
         </div>
         <div class="kpi-value" id="kpiGeminiCost" style="color:#fb7185;">৳0</div>
         <div class="kpi-subtext" id="kpiGeminiCostUsd">
-          $0.00 USD (@$0.035/min ≈ ৳4.2)
+          $0.00 USD (provider cost)
         </div>
       </div>
 
@@ -164,7 +164,7 @@
         <div class="kpi-value" id="kpiProfit" style="color:#38bdf8;">৳0</div>
         <div class="kpi-subtext">
           <span class="kpi-badge" id="kpiMargin" style="background:rgba(56, 189, 248, 0.15); color:#38bdf8;">Margin: 0.0%</span>
-          <span>After Gemini cost</span>
+          <span>After provider cost</span>
         </div>
       </div>
 
@@ -246,7 +246,7 @@
         </div>
         <div class="content-card ov-card">
           <div class="card-header-bar" style="margin-bottom:12px;">
-            <div class="card-title-group"><h2>🍩 Margin split</h2><p>Net profit vs Gemini cost (all-time)</p></div>
+            <div class="card-title-group"><h2>🍩 Margin split</h2><p>Net profit vs provider cost (all-time)</p></div>
           </div>
           <div class="ov-donut-wrap">
             <svg class="ov-donut" id="ovDonut" viewBox="0 0 120 120" width="150" height="150">
@@ -259,7 +259,7 @@
             </svg>
             <div class="ov-legend">
               <div class="ov-legend-row"><span class="ov-dot" style="background:#34d399"></span><span>Net profit</span><b id="ovLegendProfit">–</b></div>
-              <div class="ov-legend-row"><span class="ov-dot" style="background:#fb7185"></span><span>Gemini cost</span><b id="ovLegendCost">–</b></div>
+              <div class="ov-legend-row"><span class="ov-dot" style="background:#fb7185"></span><span>Provider cost</span><b id="ovLegendCost">–</b></div>
             </div>
           </div>
         </div>
@@ -489,7 +489,7 @@
         <div class="card-header-bar">
           <div class="card-title-group">
             <h2>📊 Realtime Call Metering Ledger</h2>
-            <p>Per-minute deductions for live Gemini translated calls with retail vs AI cost breakdown.</p>
+            <p>Per-minute deductions for live translated calls with retail vs provider AI cost breakdown.</p>
           </div>
           <div style="display:flex; gap:8px;">
             <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="switchTab('recharges')">💳 Recharge History</button>
@@ -507,7 +507,7 @@
                 <th>Callee UID</th>
                 <th>Minute Tick</th>
                 <th>Duration</th>
-                <th>Gemini AI Cost</th>
+                <th>Provider AI Cost</th>
                 <th>Retail Rate</th>
                 <th>Net Profit</th>
                 <th>Metering Status</th>

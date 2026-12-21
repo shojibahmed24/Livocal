@@ -5,6 +5,10 @@ import {
   shouldReconcile,
   sumBilledMinutes,
 } from './reconcile.js';
+import {
+  normalizeProviderId,
+  providerMinuteCostUsd,
+} from './provider_costs.js';
 
 function parseMs(value) {
   if (value == null) return 0;
@@ -207,10 +211,26 @@ export async function finalizeCallBilling({
       };
     }
 
-    const geminiCostUsd = translatedCall ? finalBilledMinutes * 0.035 : 0;
+    const translationProvider = normalizeProviderId(
+      callData?.translationProvider || 'gemini'
+    );
+    const rawCallProviderCost = callData?.providerCostUsd;
+    const parsedCallProviderCost =
+      rawCallProviderCost === null ||
+      rawCallProviderCost === undefined ||
+      rawCallProviderCost === ''
+        ? Number.NaN
+        : Number(rawCallProviderCost);
+    const minuteCostUsd =
+      Number.isFinite(parsedCallProviderCost) && parsedCallProviderCost >= 0
+        ? parsedCallProviderCost
+        : providerMinuteCostUsd(translationProvider);
+    const providerCostUsd = translatedCall
+      ? finalBilledMinutes * minuteCostUsd
+      : 0;
     const retailBdt = translatedCall ? finalBilledMinutes * 20.0 : 0;
     const netProfitBdt = translatedCall
-      ? retailBdt - geminiCostUsd * 120.0
+      ? retailBdt - providerCostUsd * 120.0
       : 0;
 
     await summaryRef.set(
@@ -221,7 +241,9 @@ export async function finalizeCallBilling({
         totalDurationSeconds: durationSeconds,
         totalMinutesBilled: finalBilledMinutes,
         isTranslatedCall: translatedCall,
-        geminiCostUsd,
+        translationProvider,
+        providerCostUsd,
+        geminiCostUsd: providerCostUsd,
         retailBdt,
         netProfitBdt,
         endedAt: new Date().toISOString(),

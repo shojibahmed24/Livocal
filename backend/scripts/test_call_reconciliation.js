@@ -7,6 +7,7 @@ import {
   shouldReconcile,
   sumBilledMinutes,
 } from '../services/billing/reconcile.js';
+import { finalizeCallBilling } from '../services/billing/reconcile_call.js';
 
 const now = Date.parse('2026-12-11T12:00:00.000Z');
 const created = now - 10 * 60 * 1000;
@@ -105,8 +106,239 @@ assert.match(service, /finalBillingRecordId/);
 assert.match(service, /translationStartedAt/);
 assert.doesNotMatch(service, /finalBilledMinutes\s*=\s*clientMinutes/);
 assert.match(service, /callData\?\.callerId/);
+assert.match(service, /providerMinuteCostUsd/);
+assert.match(service, /callData\?\.translationProvider/);
+assert.match(service, /translationProvider,/);
+assert.match(service, /providerCostUsd,/);
+assert.match(service, /geminiCostUsd:\s*providerCostUsd/);
+assert.doesNotMatch(service, /\*\s*0\.035/);
 
-// The relay must record the real translation start, not the client.
+// The relay must record the real translation start and provider, not the client.
 assert.match(source, /translationStartedAt:\s*FieldValue\.serverTimestamp\(\)/);
+assert.match(source, /translationProvider:\s*providerId/);
+
+function createFakeFirestore() {
+  const docs = new Map();
+
+  function collection(path) {
+    return {
+      doc(id) {
+        const fullPath = `${path}/${id}`;
+        const ref = {
+          id,
+          path: fullPath,
+          async get() {
+            const data = docs.get(fullPath);
+            return { exists: data !== undefined, data: () => data };
+          },
+          async set(data, options) {
+            const previous =
+              options?.merge && docs.get(fullPath) ? docs.get(fullPath) : {};
+            docs.set(fullPath, { ...previous, ...data });
+          },
+          collection(sub) {
+            return collection(`${fullPath}/${sub}`);
+          },
+        };
+        return ref;
+      },
+      where(field, op, value) {
+        const filters = [{ field, value }];
+        const query = {
+          where(nextField, nextOp, nextValue) {
+            filters.push({ field: nextField, value: nextValue });
+            return query;
+          },
+          async get() {
+            const matches = [...docs.entries()].filter(([docPath, data]) => {
+              if (!docPath.startsWith(`${path}/`)) return false;
+              const rest = docPath.slice(path.length + 1);
+              if (rest.includes('/')) return false;
+              return filters.every((filter) => data?.[filter.field] === filter.value);
+            });
+            return {
+              docs: matches.map(([docPath, data]) => ({
+                id: docPath.split('/').pop(),
+                data: () => data,
+              })),
+            };
+          },
+        };
+        return query;
+      },
+    };
+  }
+
+  return {
+    docs,
+    collection,
+    async runTransaction(fn) {
+      const tx = {
+        async get(ref) {
+          return ref.get();
+        },
+        set(ref, data, options) {
+          const previous =
+            options?.merge && docs.get(ref.path) ? docs.get(ref.path) : {};
+          docs.set(ref.path, { ...previous, ...data });
+        },
+        create(ref, data) {
+          if (docs.has(ref.path)) {
+            const err = new Error('ALREADY_EXISTS');
+            err.code = 6;
+            throw err;
+          }
+          docs.set(ref.path, data);
+        },
+        update(ref, data) {
+          docs.set(ref.path, { ...(docs.get(ref.path) || {}), ...data });
+        },
+      };
+      return fn(tx);
+    },
+  };
+}
+
+function seedReconciliationCall(firestore, callId, callFields = {}) {
+  firestore.docs.set(`calls/${callId}`, {
+    callerId: 'alice',
+    calleeId: 'bob',
+    translationEnabled: true,
+    createdAt: new Date(created).toISOString(),
+    translationStartedAt: new Date(now - 65000).toISOString(),
+    ...callFields,
+  });
+  firestore.docs.set('users/alice/wallet/current', {
+    balanceMinutes: 10,
+    trialMinutes: 0,
+    totalMinutesUsed: 0,
+  });
+  firestore.docs.set(`call_billing_records/${callId}_1`, {
+    callId,
+    callerId: 'alice',
+    durationSeconds: 60,
+    minuteIndex: 1,
+  });
+}
+
+function assertClose(actual, expected, message) {
+  assert.ok(
+    Number.isFinite(actual) && Math.abs(actual - expected) < 1e-9,
+    `${message || 'value'}: expected ${expected}, got ${actual}`
+  );
+}
+
+const costEnvKeys = [
+  'GEMINI_MINUTE_COST_USD',
+  'PALABRA_MINUTE_COST_USD',
+  'SONIOX_MINUTE_COST_USD',
+];
+const savedCostEnv = Object.fromEntries(
+  costEnvKeys.map((key) => [key, process.env[key]])
+);
+for (const key of costEnvKeys) delete process.env[key];
+try {
+  // Soniox calls are costed at the Soniox per-minute rate.
+  {
+    const firestore = createFakeFirestore();
+    seedReconciliationCall(firestore, 'call_soniox', {
+      translationProvider: 'soniox',
+    });
+    const result = await finalizeCallBilling({
+      firestore,
+      callId: 'call_soniox',
+      callerUid: 'alice',
+      nowMs: now,
+    });
+    assert.equal(result.status, 200);
+    assert.equal(result.body.finalBilledMinutes, 2);
+    const summary = firestore.docs.get('call_summaries/call_soniox');
+    assert.equal(summary.totalMinutesBilled, 2);
+    assert.equal(summary.translationProvider, 'soniox');
+    assertClose(summary.providerCostUsd, 0.06, 'Soniox providerCostUsd');
+    assert.equal(summary.geminiCostUsd, summary.providerCostUsd);
+    assert.equal(summary.retailBdt, 40);
+    assertClose(summary.netProfitBdt, 32.8, 'Soniox netProfitBdt');
+  }
+
+  // Palabra calls use the Palabra per-minute rate.
+  {
+    const firestore = createFakeFirestore();
+    seedReconciliationCall(firestore, 'call_palabra', {
+      translationProvider: 'palabra',
+    });
+    const result = await finalizeCallBilling({
+      firestore,
+      callId: 'call_palabra',
+      callerUid: 'alice',
+      nowMs: now,
+    });
+    assert.equal(result.status, 200);
+    const summary = firestore.docs.get('call_summaries/call_palabra');
+    assert.equal(summary.translationProvider, 'palabra');
+    assertClose(summary.providerCostUsd, 0.16, 'Palabra providerCostUsd');
+    assert.equal(summary.geminiCostUsd, summary.providerCostUsd);
+    assertClose(summary.netProfitBdt, 20.8, 'Palabra netProfitBdt');
+  }
+
+  // Legacy calls without a provider default to Gemini pricing.
+  {
+    const firestore = createFakeFirestore();
+    seedReconciliationCall(firestore, 'call_legacy');
+    const result = await finalizeCallBilling({
+      firestore,
+      callId: 'call_legacy',
+      callerUid: 'alice',
+      nowMs: now,
+    });
+    assert.equal(result.status, 200);
+    const summary = firestore.docs.get('call_summaries/call_legacy');
+    assert.equal(summary.translationProvider, 'gemini');
+    assertClose(summary.providerCostUsd, 0.07, 'legacy Gemini providerCostUsd');
+    assert.equal(summary.geminiCostUsd, summary.providerCostUsd);
+    assertClose(summary.netProfitBdt, 31.6, 'legacy Gemini netProfitBdt');
+  }
+
+  // A valid stored providerCostUsd on the call overrides the provider default,
+  // while an invalid value falls back to the provider rate.
+  {
+    const firestore = createFakeFirestore();
+    seedReconciliationCall(firestore, 'call_custom_cost', {
+      translationProvider: 'soniox',
+      providerCostUsd: 0.05,
+    });
+    await finalizeCallBilling({
+      firestore,
+      callId: 'call_custom_cost',
+      callerUid: 'alice',
+      nowMs: now,
+    });
+    const summary = firestore.docs.get('call_summaries/call_custom_cost');
+    assert.equal(summary.translationProvider, 'soniox');
+    assertClose(summary.providerCostUsd, 0.1, 'custom providerCostUsd');
+    assertClose(summary.netProfitBdt, 28, 'custom netProfitBdt');
+  }
+  {
+    const firestore = createFakeFirestore();
+    seedReconciliationCall(firestore, 'call_bad_cost', {
+      translationProvider: 'palabra',
+      providerCostUsd: 'not-a-number',
+    });
+    await finalizeCallBilling({
+      firestore,
+      callId: 'call_bad_cost',
+      callerUid: 'alice',
+      nowMs: now,
+    });
+    const summary = firestore.docs.get('call_summaries/call_bad_cost');
+    assert.equal(summary.translationProvider, 'palabra');
+    assertClose(summary.providerCostUsd, 0.16, 'fallback Palabra cost');
+  }
+} finally {
+  for (const key of costEnvKeys) {
+    if (savedCostEnv[key] === undefined) delete process.env[key];
+    else process.env[key] = savedCostEnv[key];
+  }
+}
 
 console.log('Call billing reconciliation checks: PASS');

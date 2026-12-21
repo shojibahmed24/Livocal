@@ -78,6 +78,7 @@ jobs:
           npm run test:phone-index
           npm run test:room
           npm run test:packs
+          npm run test:provider-costs
           npm run test:pricing
           npm run test:play
           npm run test:admin

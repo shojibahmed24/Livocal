@@ -1,4 +1,5 @@
 import { cutoffIso, csvFilename, toCsv } from './csv.js';
+import { normalizeProviderId } from '../billing/provider_costs.js';
 
 const MAX_ROWS = 5000;
 
@@ -118,6 +119,8 @@ function ledgerCsv(rows) {
       'geminiCostUsd',
       'costBdt',
       'netProfitBdt',
+      'translationProvider',
+      'providerCostUsd',
     ],
     rows: rows.map((row) => [
       row.recordId || row.id,
@@ -128,9 +131,11 @@ function ledgerCsv(rows) {
       row.minuteIndex,
       row.durationSeconds,
       row.retailBdt ?? row.retailRateBdt,
-      row.geminiCostUsd,
+      row.geminiCostUsd ?? row.providerCostUsd ?? '',
       row.costBdt,
       row.netProfitBdt,
+      normalizeProviderId(row.translationProvider || 'gemini'),
+      row.providerCostUsd ?? row.geminiCostUsd ?? '',
     ]),
   };
 }

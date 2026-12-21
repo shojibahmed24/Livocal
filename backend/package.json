@@ -14,6 +14,7 @@
     "test:csv": "node scripts/test_csv_export.js",
     "test:pricing": "node scripts/test_pricing_page.js",
     "test:packs": "node scripts/test_minute_packs.js",
+    "test:provider-costs": "node scripts/test_provider_costs.js",
     "test:rules": "node scripts/test_firestore_rules_static.js",
     "test:rules:emulator": "firebase --config ../firebase.json emulators:exec --project=demo-livocal --only firestore \"node scripts/test_rules_emulator.js\"",
     "test:emulator": "firebase --config ../firebase.json emulators:exec --project=demo-livocal --only firestore,auth \"node scripts/test_rules_emulator.js && node scripts/test_call_end_emulator.js && node scripts/test_http_billing.js\"",

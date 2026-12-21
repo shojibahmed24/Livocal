@@ -315,6 +315,22 @@ assert.ok(
 assert.match(relaySource, /clearCallProviderPin\(key\)/);
 assert.match(relaySource, /sweepCallProviderPins\(\)/);
 
+// Per-provider billing: the winning provider is tracked per connection,
+// stamped on the call doc and passed into billing rates. Cleanup resets it.
+assert.match(relaySource, /let activeTranslationProviderId = null;/);
+assert.match(
+  relaySource,
+  /function cleanup\(code\) \{[\s\S]{0,700}activeTranslationProviderId = null;/
+);
+assert.match(
+  relaySource,
+  /translationProvider:\s*providerId,/
+);
+assert.match(
+  relaySource,
+  /billingRatesFromPacks\(await getBillingPacks\(\), providerId\)/
+);
+
 // Same-language early guard: placed inside initTranslationSession() right
 // after the old session reset and before any pin/provider resolution, pair
 // check or session creation, so same-language calls never touch a provider.
@@ -360,6 +376,20 @@ assert.match(
 assert.match(
   initBlock.slice(sameLanguageIndex, sameLanguageIndex + 700),
   /SAME_LANGUAGE_DIRECT_MESSAGE[\s\S]{0,100}\}\s*\)\s*\);\s*\}\s*return;/
+);
+assert.match(
+  initBlock,
+  /activeTranslationProviderId = normalizeProviderId\(provider\.id\);/
+);
+const activeProviderAssignIndex = initBlock.indexOf(
+  'activeTranslationProviderId = normalizeProviderId(provider.id);'
+);
+assert.ok(activeProviderAssignIndex > 0, 'provider id must be recorded');
+assert.ok(
+  initBlock.indexOf('const pairProvider = providerForPair(') <
+    activeProviderAssignIndex &&
+    activeProviderAssignIndex < initBlock.indexOf('provider.createSession('),
+  'provider id must be recorded after pair check and before session creation'
 );
 
 // Server-provider error codes are allow-list mapped to app-safe generic codes.

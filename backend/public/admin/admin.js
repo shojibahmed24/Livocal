@@ -396,9 +396,15 @@ let activeWalletsList = [];
         if (metricsRes.ok) {
           const data = await metricsRes.json();
           const m = data.metrics;
+          const providerCostBdt = Number(
+            m.totalProviderCostBdt ?? m.totalGeminiCostBdt
+          ) || 0;
+          const providerCostUsd = Number(
+            m.totalProviderCostUsd ?? m.totalGeminiCostUsd
+          ) || 0;
           document.getElementById('kpiRevenue').innerText = `৳${(m.totalRevenueBdt ?? (m.totalRetailBdt + m.totalRechargeRevenueBdt)).toLocaleString()}`;
-          document.getElementById('kpiGeminiCost').innerText = `৳${m.totalGeminiCostBdt.toLocaleString()}`;
-          document.getElementById('kpiGeminiCostUsd').innerText = `$${m.totalGeminiCostUsd} USD (@$0.035/min ≈ ৳4.2)`;
+          document.getElementById('kpiGeminiCost').innerText = `৳${providerCostBdt.toLocaleString()}`;
+          document.getElementById('kpiGeminiCostUsd').innerText = `$${providerCostUsd} USD (provider cost)`;
           document.getElementById('kpiProfit').innerText = `৳${(m.totalProfitBdt ?? (m.netProfitBdt + m.totalRechargeRevenueBdt)).toLocaleString()}`;
           document.getElementById('kpiMargin').innerText = `Margin: ${m.profitMarginPercent}`;
           document.getElementById('kpiBilledMinutes').innerText = `${m.totalBilledMinutes.toLocaleString()} min`;
@@ -531,6 +537,10 @@ let activeWalletsList = [];
         const shortCall = rawCall.length > 14 ? rawCall.substring(0, 12) + '...' : rawCall;
         const callerStr = r.callerId ? r.callerId.substring(0, 10) : '-';
         const calleeStr = r.calleeId ? r.calleeId.substring(0, 10) : '-';
+        const providerId = String(r.translationProvider || 'gemini').toLowerCase();
+        const providerNames = { gemini: 'Gemini', palabra: 'Palabra', soniox: 'Soniox' };
+        const providerLabel = providerNames[providerId] || providerId;
+        const providerCostUsd = Number(r.providerCostUsd ?? r.geminiCostUsd) || 0;
 
         return `
           <tr>
@@ -540,7 +550,7 @@ let activeWalletsList = [];
             <td><code style="font-size:12px;">${escapeHtml(calleeStr)}</code></td>
             <td><span class="badge badge-info">Min #${Number(r.minuteIndex) || 1}</span></td>
             <td>${Number(r.durationSeconds) || 60}s</td>
-            <td style="color:#fb7185; font-weight:600;">$${Number(r.geminiCostUsd) || 0.035}</td>
+            <td style="color:#fb7185; font-weight:600;">$${providerCostUsd}<div style="font-size:10px; color:var(--text-muted); font-weight:500;">${escapeHtml(providerLabel)}</div></td>
             <td style="color:#34d399; font-weight:600;">৳${Number(r.retailBdt ?? r.retailRateBdt) || 20.0}</td>
             <td style="color:#38bdf8; font-weight:bold;">+৳${Number(r.netProfitBdt) || 15.8}</td>
             <td><span class="badge badge-success">✓ Settled</span></td>
