@@ -143,6 +143,66 @@ void main() {
     );
   });
 
+  test('stale controller language refresh cannot reconfigure call audio', () {
+    final source = _read(
+      'lib/features/calls/controllers/call_controller.dart',
+    );
+    expect(
+      RegExp(r'int\s+_remoteLanguageUpdateGeneration\s*=\s*0\s*;')
+          .hasMatch(source),
+      isTrue,
+      reason: 'controller must track a remote language update generation',
+    );
+    final match =
+        RegExp(r'(?:Future<void>|void)\s+_handleRemoteCallUpdate\(')
+            .firstMatch(source);
+    expect(match, isNotNull);
+    final start = match!.start;
+    final end = source.indexOf('Future<void> _notifyRemoteCallee(', start);
+    expect(end, greaterThan(start));
+    final body = source.substring(start, end);
+
+    final refreshIndex =
+        body.indexOf('TranslationCapabilities.instance.refresh()');
+    expect(
+      refreshIndex,
+      greaterThanOrEqualTo(0),
+      reason: 'language-change branch must refresh capabilities',
+    );
+    final beforeRefresh = body.substring(0, refreshIndex);
+    final afterRefresh = body.substring(refreshIndex);
+
+    expect(
+      beforeRefresh.contains('final callId = state.activeSession!.callId;'),
+      isTrue,
+      reason: 'call id snapshot must be captured before awaiting refresh',
+    );
+    expect(
+      beforeRefresh.contains(
+        'final generation = ++_remoteLanguageUpdateGeneration;',
+      ),
+      isTrue,
+      reason: 'language generation must be captured before awaiting refresh',
+    );
+    expect(
+      RegExp(
+        r'if\s*\(\s*generation\s*!=\s*_remoteLanguageUpdateGeneration\s*\|\|[\s\S]*?current\s*==\s*null[\s\S]*?current\.callId\s*!=\s*callId[\s\S]*?current\.status\s*!=\s*CallStateStatus\.connected[\s\S]*?state\.peerLangCode\s*!=\s*remotePeerLang\s*\)\s*\{\s*return\s*;\s*\}',
+      ).hasMatch(afterRefresh),
+      isTrue,
+      reason:
+          'post-await guard must verify generation, call snapshot, connected status and peer language',
+    );
+
+    final cleanupStart = source.indexOf('Future<void> _cleanupActiveResources()');
+    expect(cleanupStart, greaterThanOrEqualTo(0));
+    final cleanupBody = source.substring(cleanupStart);
+    expect(
+      cleanupBody.contains('_remoteLanguageUpdateGeneration++;'),
+      isTrue,
+      reason: 'call cleanup must invalidate in-flight language refreshes',
+    );
+  });
+
   test('unsupported direct-voice fallbacks clear translationEnabled for HUD',
       () {
     final source = _read(

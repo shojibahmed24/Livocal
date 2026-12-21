@@ -229,18 +229,22 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
 
   Future<void> _openSetupSheet() async {
     final session = ref.read(callControllerProvider).activeSession;
+    final callerLang = session?.callerLangCode ?? '';
+    final myLang = session?.myLangCode ?? '';
+    final canTranslate = canTranslatePair(callerLang, myLang);
     await showCallSetupSheet(
       context,
       interactive: false,
+      translationInteractive: canTranslatePair(callerLang, myLang),
       initialTranslationEnabled: _answerWithTranslation,
       onTranslationChanged: (value) {
-        if (!mounted) return;
+        if (!mounted || !canTranslate) return;
         _userToggledTranslation = true;
         setState(() {
           _answerWithTranslation = resolveIncomingAnswerTranslation(
             callDocTranslationEnabled: value,
-            callerLang: session?.callerLangCode ?? '',
-            myLang: session?.myLangCode ?? '',
+            callerLang: callerLang,
+            myLang: myLang,
           );
         });
       },

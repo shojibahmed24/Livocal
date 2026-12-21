@@ -34,4 +34,23 @@ void main() {
       reason: 'async capability refresh must respect a manual toggle',
     );
   });
+
+  test('incoming setup enables only supported translation toggles', () {
+    final source = File(
+      'lib/features/calls/views/incoming_call_screen.dart',
+    ).readAsStringSync();
+    final start = source.indexOf('Future<void> _openSetupSheet');
+    expect(start, greaterThan(0));
+    final body = source.substring(start, start + 700);
+    expect(
+      body.contains('translationInteractive: canTranslatePair('),
+      isTrue,
+      reason: 'supported incoming pairs must reveal the manual toggle',
+    );
+    expect(
+      body.contains('if (!mounted || !canTranslate) return;'),
+      isTrue,
+      reason: 'unsupported incoming pairs must ignore toggle callbacks',
+    );
+  });
 }

@@ -16,6 +16,7 @@ import 'package:livocal/theme/app_tokens.dart';
 Future<void> showCallSetupSheet(
   BuildContext context, {
   required bool interactive,
+  bool? translationInteractive,
   required bool initialTranslationEnabled,
   required ValueChanged<bool> onTranslationChanged,
 }) {
@@ -25,6 +26,7 @@ Future<void> showCallSetupSheet(
     backgroundColor: Colors.transparent,
     builder: (_) => CallSetupSheet(
       interactive: interactive,
+      translationInteractive: translationInteractive ?? interactive,
       initialTranslationEnabled: initialTranslationEnabled,
       onTranslationChanged: onTranslationChanged,
     ),
@@ -33,15 +35,17 @@ Future<void> showCallSetupSheet(
 
 class CallSetupSheet extends ConsumerStatefulWidget {
   final bool interactive;
+  final bool translationInteractive;
   final bool initialTranslationEnabled;
   final ValueChanged<bool> onTranslationChanged;
 
   const CallSetupSheet({
     super.key,
     required this.interactive,
+    bool? translationInteractive,
     required this.initialTranslationEnabled,
     required this.onTranslationChanged,
-  });
+  }) : translationInteractive = translationInteractive ?? interactive;
 
   @override
   ConsumerState<CallSetupSheet> createState() => _CallSetupSheetState();
@@ -218,7 +222,9 @@ class _CallSetupSheetState extends ConsumerState<CallSetupSheet> {
                     Switch(
                       value: _translation,
                       activeTrackColor: AppColors.primary,
-                      onChanged: widget.interactive ? _setTranslation : null,
+                      onChanged: widget.translationInteractive
+                          ? _setTranslation
+                          : null,
                     ),
                   ],
                 ),
@@ -255,7 +261,7 @@ class _CallSetupSheetState extends ConsumerState<CallSetupSheet> {
                   ],
                 ),
               ),
-              if (!widget.interactive) ...[
+              if (!widget.interactive && !widget.translationInteractive) ...[
                 const SizedBox(height: 10),
                 Row(
                   children: [

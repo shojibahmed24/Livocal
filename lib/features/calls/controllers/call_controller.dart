@@ -189,6 +189,12 @@ class CallController extends StateNotifier<CallControllerState> {
   String? _currentRunningCallId;
   bool _hasNavigatedToActiveCall = false;
 
+  /// Generation counter for remote language-change capability refreshes.
+  ///
+  /// Captured before awaiting the refresh and re-checked afterwards so a stale
+  /// refresh can never reconfigure the audio pipeline or translator.
+  int _remoteLanguageUpdateGeneration = 0;
+
   void navigateToActiveCall() {
     if (_hasNavigatedToActiveCall) return;
     _hasNavigatedToActiveCall = true;
@@ -220,6 +226,7 @@ class CallController extends StateNotifier<CallControllerState> {
   }) async {
     final self = getCurrentUser();
     final lang = state.myLangCode;
+    _remoteLanguageUpdateGeneration++;
     _pendingRoomHostUrl = hostUrl;
     final session = CallSession(
       callId: callId,
@@ -1019,6 +1026,8 @@ class CallController extends StateNotifier<CallControllerState> {
 
       // Dynamically re-evaluate translation bypass vs audio routing if active
       if (state.activeSession?.status == CallStateStatus.connected) {
+        final callId = state.activeSession!.callId;
+        final generation = ++_remoteLanguageUpdateGeneration;
         // Relay capabilities are authoritative; refresh before re-evaluating
         // so a provider switch or language change uses the latest set.
         try {
@@ -1026,7 +1035,14 @@ class CallController extends StateNotifier<CallControllerState> {
         } catch (e) {
           debugPrint('[CallController] capability refresh failed: $e');
         }
-        if (state.activeSession == null) return;
+        final current = state.activeSession;
+        if (generation != _remoteLanguageUpdateGeneration ||
+            current == null ||
+            current.callId != callId ||
+            current.status != CallStateStatus.connected ||
+            state.peerLangCode != remotePeerLang) {
+          return;
+        }
         final langA = CallLanguageRegistry.fromCode(state.myLangCode);
         final langB = CallLanguageRegistry.fromCode(remotePeerLang);
         final isSameLanguage = CallLanguageRegistry.isSameLanguageFamily(
@@ -1130,6 +1146,7 @@ class CallController extends StateNotifier<CallControllerState> {
     // with the active call screen. A stale flag from a previous call used to
     // block that navigation and left the incoming buttons on screen.
     _hasNavigatedToActiveCall = false;
+    _remoteLanguageUpdateGeneration++;
     final session = CallSession(
       callId: callId ?? const Uuid().v4(),
       callerId: callerId,
@@ -2171,6 +2188,7 @@ class CallController extends StateNotifier<CallControllerState> {
       );
       _isEndingCall = false;
       _hasNavigatedToActiveCall = false;
+      _remoteLanguageUpdateGeneration++;
       return;
     }
     if (_isEndingCall) return;
@@ -2311,6 +2329,7 @@ class CallController extends StateNotifier<CallControllerState> {
   }
 
   Future<void> _cleanupActiveResources() async {
+    _remoteLanguageUpdateGeneration++;
     _lowBalanceAlerted = false;
     _exhaustedBubbleAdded = false;
     _callDurationTimer?.cancel();

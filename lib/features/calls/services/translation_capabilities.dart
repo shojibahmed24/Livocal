@@ -34,11 +34,14 @@ class TranslationCapabilities {
   bool _loaded = false;
 
   /// Monotonically increasing id of the latest started [refresh] call.
+  int _requestSeq = 0;
+
+  /// Sequence id of the newest successful response applied to [_supported].
   ///
-  /// Only the request whose generation still matches when its response settles
-  /// may persist or apply results. A slower older response is ignored (returns
-  /// false) so it can never overwrite newer provider capabilities.
-  int _refreshGeneration = 0;
+  /// A successful response only applies when its sequence is not older than
+  /// this value. Failures and missing-token early returns never advance it, so
+  /// a newer failed attempt cannot discard an older in-flight success.
+  int _lastAppliedSeq = 0;
 
   bool get isLoaded => _loaded;
 
@@ -52,7 +55,7 @@ class TranslationCapabilities {
       if (raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return;
-      final languages = _parseLanguages(decoded['languages']);
+      final languages = _parsePersistedLanguages(decoded['languages']);
       if (languages == null) return;
       _supported
         ..clear()
@@ -73,7 +76,7 @@ class TranslationCapabilities {
     String? idToken,
     Map<String, String>? headers,
   }) async {
-    final generation = ++_refreshGeneration;
+    final seq = ++_requestSeq;
     final httpClient = client ?? http.Client();
     try {
       final Map<String, String> requestHeaders;
@@ -91,14 +94,12 @@ class TranslationCapabilities {
         });
       }
 
-      if (generation != _refreshGeneration) return false;
       final response = await httpClient
           .get(
             Uri.parse(AppConfig.translationCapabilitiesUrl),
             headers: requestHeaders,
           )
           .timeout(const Duration(seconds: 3));
-      if (generation != _refreshGeneration) return false;
       if (response.statusCode != 200) return false;
 
       final decoded = jsonDecode(response.body);
@@ -106,19 +107,22 @@ class TranslationCapabilities {
       final languages = _parseLanguages(decoded['languages']);
       if (languages == null) return false;
 
-      if (generation != _refreshGeneration) return false;
-      if (SharedPref.isInitialized) {
-        await SharedPref.instance.setString(
-          prefKey,
-          jsonEncode({'languages': languages.toList(growable: false)}),
-        );
-      }
-      if (generation != _refreshGeneration) return false;
-
+      if (seq < _lastAppliedSeq) return false;
       _supported
         ..clear()
         ..addAll(languages);
       _loaded = true;
+      _lastAppliedSeq = seq;
+      if (SharedPref.isInitialized) {
+        try {
+          await SharedPref.instance.setString(
+            prefKey,
+            jsonEncode({'languages': languages.toList(growable: false)}),
+          );
+        } catch (e) {
+          debugPrint('[TranslationCapabilities] persist failed: $e');
+        }
+      }
       return true;
     } catch (e) {
       debugPrint('[TranslationCapabilities] refresh failed: $e');
@@ -144,7 +148,8 @@ class TranslationCapabilities {
 
   @visibleForTesting
   void resetForTests() {
-    _refreshGeneration++;
+    // Advance past any in-flight request so it cannot apply after a reset.
+    _lastAppliedSeq = ++_requestSeq;
     _supported.clear();
     _loaded = false;
   }
@@ -157,11 +162,25 @@ class TranslationCapabilities {
     _loaded = true;
   }
 
+  /// Strict parser for live relay payloads: every entry must be a usable string.
   static List<String>? _parseLanguages(dynamic raw) {
     if (raw is! List) return null;
     final codes = <String>[];
     for (final item in raw) {
       if (item is! String || item.trim().isEmpty) return null;
+      codes.add(item);
+    }
+    return _normalizeCodes(codes);
+  }
+
+  /// Lenient parser for persisted cache entries: corrupt items are ignored so
+  /// one bad entry does not discard otherwise valid codes, while an explicit
+  /// empty list still resolves to loaded-empty.
+  static List<String>? _parsePersistedLanguages(dynamic raw) {
+    if (raw is! List) return null;
+    final codes = <String>[];
+    for (final item in raw) {
+      if (item is! String || item.trim().isEmpty) continue;
       codes.add(item);
     }
     return _normalizeCodes(codes);

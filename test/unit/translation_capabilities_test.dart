@@ -132,6 +132,44 @@ void main() {
     expect(TranslationCapabilities.instance.supports('bn'), isFalse);
   });
 
+  test('init ignores corrupt persisted entries and keeps valid codes',
+      () async {
+    await SharedPref.instance.setString(
+      TranslationCapabilities.prefKey,
+      '{"languages":["bn",5,"","en"]}',
+    );
+    final capabilities = TranslationCapabilities.instance;
+    capabilities.resetForTests();
+    await capabilities.init();
+
+    expect(capabilities.isLoaded, isTrue);
+    expect(capabilities.supports('bn'), isTrue);
+    expect(capabilities.supports('en'), isTrue);
+    expect(capabilities.supports('hi'), isFalse);
+  });
+
+  test('init stays unloaded for malformed or non-list persisted payloads',
+      () async {
+    final capabilities = TranslationCapabilities.instance;
+    const payloads = <String>[
+      '{"languages":"en"}',
+      '{"languages":null}',
+      '{"languages":{"en":true}}',
+      '{}',
+      'not json',
+    ];
+
+    for (final payload in payloads) {
+      await SharedPref.instance.setString(
+        TranslationCapabilities.prefKey,
+        payload,
+      );
+      capabilities.resetForTests();
+      await capabilities.init();
+      expect(capabilities.isLoaded, isFalse, reason: payload);
+    }
+  });
+
   test('failed refresh returns false and keeps previous codes', () async {
     final capabilities = TranslationCapabilities.instance;
     capabilities.applySupportedCodes(['en', 'hi']);
@@ -229,6 +267,73 @@ void main() {
         SharedPref.instance.getString(TranslationCapabilities.prefKey);
     expect(persisted, contains('"hi"'));
     expect(persisted, isNot(contains('"en"')));
+  });
+
+  test('newer failed refresh cannot discard an older successful refresh',
+      () async {
+    final capabilities = TranslationCapabilities.instance;
+    final slowResponse = Completer<http.Response>();
+    final slowClient = MockClient((_) => slowResponse.future);
+    final failingClient =
+        MockClient((_) async => http.Response('server error', 500));
+
+    final slowRefresh = capabilities.refresh(
+      client: slowClient,
+      idToken: 't',
+      headers: const {},
+    );
+    final newerRefresh = capabilities.refresh(
+      client: failingClient,
+      idToken: 't',
+      headers: const {},
+    );
+
+    expect(await newerRefresh, isFalse);
+    expect(capabilities.isLoaded, isFalse);
+
+    slowResponse.complete(
+      http.Response(
+        '{"success":true,"provider":"palabra","languages":["en"]}',
+        200,
+      ),
+    );
+    expect(await slowRefresh, isTrue);
+    expect(capabilities.isLoaded, isTrue);
+    expect(capabilities.supportedCodes, {'en'});
+    expect(capabilities.supports('en'), isTrue);
+    final persisted =
+        SharedPref.instance.getString(TranslationCapabilities.prefKey);
+    expect(persisted, contains('"en"'));
+  });
+
+  test('newer missing-token refresh cannot discard an older successful refresh',
+      () async {
+    final capabilities = TranslationCapabilities.instance;
+    final slowResponse = Completer<http.Response>();
+    final slowClient = MockClient((_) => slowResponse.future);
+
+    final slowRefresh = capabilities.refresh(
+      client: slowClient,
+      idToken: 't',
+      headers: const {},
+    );
+    final newerRefresh = capabilities.refresh(
+      client: slowClient,
+      idToken: '',
+      headers: const {},
+    );
+
+    expect(await newerRefresh, isFalse);
+
+    slowResponse.complete(
+      http.Response(
+        '{"success":true,"provider":"soniox","languages":["hi"]}',
+        200,
+      ),
+    );
+    expect(await slowRefresh, isTrue);
+    expect(capabilities.supportedCodes, {'hi'});
+    expect(capabilities.supports('hi'), isTrue);
   });
 
   test('app bootstrap starts a fire-and-forget capability refresh', () {

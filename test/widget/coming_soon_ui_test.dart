@@ -383,18 +383,27 @@ void main() {
 
     final toggle = tester.widget<Switch>(find.byType(Switch));
     expect(toggle.value, isTrue);
-    expect(toggle.onChanged, isNull);
+    expect(
+      toggle.onChanged,
+      isNotNull,
+      reason: 'supported incoming pair toggle must be interactive',
+    );
+
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
 
     await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
+    expect(find.text(AppStrings.get('callDirectShort', 'en')), findsOneWidget);
     await tester.tap(find.byIcon(Icons.call_rounded));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(controller.acceptedWithTranslation, [true]);
-    expect(controller.audioModes, [CallAudioMode.ducking]);
+    expect(controller.acceptedWithTranslation, [false]);
+    expect(controller.audioModes, [CallAudioMode.originalOnly]);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -431,18 +440,27 @@ void main() {
 
     final toggle = tester.widget<Switch>(find.byType(Switch));
     expect(toggle.value, isFalse);
-    expect(toggle.onChanged, isNull);
+    expect(
+      toggle.onChanged,
+      isNotNull,
+      reason: 'supported incoming pair toggle must be interactive',
+    );
+
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
 
     await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
+    expect(find.text(AppStrings.get('callAiOnShort', 'en')), findsOneWidget);
     await tester.tap(find.byIcon(Icons.call_rounded));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(controller.acceptedWithTranslation, [false]);
-    expect(controller.audioModes, [CallAudioMode.originalOnly]);
+    expect(controller.acceptedWithTranslation, [true]);
+    expect(controller.audioModes, [CallAudioMode.ducking]);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -500,7 +518,11 @@ void main() {
 
     final toggle = tester.widget<Switch>(find.byType(Switch));
     expect(toggle.value, isTrue);
-    expect(toggle.onChanged, isNull);
+    expect(
+      toggle.onChanged,
+      isNotNull,
+      reason: 'supported pair toggle becomes interactive after refresh',
+    );
 
     await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pump();
@@ -512,6 +534,72 @@ void main() {
 
     expect(controller.acceptedWithTranslation, [true]);
     expect(controller.audioModes, [CallAudioMode.ducking]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets(
+      'incoming manual toggle is preserved across a late capability refresh',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    TranslationCapabilities.instance.applySupportedCodes(const ['bn', 'en']);
+    final controller = _StubCallController(
+      session: _incomingSession(translationEnabled: true),
+    );
+    final refreshCompleter = Completer<bool>();
+
+    await _pumpIncomingScreen(
+      tester,
+      controller,
+      refreshCapabilities: () async {
+        final ok = await refreshCompleter.future;
+        if (ok) {
+          TranslationCapabilities.instance
+              .applySupportedCodes(const ['bn', 'en']);
+        }
+        return ok;
+      },
+    );
+
+    expect(find.text(AppStrings.get('callAiOnShort', 'en')), findsOneWidget);
+
+    await tester.tap(find.byType(CallInfoPill));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final toggle = tester.widget<Switch>(find.byType(Switch));
+    expect(toggle.value, isTrue);
+    expect(toggle.onChanged, isNotNull);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    refreshCompleter.complete(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text(AppStrings.get('callDirectShort', 'en')), findsOneWidget);
+    expect(find.text(AppStrings.get('callAiOnShort', 'en')), findsNothing);
+    expect(
+      find.text(AppStrings.get('translationNotSupportedForLanguage', 'en')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byIcon(Icons.call_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(controller.acceptedWithTranslation, [false]);
+    expect(controller.audioModes, [CallAudioMode.originalOnly]);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -587,6 +675,30 @@ void main() {
     expect(
       source.contains('TranslationCapabilities.instance.supports('),
       isTrue,
+    );
+  });
+
+  test('call setup sheet separates translation toggle from language lock', () {
+    final source = File(
+      'lib/features/calls/views/widgets/call_setup_sheet.dart',
+    ).readAsStringSync();
+    expect(source.contains('bool? translationInteractive,'), isTrue);
+    expect(
+      source.contains('translationInteractive ?? interactive'),
+      isTrue,
+      reason: 'toggle interactivity must default to the language lock state',
+    );
+    expect(
+      RegExp(
+        r'onChanged:\s*widget\.translationInteractive\s*\?\s*_setTranslation\s*:\s*null',
+      ).hasMatch(source),
+      isTrue,
+      reason: 'AI switch must use its dedicated interactivity flag',
+    );
+    expect(
+      RegExp(r'interactive:\s*widget\.interactive').allMatches(source).length,
+      greaterThanOrEqualTo(2),
+      reason: 'language rows remain locked for incoming calls',
     );
   });
 }
