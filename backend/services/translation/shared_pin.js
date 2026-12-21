@@ -32,6 +32,23 @@ function snapshotData(snapshot) {
   return typeof snapshot.data === 'function' ? snapshot.data() : undefined;
 }
 
+async function deletePinIfStillStale(firestore, ref, isStale) {
+  if (!firestore || typeof firestore.runTransaction !== 'function') {
+    await ref.delete();
+    return;
+  }
+  await firestore.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    const data = snapshotData(snapshot);
+    if (data === undefined || data === null || !isStale(data)) return;
+    if (typeof transaction.delete === 'function') {
+      transaction.delete(ref);
+    } else {
+      await ref.delete();
+    }
+  });
+}
+
 /**
  * Reads a shared call pin and slides its TTL forward. Expired pins are
  * best-effort deleted and return null. Invalid ids or Firestore errors also
@@ -53,7 +70,11 @@ export async function getSharedCallProviderPin(
     const provider = normaliseProviderId(data.providerId);
     if (!provider) {
       try {
-        await ref.delete();
+        await deletePinIfStillStale(
+          firestore,
+          ref,
+          (current) => !normaliseProviderId(current.providerId)
+        );
       } catch (err) {
         warn('failed to delete invalid shared provider pin', err);
       }
@@ -63,7 +84,14 @@ export async function getSharedCallProviderPin(
     const expiresAtMs = Number(data.expiresAtMs);
     if (!Number.isFinite(expiresAtMs) || expiresAtMs <= nowMs) {
       try {
-        await ref.delete();
+        await deletePinIfStillStale(firestore, ref, (current) => {
+          const currentExpiresMs = Number(current.expiresAtMs);
+          return (
+            !normaliseProviderId(current.providerId) ||
+            !Number.isFinite(currentExpiresMs) ||
+            currentExpiresMs <= nowMs
+          );
+        });
       } catch (err) {
         warn('failed to delete expired shared provider pin', err);
       }

@@ -121,6 +121,9 @@ function createFakeDb() {
           update(ref, value) {
             writes.push(() => ref.update(value));
           },
+          delete(ref) {
+            writes.push(() => ref.delete());
+          },
         };
         const result = await fn(transaction);
         for (const write of writes) await write();
@@ -218,6 +221,38 @@ assert.equal(PIN_TTL_MS, 2 * 60 * 60 * 1000);
 
   assert.equal(await sweepSharedCallProviderPins(null, t0), 0);
   assert.equal(await sweepSharedCallProviderPins(db, t0), 0);
+}
+
+// --- Invalid/expired cleanup must not delete a concurrent fresh pin ---
+{
+  const db = createFakeDb();
+  db.seed(CALL_PIN_COLLECTION, 'race-delete', {
+    providerId: 'gemini',
+    createdAtMs: t0,
+    expiresAtMs: t0 + PIN_TTL_MS,
+  });
+  const racingDb = {
+    collection(name) {
+      return db.collection(name);
+    },
+    runTransaction(fn) {
+      db.seed(CALL_PIN_COLLECTION, 'race-delete', {
+        providerId: 'palabra',
+        createdAtMs: t0 + PIN_TTL_MS,
+        expiresAtMs: t0 + PIN_TTL_MS * 2,
+      });
+      return db.runTransaction(fn);
+    },
+  };
+  assert.equal(
+    await getSharedCallProviderPin(racingDb, 'race-delete', t0 + PIN_TTL_MS),
+    null
+  );
+  assert.equal(
+    pinData(db, 'race-delete').providerId,
+    'palabra',
+    'cleanup must re-check inside a transaction before deleting'
+  );
 }
 
 // --- Reserve is first writer wins, normalises ids and slides expiry ---
