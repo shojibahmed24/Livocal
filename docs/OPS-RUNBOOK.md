@@ -1,6 +1,6 @@
 # Livocal — Ops Runbook (health, load, backup)
 
-**Updated:** 2026-12-20
+**Updated:** 2026-12-21
 
 ## 1. Relay health alert
 
@@ -19,7 +19,7 @@ Manual check:
 curl -fsS https://livocal.app/health | jq '{commit,status,translationProbe}'
 ```
 
-`translationProbe.provider` is the active provider (`gemini`, `palabra` or `soniox`, or `null` when none is configured). Gemini probe states are `ready`, `closed` (with `code`/`reason`), `running`, `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`; Palabra and Soniox report `configured` or `no_key` without a billed upstream handshake.
+`translationProbe.provider` is the active provider (`gemini`, `palabra` or `soniox`, or `null` when none is configured). Before the first probe starts (boot probe runs after ~3 s), `/health` reports `{ state: 'disabled' }` with no provider or timestamp. While a probe is in flight it reports `{ provider, state: 'running', at }`. Gemini finishes as `ready`, `closed` (with `code`/`reason`), `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`; Palabra and Soniox finish as `configured` or `no_key` without a billed upstream handshake.
 
 ## 2. Load test
 
@@ -49,8 +49,8 @@ Render free cold starts can exceed this; run against the paid instance before la
 ## 3. Error alerting
 
 - Relay error webhook: `ERROR_WEBHOOK_URL` (Render env).
-- `/api/ops/health-detail` is private (`x-deploy-key: RULES_DEPLOY_SECRET`). It reports `hasTurn` and a `translation` block (`active`, `source`, and `providers: [{ id, configured, supportedCount, notes }]`); `translation.source` is `admin`, `env`, `env_fallback`, `fallback`, or `none`.
-- Runtime provider switch: admin dashboard **Translation Provider** (`/admin/translation-provider`, admin TOTP session required). Selecting Palabra requires the owner to add `PALABRA_API_KEY` in Render (secret, `sync: false`); selecting Soniox requires `SONIOX_API_KEY` (secret, `sync: false`). Saving applies to new calls and re-runs the boot probe; both report `configured`/`no_key` without opening a billed upstream session. **Use environment default** resets the override to `TRANSLATION_PROVIDER` (default `gemini`). If Palabra or Soniox becomes the active provider, update the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`.
+- `/api/ops/health-detail` is private (`x-deploy-key: RULES_DEPLOY_SECRET`). It reports `hasTurn` and a `translation` block (`active`, `source`, `probe`, and `providers: [{ id, configured, supportedCount, notes }]`); `translation.probe` mirrors `/health` `translationProbe` (including `running`/initial `disabled`) and `translation.source` is `admin`, `env`, `env_fallback`, `fallback`, or `none`.
+- Runtime provider switch: admin dashboard **Translation Provider** (`/admin/translation-provider`, admin TOTP session required). Selecting Palabra requires the owner to add `PALABRA_API_KEY` in Render (secret, `sync: false`); selecting Soniox requires `SONIOX_API_KEY` (secret, `sync: false`). Saving applies to new calls and re-runs the boot probe; **Use environment default** resets the override to `TRANSLATION_PROVIDER` (default `gemini`) and also re-runs the probe. The admin page shows the current probe state. Palabra and Soniox report `configured`/`no_key` without opening a billed upstream session (the shared probe state is `running` while a probe resolves). If Palabra or Soniox becomes the active provider, update the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`.
 - Admin audit/support inbox: `/admin/support`, `/admin/security`.
 
 ## 4. Firestore backup restore drill

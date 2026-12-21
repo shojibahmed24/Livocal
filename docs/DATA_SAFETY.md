@@ -1,7 +1,8 @@
 # Livocal - Google Play Data Safety & App Store Privacy Specification
 
-**Document Version:** 1.2.0  
+**Document Version:** 1.3.0  
 **Effective Date:** December 2026  
+**Last Reviewed:** 2026-12-21  
 **Application Name:** Livocal  
 **Package ID (Android):** `com.livocal.app`  
 **Bundle ID (iOS):** `com.livocal.app`  

@@ -59,6 +59,7 @@ export function renderAdminTranslationProvider({
   saved = false,
   reset = false,
   error = '',
+  probe = null,
 }) {
   const list = Array.isArray(providers) ? providers : [];
   const activeInfo = normaliseActive(active);
@@ -82,6 +83,10 @@ export function renderAdminTranslationProvider({
     ? SOURCE_LABELS[source]
     : rawSource;
   const storedProvider = activeInfo.storedProvider;
+  const probeState =
+    probe && typeof probe === 'object'
+      ? String(probe.state ?? '').trim()
+      : '';
   const storedUnavailable =
     storedProvider && source !== 'admin' && storedProvider !== activeId
       ? storedProvider
@@ -218,6 +223,7 @@ export function renderAdminTranslationProvider({
     <p class="muted">Active provider</p>
     <p class="active-name"><strong>${esc(activeName)}</strong> <span class="mono">${esc(activeId || 'none')}</span></p>
     <p class="muted">Source: <span class="source-label">${esc(sourceLabel)}</span></p>
+    <p class="muted">Probe: ${esc(probeState || 'unknown')}</p>
     ${storedWarning}
   </section>
   <form method="POST" action="/admin/translation-provider">

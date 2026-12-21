@@ -17,9 +17,10 @@ voice-to-voice provider is resolved at runtime from the provider registry in
   verification is still pending.
 
 Same-language-family pairs (for example `bn`/`bn-IN`, `en`/`en-GB`,
-`pt`/`pt-PT`, `zh`/`zh-TW`) never reach any provider: the app, relay, registry
-and every adapter reject them, so the call stays free direct voice with no
-provider session and no billing.
+`pt`/`pt-PT`, `zh`/`zh-TW`) stay on free direct voice: the app keeps
+same-language calls on direct voice without requesting translation, and the
+relay, registry and every adapter reject provider sessions for them as defense
+in depth. No provider session opens and no billing occurs.
 
 Text translation and call summaries always use Google Gemini, regardless of
 the active realtime voice provider.
@@ -53,6 +54,14 @@ support a pair (including after a mid-call language change), the relay sends
 `LANG_UNSUPPORTED` before any upstream session starts, so the call stays direct
 voice and is not billed.
 
+**Single-instance assumption:** the 30 s provider-setting cache and the
+per-call provider pins are in-memory per relay process. Deployment assumes a
+single Render instance. Scaling to multiple instances requires a shared
+provider-setting store (so an admin switch applies everywhere within the cache
+window) and a persisted provider pin such as a provider field on the call
+document (so every instance pins/reconnects to the same provider); process
+restarts also drop active-call pins.
+
 ## Layout
 
 ```
@@ -63,6 +72,7 @@ backend/services/translation/
   pinning.js               per-call provider pin store (2 h sliding TTL, capped)
   app_languages.js         76 canonical app language codes
   languages.js             Gemini target-language map
+  errors.js                provider error-code -> app allow-list mapping
   providers/gemini.js      Gemini descriptor, session and probe
   providers/palabra.js     Palabra descriptor, session and probe
   providers/palabra_languages.js  Palabra source/target language map
@@ -83,12 +93,26 @@ backend/pages/admin_translation_provider.js  admin provider page
 | `audio_out` | base64 PCM16 of the translated voice (24 kHz) |
 | `transcript` | translated text for the subtitle |
 | `interrupted` | barge-in |
-| `error` | provider error (`LANG_UNSUPPORTED`, `TRANSLATION_UNAVAILABLE`, `TRANSLATION_CAPACITY`, `TRANSLATION_PROVIDER_ERROR`); app falls back to direct voice |
+| `error` | provider error mapped to the app-facing allow-list (`LANG_UNSUPPORTED`, `TRANSLATION_UNAVAILABLE`, `TRANSLATION_CAPACITY`, `TRANSLATION_PROVIDER_ERROR`); app falls back to direct voice |
+
+Provider adapters may raise provider-specific codes for diagnostics (for
+example `GEMINI_UPSTREAM_ERROR`, `PALABRA_LANG_UNSUPPORTED`,
+`SONIOX_NOT_CONFIGURED`, `SONIOX_LANG_UNSUPPORTED`,
+`SONIOX_SAME_LANGUAGE_DIRECT` or `SONIOX_START_TIMEOUT`). Before sending an
+`error` frame, the relay maps every code through `normalizeProviderErrorCode()`
+in `services/translation/errors.js` to the app-facing allow-list:
+`*_LANG_UNSUPPORTED` and `*_SAME_LANGUAGE_DIRECT` → `LANG_UNSUPPORTED`;
+`TRANSLATION_UNAVAILABLE`, `*_NOT_CONFIGURED` and `*MISSING_API_KEY*` →
+`TRANSLATION_UNAVAILABLE`; `TRANSLATION_CAPACITY` → `TRANSLATION_CAPACITY`;
+everything else → `TRANSLATION_PROVIDER_ERROR`. The app never receives a
+provider-specific error code.
 
 ## Capabilities endpoint and "coming soon" behavior
 
-`GET /api/translation/capabilities` requires a Firebase ID token and is
-rate-limited (`apiLimiter`). Responses are sent with `Cache-Control: no-store`:
+`GET /api/translation/capabilities` requires a Firebase ID token, is
+rate-limited (`apiLimiter`), and is included in `APP_CHECK_PROTECTED_PATHS`
+when `APP_CHECK_ENFORCE=true`. `Cache-Control: no-store` is set before the
+lookup so both success and `503 capabilities_unavailable` responses carry it:
 
 ```json
 {
@@ -134,13 +158,16 @@ configured), then open **Translation Provider**
   required env var name, language coverage (`supportedCount / totalCount`),
   notes and limits. Unconfigured providers have their radio disabled (for
   example Palabra without `PALABRA_API_KEY` or Soniox without `SONIOX_API_KEY`).
+  The active provider summary also shows the current probe state (for example
+  `Probe: ready`, `Probe: configured`, `Probe: running` or `Probe: disabled`).
 - Saving validates that the selected provider is registered and configured,
   writes `system_config/realtime_translation_provider`, invalidates the cache,
   re-runs the boot probe, and logs a
   `translation_provider_update` admin audit event.
 - **Use environment default** (`action=reset`) deletes the stored setting,
-  invalidates the cache, and logs `translation_provider_reset`; resolution
-  falls back to the `TRANSLATION_PROVIDER` env default.
+  invalidates the cache, re-runs the boot probe, and logs
+  `translation_provider_reset`; resolution falls back to the
+  `TRANSLATION_PROVIDER` env default.
 
 No server restart is needed. Active calls keep their pinned provider; the next
 new call uses the new provider.
@@ -148,24 +175,35 @@ new call uses the new provider.
 ## Health and operations
 
 - Public `GET /health` includes `translationProbe` (never keys or upstream
-  URLs): `{ provider, state, code?, reason?, at }`.
+  URLs), normally `{ provider, state, code?, reason?, at }`.
+  - Before the first probe starts (the boot probe runs after ~3 s; save/reset
+    also trigger a probe), `/health` reports the initial `{ state: 'disabled' }`
+    without `provider` or `at`.
+  - Starting any probe immediately publishes
+    `{ provider, state: 'running', at }`; the newest probe generation owns the
+    final state, and a superseded older probe cannot overwrite it.
   - Gemini runs a real one-shot Live handshake at boot (after ~3 s, no audio
-    generated) with states `ready`, `closed` + close `code`, `running`,
-    `timeout`, `error`, `disabled`, `no_key`.
-  - Palabra and Soniox do not open a billed upstream session on boot; their
-    probes report `configured` or `no_key` without network access.
+    generated) and finishes as `ready`, `closed` + close `code`/`reason`,
+    `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`.
+  - Palabra and Soniox do not open a billed upstream session on probe; they
+    finish as `configured` or `no_key` without network access (while the
+    lookup runs the shared state is `running`).
   - No configured provider reports `{ provider: null, state: 'no_key', at }`;
-    an unexpected probe failure reports `state: 'error'`.
-  - Set `GEMINI_BOOT_PROBE=false` to disable the Gemini handshake probe
-    (`state: 'disabled'`).
+    an unexpected probe failure reports `{ provider: null, state: 'error', at }`.
 - Private `GET /api/ops/health-detail` (requires `x-deploy-key:
-  RULES_DEPLOY_SECRET`) exposes the active provider and registry summary:
+  RULES_DEPLOY_SECRET`) exposes the current probe state, active provider and
+  registry summary:
 
 ```json
 {
   "translation": {
     "active": "gemini",
     "source": "env",
+    "probe": {
+      "provider": "gemini",
+      "state": "ready",
+      "at": "2026-12-20T10:00:00.000Z"
+    },
     "providers": [
       {
         "id": "gemini",
@@ -190,7 +228,7 @@ new call uses the new provider.
 }
 ```
 
-Provider `notes` come from each descriptor; no secret values or environment variable names are returned by this endpoint.
+Provider `notes` come from each descriptor; no secret values or environment variable names are returned by this endpoint. `translation.probe` is the same snapshot as `/health` `translationProbe` (it may briefly be `running`, or the initial `{ state: 'disabled' }` before the first probe starts).
 
 ## Environment variables
 
@@ -236,9 +274,10 @@ SONIOX_ENDPOINT_LATENCY_LEVEL=2
 SONIOX_ENDPOINT_SENSITIVITY=0.3
 SONIOX_MAX_ENDPOINT_DELAY_MS=1500
 
-# Live model used by Gemini calls/probes. The relay currently pins
-# models/gemini-4-live-translate (DEFAULT_MODEL in server.js / providers/gemini.js);
-# keep this Render value aligned with that pinned model.
+# Informational only: the relay currently pins DEFAULT_MODEL
+# (models/gemini-4-live-translate in server.js / providers/gemini.js) and
+# ignores GEMINI_LIVE_MODEL; keep this Render value aligned with that pinned
+# model.
 GEMINI_LIVE_MODEL=models/gemini-4-live-translate
 
 # Set "false" to disable the Gemini boot handshake probe (default: enabled).
@@ -297,7 +336,8 @@ GEMINI_TEXT_MODEL=gemini-3.5-flash
 - **Admin switch/reset**: selecting Soniox requires `SONIOX_API_KEY` in the
   relay environment. Use **Translation Provider**
   (`/admin/translation-provider`) to select Soniox for new calls and **Use
-  environment default** to reset the override; see the admin section above.
+  environment default** to reset the override; save and reset both re-run the
+  probe. See the admin section above.
 - **Privacy/legal**: Soniox.ai processes audio in real time with zero data
   retention. The public privacy policy (EN/BN) and `docs/DATA_SAFETY.md`
   disclose Soniox.ai alongside Google Gemini 4 Live Translate and Palabra.ai.

@@ -1,6 +1,6 @@
 # Livocal — Phase 3 Release Runbook
 
-**Updated:** 2026-12-20
+**Updated:** 2026-12-21
 
 **Branches ready:** `fix/phase-1-security-ux`, `fix/phase-2-release-quality`  
 **Not pushed yet.** This runbook lists the exact owner inputs and verification steps.
@@ -66,15 +66,15 @@ curl https://livocal.app/health
 ```
 
 6. Make one short translated call; confirm `call_billing_records` gets a row and the wallet deducts only on a metered translated call.
-7. Check the private monitor (header `x-deploy-key: $RULES_DEPLOY_SECRET`) at `/api/ops/health-detail`: the `translation` block reports `active`, `source` and `providers: [{ id, configured, supportedCount, notes }]`.
+7. Check the private monitor (header `x-deploy-key: $RULES_DEPLOY_SECRET`) at `/api/ops/health-detail`: the `translation` block reports `active`, `source`, `probe` (`translation.probe`, the same snapshot as `/health` `translationProbe`) and `providers: [{ id, configured, supportedCount, notes }]`.
 
 ### 2b. Optional Palabra.ai provider switch (owner)
 
 The default realtime voice provider is Gemini (`TRANSLATION_PROVIDER=gemini` fallback). Palabra.ai is available as an admin-selectable alternative:
 
 1. Owner adds `PALABRA_API_KEY` in Render (Environment → `sync: false`) and redeploys/restarts.
-2. Admin signs in with TOTP and opens **Translation Provider** (`/admin/translation-provider`); Palabra becomes selectable once configured. Saving applies to new calls (active calls keep their pinned provider); **Use environment default** resets the override.
-3. Verify `/health` shows `translationProbe.provider = "palabra"` and `translationProbe.state = "configured"`, and `/api/ops/health-detail.translation.active = "palabra"` (source `admin`). Palabra reports `configured`/`no_key` without a billed handshake.
+2. Admin signs in with TOTP and opens **Translation Provider** (`/admin/translation-provider`); Palabra becomes selectable once configured. Saving applies to new calls (active calls keep their pinned provider) and re-runs the boot probe; **Use environment default** resets the override and also re-runs the boot probe.
+3. Verify `/health` shows `translationProbe.provider = "palabra"` and `translationProbe.state = "configured"` once the probe completes (it is briefly `running` right after save/reset), and `/api/ops/health-detail.translation.active = "palabra"` (source `admin`, with `translation.probe` matching `/health`). Palabra reports `configured`/`no_key` without a billed handshake.
 4. Palabra supports 47/76 app languages, has no Bangla target (bn pairs stay direct voice with the coming-soon notice), and allows 10 concurrent streams/account (~5 two-way calls). Gemini remains required for text translation and call summaries.
 5. **Before rollout**, owner updates the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`; switch back to Gemini (or reset) if Palabra needs to be disabled quickly.
 
@@ -83,8 +83,8 @@ The default realtime voice provider is Gemini (`TRANSLATION_PROVIDER=gemini` fal
 The default realtime voice provider is Gemini (`TRANSLATION_PROVIDER=gemini` fallback). Soniox.ai is available as a third admin-selectable provider alongside Palabra.ai:
 
 1. Owner adds `SONIOX_API_KEY` in Render (Environment → `sync: false`) and redeploys/restarts. Optional overrides: `SONIOX_STT_MODEL`, `SONIOX_TTS_MODEL`, `SONIOX_VOICE`, `SONIOX_STT_URL`, `SONIOX_TTS_URL`, `SONIOX_ENDPOINT_LATENCY_LEVEL`, `SONIOX_ENDPOINT_SENSITIVITY`, `SONIOX_MAX_ENDPOINT_DELAY_MS`; defaults are `stt-rt-v6`, `tts-rt-v2`, `Adrian` and endpoint profile level 2, sensitivity 0.3, max delay 1500 ms.
-2. Admin signs in with TOTP and opens **Translation Provider** (`/admin/translation-provider`); Soniox becomes selectable once configured. Saving applies to new calls (active calls keep their pinned provider); **Use environment default** resets the override.
-3. Verify `/health` shows `translationProbe.provider = "soniox"` and `translationProbe.state = "configured"`, and `/api/ops/health-detail.translation.active = "soniox"` (source `admin`). Soniox reports `configured`/`no_key` without a billed handshake.
+2. Admin signs in with TOTP and opens **Translation Provider** (`/admin/translation-provider`); Soniox becomes selectable once configured. Saving applies to new calls (active calls keep their pinned provider) and re-runs the boot probe; **Use environment default** resets the override and also re-runs the boot probe.
+3. Verify `/health` shows `translationProbe.provider = "soniox"` and `translationProbe.state = "configured"` once the probe completes (it is briefly `running` right after save/reset), and `/api/ops/health-detail.translation.active = "soniox"` (source `admin`, with `translation.probe` matching `/health`). Soniox reports `configured`/`no_key` without a billed handshake.
 4. Soniox supports 58/76 app languages, including Bangla as both source and target; `zh-TW`/`pa` stay direct voice with the coming-soon notice. It runs a two-stage STT + translation → TTS pipeline (higher latency than Gemini), is still pending live-key verification, and has an indicative cost of ~$0.88/hr per direction / ~$1.76/hr two-way. Gemini remains required for text translation and call summaries.
 5. **Before rollout**, owner updates the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`; switch back to Gemini (or reset) if Soniox needs to be disabled quickly.
 
@@ -140,7 +140,7 @@ The Gradle build intentionally fails release builds without `key.properties`.
 APP_CHECK_ENFORCE=true
 ```
 
-4. Deploy, then verify `/api/ops/health-detail` shows `appCheckEnforced: true` and the `translation` block (`active`, `source`, `providers[]`) (private monitor key required).
+4. Deploy, then verify `/api/ops/health-detail` shows `appCheckEnforced: true` and the `translation` block (`active`, `source`, `probe`, `providers[]`) (private monitor key required).
 5. Smoke-test the protected paths. Roll back with `APP_CHECK_ENFORCE=false` if old clients break.
 
 ---

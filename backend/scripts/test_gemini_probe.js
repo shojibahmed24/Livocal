@@ -45,6 +45,84 @@ assert.match(serverSource, /runTranslationProbe\(\)/);
 assert.match(serverSource, /translationProbe,/);
 assert.doesNotMatch(serverSource, /geminiProbe/);
 
+// Probe generations: a superseded probe must not overwrite a newer result,
+// and the shared state must move to `running` while a probe is in flight.
+assert.match(
+  serverSource,
+  /let translationProbeGeneration = 0;/,
+  'server must track a translation probe generation'
+);
+const probeBlockMatch = serverSource.match(
+  /async function runTranslationProbe\(\) \{[\s\S]*?\r?\n\}/
+);
+assert.ok(probeBlockMatch, 'runTranslationProbe must be defined');
+const probeBlock = probeBlockMatch[0];
+assert.ok(
+  probeBlock.indexOf('const generation = ++translationProbeGeneration;') >= 0,
+  'probe must bump the generation at start'
+);
+assert.match(
+  probeBlock,
+  /translationProbe = \{\s*provider: translationProbe\?\.provider \?\? null,\s*state: 'running',\s*at: now\(\),\s*\};/,
+  'probe must publish a running state immediately'
+);
+const resolveAwait = probeBlock.indexOf('await resolveActiveProvider(');
+const providerProbeAwait = probeBlock.indexOf('await provider.probe(');
+const resolveGuard = probeBlock.indexOf(
+  'if (generation !== translationProbeGeneration) return null;',
+  resolveAwait
+);
+assert.ok(resolveAwait >= 0, 'probe must resolve the active provider');
+assert.ok(providerProbeAwait > resolveAwait, 'probe must call provider.probe');
+assert.ok(
+  resolveGuard > resolveAwait && resolveGuard < providerProbeAwait,
+  'probe must re-check its generation after resolving the provider'
+);
+const probeGuard = probeBlock.indexOf(
+  'if (generation !== translationProbeGeneration) return null;',
+  providerProbeAwait
+);
+assert.ok(
+  probeGuard > providerProbeAwait &&
+    probeGuard < probeBlock.indexOf('provider: provider.id', providerProbeAwait),
+  'probe must re-check its generation after the provider probe await'
+);
+const catchIndex = probeBlock.indexOf('} catch (err) {');
+const catchGuard = probeBlock.indexOf(
+  'if (generation !== translationProbeGeneration) return null;',
+  catchIndex
+);
+assert.ok(catchIndex >= 0, 'probe must keep its catch path');
+assert.ok(
+  catchGuard > catchIndex &&
+    catchGuard < probeBlock.indexOf("state: 'error'", catchIndex),
+  'probe catch path must only overwrite the current generation'
+);
+assert.ok(
+  (probeBlock.match(
+    /if \(generation !== translationProbeGeneration\) return null;/g
+  ) || []).length >= 3,
+  'probe must guard every await and the catch path'
+);
+
+// Health detail exposes the current probe state alongside provider status.
+const healthDetailMatch = serverSource.match(
+  /async function buildHealthDetail\(\) \{[\s\S]*?\r?\n\}/
+);
+assert.ok(healthDetailMatch, 'buildHealthDetail must be defined');
+const translationDetailMatch = healthDetailMatch[0].match(
+  /translation: \{[\s\S]*?\r?\n    \},/
+);
+assert.ok(
+  translationDetailMatch,
+  'buildHealthDetail must include the translation block'
+);
+assert.match(
+  translationDetailMatch[0],
+  /probe: translationProbe,/,
+  'health detail translation block must expose the translation probe'
+);
+
 const geminiSource = fs.readFileSync(
   new URL('../services/translation/providers/gemini.js', import.meta.url),
   'utf8'

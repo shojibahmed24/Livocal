@@ -12,7 +12,7 @@ Set these Environment variables (Render Dashboard → Environment):
 | Key | Required | Notes |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | **yes** | Google AI Studio key. Never commit it. Also powers text translation and AI summaries. |
-| `GEMINI_LIVE_MODEL` | in Render config | Current live model is pinned to `models/gemini-4-live-translate`; keep this value aligned. |
+| `GEMINI_LIVE_MODEL` | alignment only | Informational: the relay currently pins `DEFAULT_MODEL` (`models/gemini-4-live-translate`) and ignores this env value; keep it aligned in Render. |
 | `GEMINI_TEXT_MODEL` | yes | Default `gemini-3.5-flash` for chat translation, call summaries and proposals. |
 | `TRANSLATION_PROVIDER` | default | Environment default/fallback for the realtime voice provider (`gemini` default; `palabra` or `soniox` when configured). Admin override at `/admin/translation-provider` wins. |
 | `PALABRA_API_KEY` | optional | Owner action: set to enable selecting Palabra.ai from the admin provider switch. Leave unset to keep it unselectable. Never commit it. |
@@ -53,7 +53,8 @@ Expected:
 ```
 
 - `translationProbe.provider` is the active provider id (`gemini`, `palabra` or `soniox`), or `null` when none is configured.
-- `translationProbe.state`: Gemini reports `ready`, `closed` (with `code`/`reason`), `running`, `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`; Palabra and Soniox report `configured` or `no_key` without opening a billed upstream session.
+- Before the first probe starts (boot probe runs after ~3 s), `/health` reports the initial `{ "state": "disabled" }` without `provider`/`at`. While any probe is in flight it reports `{ provider, state: "running", at }`.
+- Gemini finishes as `ready`, `closed` (with `code`/`reason`), `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`; Palabra and Soniox finish as `configured` or `no_key` without opening a billed upstream session.
 - `state: "no_key"` with `provider: null` → no provider key is configured; calls continue on direct voice and emit `TRANSLATION_UNAVAILABLE` (no minutes deducted). Add `GEMINI_API_KEY` (and/or `PALABRA_API_KEY`, `SONIOX_API_KEY`) or check the admin override.
 - A Gemini `closed` state with close code `1008` is an owner billing item on the Google Cloud project; do not treat it as a relay outage.
 - `/health` stays public-safe and does not expose keys, models or config booleans. Check TURN and registry details via the private monitor endpoint with `RULES_DEPLOY_SECRET`:
@@ -67,6 +68,11 @@ Expected:
     "translation": {
       "active": "gemini",
       "source": "env",
+      "probe": {
+        "provider": "gemini",
+        "state": "ready",
+        "at": "2026-12-20T10:00:00.000Z"
+      },
       "providers": [
         { "id": "gemini", "configured": true, "supportedCount": 72, "notes": "..." },
         { "id": "palabra", "configured": false, "supportedCount": 47, "notes": "..." },
@@ -75,14 +81,14 @@ Expected:
     }
   }
   ```
-  `hasTurn:false` → calls may fail on symmetric NAT / mobile data. Use `/api/ops/health-detail` for TURN and translation configuration details; `/health` exposes only the public-safe fields shown above.
+  `translation.probe` mirrors `/health` `translationProbe` (it may be `running` briefly after save/reset, or the initial `disabled` before the first probe). `hasTurn:false` → calls may fail on symmetric NAT / mobile data. Use `/api/ops/health-detail` for TURN and translation configuration details; `/health` exposes only the public-safe fields shown above.
 - `uptime` just after deploy is small; the app now warms the relay at startup.
 
 ### Switching providers (owner)
 
 1. Optional: set `PALABRA_API_KEY` and/or `SONIOX_API_KEY` in Render (Environment → sync:false secret) and redeploy/restart so Palabra / Soniox show as configured. Optional Soniox model/voice/URL/endpoint tuning envs are listed in the table above.
-2. Sign in to the admin dashboard with admin TOTP, open **Translation Provider** (`/admin/translation-provider`), and select the configured provider. Saving writes `system_config/realtime_translation_provider` and applies to new calls; active calls keep their pinned provider.
-3. **Use environment default** resets the override to `TRANSLATION_PROVIDER`.
+2. Sign in to the admin dashboard with admin TOTP, open **Translation Provider** (`/admin/translation-provider`), and select the configured provider. Saving writes `system_config/realtime_translation_provider`, applies to new calls, and re-runs the boot probe; active calls keep their pinned provider. The page shows the current probe state.
+3. **Use environment default** resets the override to `TRANSLATION_PROVIDER` and also re-runs the boot probe.
 4. Palabra supports 47 of 76 app languages (no Bangla target) and 10 concurrent streams/account. Soniox supports 58 of 76 app languages (Bangla source+target; `zh-TW`/`pa` excluded), uses a two-stage STT + translation → TTS pipeline, and is still pending live-key verification. Before making Palabra or Soniox the production active provider, update the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`.
 
 ## 2. Firebase rules
@@ -141,13 +147,18 @@ Use two Android phones (or one phone + emulator) with two different accounts:
 - Render free instances cold-start; the app warms `/health` at launch and the
   live WS timeout is 15 seconds, but a paid instance is the durable fix. The
   `Relay keepalive` GitHub workflow pings every 10 minutes as a stopgap.
+- Provider-setting cache (30 s) and per-call provider pins are in-memory per
+  relay process; run a single Render instance. Scaling to multiple instances
+  requires a shared provider-setting store and a persisted provider field on
+  the call document (see `docs/TRANSLATION-PROVIDERS.md`).
 - Public TURN fallback was removed; configure `TURN_URL`/`TURN_SECRET`.
 
 ## 6. App Check enforcement
 
 The relay accepts an optional `X-Firebase-AppCheck` header on client endpoints
-(`/api/translate`, `/api/contacts/match`, `/api/voice-preview` and the client
-wallet routes) and an `appCheckToken` field in the live-call WebSocket setup.
+(including `/api/translation/capabilities`, `/api/translate`,
+`/api/contacts/match`, `/api/voice-preview` and the client wallet routes) and an
+`appCheckToken` field in the live-call WebSocket setup.
 
 - `APP_CHECK_ENFORCE=false` (default): tokens are ignored, nothing breaks.
 - `APP_CHECK_ENFORCE=true`: those routes reject requests without a valid

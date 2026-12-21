@@ -2065,7 +2065,14 @@ let activeWalletsList = [];
             var h = await res.json();
             var translation = h.translation || {};
             var providers = Array.isArray(translation.providers) ? translation.providers : [];
-            var providerNames = { gemini: 'Gemini', palabra: 'Palabra' };
+            var providerNames = { gemini: 'Gemini', palabra: 'Palabra', soniox: 'Soniox' };
+            var probe = translation.probe || {};
+            var probeState = probe.state ? String(probe.state) : '—';
+            var probeTone = probeState === 'ready' || probeState === 'configured'
+              ? true
+              : (probeState === '—' || probeState === 'running' || probeState === 'disabled'
+                ? null
+                : false);
             var cards = [
               ['Relay', h.status === 'ok' ? 'ONLINE' : 'DOWN', h.status === 'ok'],
               [
@@ -2074,6 +2081,7 @@ let activeWalletsList = [];
                   (translation.active && translation.source ? ' (' + translation.source + ')' : ''),
                 !!translation.active,
               ],
+              ['Translation probe', probeState, probeTone],
             ];
             providers.forEach(function (p) {
               var id = String(p.id || 'provider');

@@ -72,21 +72,32 @@ import { getActiveCapabilities } from '../services/translation/index.js';
 }
 
 // The authenticated route must expose the capability snapshot without caching
-// and without leaking provider secret env names.
+// (including error responses), be App Check protected, and never leak provider
+// secret env names.
 const serverSource = fs.readFileSync(
   new URL('../server.js', import.meta.url),
   'utf8'
+);
+const appCheckMatch = serverSource.match(
+  /const APP_CHECK_PROTECTED_PATHS = new Set\(\[([\s\S]*?)\]\);/
+);
+assert.ok(appCheckMatch, 'APP_CHECK_PROTECTED_PATHS must be defined');
+assert.ok(
+  appCheckMatch[1].includes("'/api/translation/capabilities'"),
+  'capabilities route must be App Check protected'
 );
 const routeMatch = serverSource.match(
   /app\.get\(\s*'\/api\/translation\/capabilities'/
 );
 assert.ok(routeMatch, 'capabilities route must be registered');
-const routeBlock = serverSource.slice(routeMatch.index, routeMatch.index + 900);
+const routeTail = serverSource.slice(routeMatch.index);
+const routeClose = routeTail.match(/\r?\n\}\);/);
+assert.ok(routeClose, 'capabilities route must close cleanly');
+const routeBlock = routeTail.slice(0, routeClose.index + routeClose[0].length);
 for (const token of [
   'apiLimiter',
   'authenticateRequest',
-  'Cache-Control',
-  'no-store',
+  "res.setHeader('Cache-Control', 'no-store')",
   'getActiveCapabilities',
   'success: true',
 ]) {
@@ -95,9 +106,32 @@ for (const token of [
     `capabilities route must contain ${token}`
   );
 }
-assert.equal(routeBlock.includes('GEMINI_API_KEY'), false);
-assert.equal(routeBlock.includes('PALABRA_API_KEY'), false);
-assert.equal(routeBlock.includes('SONIOX_API_KEY'), false);
+const noStoreIndex = routeBlock.indexOf(
+  "res.setHeader('Cache-Control', 'no-store')"
+);
+const tryIndex = routeBlock.indexOf('try {');
+const awaitIndex = routeBlock.indexOf('await getActiveCapabilities');
+assert.ok(tryIndex >= 0, 'capabilities route must have a try block');
+assert.ok(
+  awaitIndex >= 0,
+  'capabilities route must await getActiveCapabilities'
+);
+assert.ok(
+  noStoreIndex >= 0 && noStoreIndex < tryIndex && noStoreIndex < awaitIndex,
+  'Cache-Control no-store must be set before try/await'
+);
+assert.ok(
+  routeBlock.includes('status(503)') &&
+    routeBlock.includes('capabilities_unavailable'),
+  'capabilities route must return the 503 capabilities_unavailable contract'
+);
+for (const secret of ['GEMINI_API_KEY', 'PALABRA_API_KEY', 'SONIOX_API_KEY']) {
+  assert.equal(
+    routeBlock.includes(secret),
+    false,
+    `capabilities route must not expose ${secret}`
+  );
+}
 
 console.log(
   'OK: translation capability route exposes active provider languages safely.'

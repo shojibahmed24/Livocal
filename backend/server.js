@@ -274,6 +274,7 @@ const DEFAULT_MODEL = 'models/gemini-4-live-translate';
 const DEFAULT_VOICE = process.env.DEFAULT_VOICE?.trim() || 'Aoede';
 // Last provider-agnostic translation probe result for /health.
 let translationProbe = { state: 'disabled' };
+let translationProbeGeneration = 0;
 // Text translation model (chat messages, call summaries, demos).
 // Google retires older Flash models for new keys, so a stale env value is
 // ignored instead of silently breaking every text feature.
@@ -1473,6 +1474,7 @@ const APP_CHECK_PROTECTED_PATHS = new Set([
   '/api/auth/password/login',
   '/api/auth/password/set',
   '/api/auth/password/change',
+  '/api/translation/capabilities',
   '/api/translate',
   '/api/contacts/match',
   '/api/presence/ping',
@@ -1720,6 +1722,7 @@ async function buildHealthDetail() {
     translation: {
       active: active.provider?.id || null,
       source: active.source,
+      probe: translationProbe,
       providers: describeProviders().map((provider) => ({
         id: provider.id,
         configured: provider.configured,
@@ -8255,9 +8258,9 @@ app.get('/api/wallet/p2p-rate', authenticateRequest, async (req, res) => {
 });
 
 app.get('/api/translation/capabilities', apiLimiter, authenticateRequest, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const caps = await getActiveCapabilities({ db: firestoreDb });
-    res.setHeader('Cache-Control', 'no-store');
     return res.json({ success: true, ...caps });
   } catch (err) {
     console.error('[Capabilities] lookup failed:', err.message);
@@ -8408,6 +8411,7 @@ app.get('/admin/translation-provider', async (req, res) => {
     providers, active, activeSource: active.source, csrf,
     saved: req.query.saved === '1', reset: req.query.reset === '1',
     error: String(req.query.error || ''),
+    probe: translationProbe,
   }));
 });
 
@@ -8425,6 +8429,7 @@ app.post(
     if (String(req.body?.action || '') === 'reset') {
       try {
         await resetStoredProvider(firestoreDb);
+        void runTranslationProbe();
         logAdminAuthEvent(req, 'translation_provider_reset', 'success');
         console.log('[TranslationProvider] reset to environment default by admin');
         return res.redirect(303, '/admin/translation-provider?reset=1');
@@ -13839,11 +13844,18 @@ async function runBookingReminderJob() {
 
 async function runTranslationProbe() {
   const now = () => new Date().toISOString();
+  const generation = ++translationProbeGeneration;
+  translationProbe = {
+    provider: translationProbe?.provider ?? null,
+    state: 'running',
+    at: now(),
+  };
   try {
     const active = await resolveActiveProvider({
       db: firestoreDb,
       fresh: true,
     });
+    if (generation !== translationProbeGeneration) return null;
     const provider = active.provider;
 
     if (!provider) {
@@ -13854,6 +13866,7 @@ async function runTranslationProbe() {
     if (typeof provider.probe === 'function') {
       const result =
         (await provider.probe({ model: DEFAULT_MODEL, env: process.env })) || {};
+      if (generation !== translationProbeGeneration) return null;
       translationProbe = {
         provider: provider.id,
         ...result,
@@ -13874,6 +13887,7 @@ async function runTranslationProbe() {
       .replace(/token=[^&\s]+/gi, 'token=[redacted]')
       .slice(0, 160);
     console.warn('[TranslationProbe] failed:', message);
+    if (generation !== translationProbeGeneration) return null;
     translationProbe = { provider: null, state: 'error', at: now() };
     return translationProbe;
   }

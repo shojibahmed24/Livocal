@@ -372,6 +372,63 @@ assert.ok(
   'escaped storedProvider missing from the warning'
 );
 
+// Current probe state is shown in the active summary and escaped.
+const probeHtml = renderAdminTranslationProvider({
+  providers,
+  active: { id: 'gemini' },
+  activeSource: 'admin',
+  csrf: 'tok',
+  probe: { state: 'ready', provider: 'gemini' },
+});
+assert.ok(probeHtml.includes('Probe: ready'), 'ready probe state missing');
+const disabledProbeHtml = renderAdminTranslationProvider({
+  providers,
+  active: { id: 'gemini' },
+  activeSource: 'env',
+  csrf: 'tok',
+  probe: { state: 'disabled' },
+});
+assert.ok(
+  disabledProbeHtml.includes('Probe: disabled'),
+  'disabled probe state missing'
+);
+const runningProbeHtml = renderAdminTranslationProvider({
+  providers,
+  active: { id: 'gemini' },
+  activeSource: 'env',
+  csrf: 'tok',
+  probe: { state: 'running', provider: 'gemini' },
+});
+assert.ok(
+  runningProbeHtml.includes('Probe: running'),
+  'running probe state missing'
+);
+const missingProbeHtml = renderAdminTranslationProvider({
+  providers,
+  active: { id: 'gemini' },
+  activeSource: 'env',
+  csrf: 'tok',
+});
+assert.ok(
+  missingProbeHtml.includes('Probe: unknown'),
+  'missing probe must render a fallback label'
+);
+const probeEscapingHtml = renderAdminTranslationProvider({
+  providers,
+  active: { id: 'gemini' },
+  activeSource: 'env',
+  csrf: 'tok',
+  probe: { state: '<script>alert(3)</script>', provider: 'gemini' },
+});
+assert.ok(
+  !probeEscapingHtml.includes('<script>'),
+  'probe state must be escaped'
+);
+assert.ok(
+  probeEscapingHtml.includes('Probe: &lt;script&gt;alert(3)&lt;/script&gt;'),
+  'escaped probe state missing'
+);
+
 // Static route assertions on server.js.
 const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
 const getBlock = (
@@ -385,6 +442,7 @@ for (const needle of [
   'loginCsrf',
   'renderAdminTranslationProvider',
   'resolveActiveProvider({ db: firestoreDb, fresh: true })',
+  'probe: translationProbe',
 ]) {
   assert.ok(getBlock.includes(needle), `GET route missing: ${needle}`);
 }
@@ -405,6 +463,49 @@ for (const needle of [
 ]) {
   assert.ok(postBlock.includes(needle), `POST route missing: ${needle}`);
 }
+
+// Reset must delete the stored override and re-run the probe before redirect.
+const resetBlock = (
+  postBlock.match(
+    /if \(String\(req\.body\?\.action \|\| ''\) === 'reset'\) \{[\s\S]*?\r?\n    \}/
+  ) || ['']
+)[0];
+assert.ok(resetBlock, 'POST reset branch missing');
+const resetDeleteIndex = resetBlock.indexOf(
+  'await resetStoredProvider(firestoreDb)'
+);
+const resetProbeIndex = resetBlock.indexOf('void runTranslationProbe()');
+const resetRedirectIndex = resetBlock.indexOf(
+  "return res.redirect(303, '/admin/translation-provider?reset=1')"
+);
+assert.ok(resetDeleteIndex >= 0, 'reset branch must delete the stored setting');
+assert.ok(
+  resetProbeIndex > resetDeleteIndex,
+  'reset branch must re-run the translation probe after deleting the setting'
+);
+assert.ok(
+  resetRedirectIndex > resetProbeIndex,
+  'reset branch must re-run the probe before redirecting'
+);
+
+// Health detail exposes the current translation probe state.
+const healthDetailBlock = (
+  server.match(/async function buildHealthDetail\(\) \{[\s\S]*?\r?\n\}/) ||
+  ['']
+)[0];
+assert.ok(healthDetailBlock, 'buildHealthDetail function missing');
+const translationDetailBlock = (
+  healthDetailBlock.match(/translation: \{[\s\S]*?\r?\n    \},/) || ['']
+)[0];
+assert.ok(
+  translationDetailBlock,
+  'buildHealthDetail translation block missing'
+);
+assert.match(
+  translationDetailBlock,
+  /probe: translationProbe,/,
+  'health detail translation block must include the probe'
+);
 
 // Sidebar link assertions.
 const sidebar = fs.readFileSync(
@@ -481,6 +582,26 @@ assert.match(
   loadHealthBlock,
   /h\.translation/,
   'loadHealth must render the translation block from health detail'
+);
+assert.match(
+  loadHealthBlock,
+  /providerNames\s*=\s*\{[^}]*\bsoniox:\s*'Soniox'/,
+  'Health tab provider labels must include Soniox'
+);
+assert.match(
+  loadHealthBlock,
+  /translation\.probe/,
+  'loadHealth must render the translation probe from health detail'
+);
+assert.match(
+  loadHealthBlock,
+  /'Translation probe'/,
+  'Health tab must render a Translation probe card'
+);
+assert.match(
+  loadHealthBlock,
+  /esc\(c\[1\]\)/,
+  'Health tab cards (including probe state) must stay escaped'
 );
 assert.match(
   loadHealthBlock,
