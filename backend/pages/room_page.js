@@ -297,7 +297,7 @@ export function renderRoomPage({
 
   async function iceServers() {
     try {
-      var res = await fetch('/api/public/ice');
+      var res = await fetch('/api/public/ice?token=' + encodeURIComponent(TOKEN));
       if (res.ok) {
         var data = await res.json();
         if (Array.isArray(data.iceServers)) return data.iceServers;

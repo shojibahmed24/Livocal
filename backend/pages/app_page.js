@@ -14,7 +14,7 @@ function esc(value) {
 export function renderAppHub({ slug, displayName, headline, avatarUrl }) {
   const name = esc(displayName || 'Livocal');
   const sub = esc(headline || 'Freelancer on Livocal');
-  const root = `/${encodeURIComponent(slug)}`;
+  const root = `/u/${encodeURIComponent(slug)}`;
   const cards = [
     {
       href: `/u/${esc(slug)}`,
@@ -96,6 +96,7 @@ export function renderAppHub({ slug, displayName, headline, avatarUrl }) {
     Add to home screen for one-tap access ·
     <a href="${root}">livocal</a>
   </div>
+  <script src="/site/pwa-register.js" defer></script>
 </body>
 </html>`;
 }

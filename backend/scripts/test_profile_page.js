@@ -50,6 +50,7 @@ assert.ok(html.includes('aggregateRating'), 'rating JSON-LD must render');
 assert.ok(html.includes('&lt;script&gt;'), 'profile name must be HTML-escaped');
 assert.ok(!html.includes('<script>alert(1)</script>'), 'raw script must not render');
 assert.ok(!html.includes('phoneNumber'), 'contact PII must not render');
+assert.ok(!html.includes('Verified</span>'), 'ratings alone must not claim verification');
 
 const aboutAt = html.indexOf('section-kicker">Introduction');
 const servicesAt = html.indexOf('section-kicker">What I offer');

@@ -95,7 +95,7 @@ export function renderPricingPage({
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pricing · Livocal</title>
-<meta name="description" content="Livocal pricing: free messaging and same-language calls, Premium at $5/month, and prepaid translation minute packs.">
+<meta name="description" content="Livocal pricing: free messaging and same-language calls during launch, planned Premium at $5/month, and prepaid translation minute packs.">
 <meta name="theme-color" content="#04070d">
 <link rel="canonical" href="${esc(origin)}/pricing">
 <link rel="stylesheet" href="${brandHref}">
@@ -127,12 +127,12 @@ export function renderPricingPage({
 
   <section aria-labelledby="plans-title">
     <h2 class="section-title" id="plans-title">Plans</h2>
-    <p class="section-sub">Start free. Upgrade when you want priority translation and included minutes.</p>
+    <p class="section-sub">Free during launch. Upgrade when you want priority translation and included minutes.</p>
     <div class="plan-grid">
       <article class="card plan">
-        <span class="plan__badge">Available now</span>
+        <span class="plan__badge">Free during launch</span>
         <h3>Free</h3>
-        <p class="plan__price"><strong>$0</strong><span>forever</span></p>
+        <p class="plan__price"><strong>$0</strong><span>during launch</span></p>
         <p class="muted">Everything you need to talk to clients in the same language.</p>
         <ul class="plan__features">
           <li>Chat, booking and invoices</li>
@@ -140,10 +140,10 @@ export function renderPricingPage({
           <li>AI proposals and summaries</li>
           <li>Buy translation minutes when needed</li>
         </ul>
-        <a class="btn btn--ghost" href="/#access">Get started</a>
+        <a class="btn btn--ghost" href="/#access">Request access</a>
       </article>
       <article class="card plan plan--featured">
-        <span class="plan__badge">Coming soon</span>
+        <span class="plan__badge">Planned</span>
         <h3>Premium</h3>
         <p class="plan__price"><strong>$5</strong><span>per month</span></p>
         <p class="muted">For regular cross-language client calls.</p>
@@ -153,14 +153,14 @@ export function renderPricingPage({
           <li>Everything in Free</li>
           <li>Cancel anytime</li>
         </ul>
-        <a class="btn btn--primary" href="/#access">Join the waitlist</a>
+        <a class="btn btn--primary" href="/#access">Join the launch list</a>
       </article>
     </div>
   </section>
 
   <section aria-labelledby="packs-title">
     <h2 class="section-title" id="packs-title">Translation minute packs</h2>
-    <p class="section-sub">Prepaid minutes that never expire while balances stay active. One minute is one minute of translated speech, whichever languages are spoken.</p>
+    <p class="section-sub">Prepaid minutes stay in your balance until used. Promotional and trial minutes expire as shown in the app. One minute is one minute of translated speech, whichever languages are spoken.</p>
     <div class="plan-grid">
       ${packIds.map((id) => packCard(id, packs)).join('')}
     </div>

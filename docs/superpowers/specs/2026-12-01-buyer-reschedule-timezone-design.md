@@ -2,7 +2,7 @@
 
 Date: 2026-12-01
 Status: Implemented (buyer request, host approve/decline, buyer timezone).
-Repo: `C:\dev\livocal-freelancer`
+Repo: `<repo>`
 Branch: `feat/buyer-reschedule` (from `feat/freelancer`)
 
 ## Intent

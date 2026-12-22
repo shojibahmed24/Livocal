@@ -8,7 +8,8 @@ const geminiMinuteCostUsd = providerMinuteCostUsd('gemini');
 const sonioxMinuteCostUsd = providerMinuteCostUsd('soniox');
 
 process.env.GCLOUD_PROJECT = 'demo-livocal';
-process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
+process.env.FIRESTORE_EMULATOR_HOST =
+  process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
 if (!getApps().length) initializeApp({ projectId: 'demo-livocal' });
 const db = getFirestore();
 

@@ -19,7 +19,7 @@ Livocal is a secure cross-lingual communication platform offering realtime messa
 * **Encryption in Transit:** All traffic between client applications and backend relays operates over **TLS 1.3** and **WSS**. Peer-to-peer voice media is secured using **DTLS-SRTP**.
 * **Zero-Retention Voice Translation:** During cross-lingual calls, microphone PCM16 audio chunks are streamed through an authenticated, volatile in-memory gateway to the configured realtime provider — **Google Gemini 4 Live Translate**, **Palabra.ai** or **Soniox.ai** (selected by the operator/admin). Each provider processes audio in real time with zero data retention; **audio frames are never written to disk, never logged, and never retained for AI model training**. Text translation and call summaries currently use Google Gemini.
 * **Intelligent Same-Language Bypass:** When both participants share the same spoken language, the AI interpreter is automatically bypassed for 100% direct peer-to-peer WebRTC audio streaming.
-* **No Address-Book Harvesting:** The full device address book is never stored or sold. Friend discovery sends only normalized phone numbers to an authenticated backend endpoint for matching against registered accounts; the backend returns matched profiles without exposing other users' numbers.
+* **No Address-Book Harvesting:** The full device address book is never uploaded, stored or sold. Friend discovery normalizes phone numbers on the device and sends only SHA-256 hashes to an authenticated backend endpoint for matching against registered accounts; the backend returns matched profiles without exposing other users' numbers.
 * **Authenticator-App 2FA (TOTP):** Two-step verification uses a standard authenticator app (RFC 6238 TOTP). The secret is stored server-side in a relay-only Firestore document, never in the client, and login attempts are rate-limited with lockout protection. There is no hardware PIN keystore for two-step verification.
 * **Full Data Erasure:** Users can permanently delete individual messages, clear chat histories, or execute complete account erasure via **Settings > Account > Delete my account**.
 
@@ -74,12 +74,23 @@ Use the exact responses below when completing the Google Play Console Data Safet
 #### E. Contacts
 | Field | Collected? | Shared? | Processing Type | Purpose | Deletion Mechanism |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Contacts** | Yes | No | Normalized match via authenticated backend | App functionality (Friend discovery) | No contact list is persisted; each matched account's own phone stays in that account's profile |
+| **Contacts** | Yes | No | Client-side SHA-256 hashed match via authenticated backend | App functionality (Friend discovery) | No contact list is persisted; each matched account's own phone stays in that account's profile |
 
 #### F. Device or Other Identifiers
 | Field | Collected? | Shared? | Processing Type | Purpose | Deletion Mechanism |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **FCM Push Token** | Yes | No | Stored | App functionality (Incoming call wakeup & chat alerts) | Cleared on logout / account deletion |
+| **Device fingerprint / trial guard** | Yes | No | SHA-256 hash stored | Abuse prevention for one-time free trial | Deleted on account deletion |
+
+#### G. Diagnostics & Analytics (Release Builds)
+
+| Field | Collected? | Shared? | Processing Type | Purpose | Deletion Mechanism |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Crash logs & diagnostics** | Yes (release only) | No | Stored by Firebase Crashlytics, linked to a rotating installation ID | Stability and crash fixing | Cleared on logout / account deletion request to support |
+| **Product analytics events** | Yes (release only, no ad ID) | No | Stored by Firebase Analytics, not used for advertising | Feature usage and performance | Cleared on logout; Firebase Analytics collection disabled in debug builds |
+
+> [!NOTE]
+> Livocal does **not** use the Android Advertising ID or advertising-services permissions. The manifest explicitly removes the transitive `AD_ID` / `ACCESS_ADSERVICES_*` permissions added by Firebase Analytics, and analytics is not used for cross-app tracking.
 
 ---
 

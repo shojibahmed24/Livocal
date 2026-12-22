@@ -7,8 +7,8 @@ const { phoneIndexKey, phoneIndexEnabled } = await import(
 );
 
 assert.equal(phoneIndexEnabled(), true);
-const a = phoneIndexKey('+8801764277289');
-const b = phoneIndexKey('8801764277289');
+const a = phoneIndexKey('+8801712345678');
+const b = phoneIndexKey('8801712345678');
 const c = phoneIndexKey('+8801711111111');
 assert.ok(a.length === 64, 'HMAC-SHA256 hex key expected');
 assert.equal(a, b, 'country prefix punctuation must not change the key');

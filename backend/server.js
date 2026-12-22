@@ -668,6 +668,12 @@ app.use(helmet({
 // inline script. It is added to the CSP header and to each <script nonce>.
 app.use((req, res, next) => {
   res.locals.cspNonce = crypto.randomBytes(16).toString('base64');
+  res.setHeader(
+    'Permissions-Policy',
+    'camera=(), microphone=(self), geolocation=(), payment=(), usb=()'
+  );
+  if (req.path === '/admin' || req.path.startsWith('/admin/')) setAdminCsp(res);
+  if (req.path === '/buyer' || req.path.startsWith('/buyer/')) setBuyerCsp(res);
   next();
 });
 
@@ -1355,8 +1361,7 @@ function publicOrigin(req) {
   return CANONICAL_ORIGIN;
 }
 
-/**
- * CSP for server-rendered pages that have no inline JavaScript. Pages with
+/** CSP for server-rendered pages that have no inline JavaScript. Pages with
  * inline handlers/scripts are intentionally excluded until they are migrated
  * to external files with nonces.
  */
@@ -1367,6 +1372,44 @@ function setPublicCsp(res) {
       "default-src 'self'",
       "img-src 'self' data: https:",
       "style-src 'self' 'unsafe-inline'",
+      "script-src 'self'",
+      "font-src 'self' data:",
+      "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'self'",
+    ].join('; ')
+  );
+}
+
+/** Strict CSP for /admin (JS externalized, no third-party fonts). */
+function setAdminCsp(res) {
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "img-src 'self' data: https:",
+      "style-src 'self' 'unsafe-inline'",
+      "script-src 'self'",
+      "font-src 'self' data:",
+      "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join('; ')
+  );
+}
+
+/** Strict CSP for buyer portal pages (JS externalized). */
+function setBuyerCsp(res) {
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "img-src 'self' data: https:",
+      "style-src 'self'",
       "script-src 'self'",
       "font-src 'self' data:",
       "connect-src 'self'",
@@ -1725,7 +1768,7 @@ const otpVerifyLimiter = rateLimit({
 });
 
 /**
- * Strict Zero-Trust Firebase ID Token Authentication Middleware.
+ * Strict Firebase ID Token Authentication Middleware.
  * No hardcoded secrets, no x-api-secret fallback, no environment bypass.
  */
 async function authenticateRequest(req, res, next) {
@@ -1935,7 +1978,8 @@ async function buildHealthDetail() {
   };
 }
 
-// Public liveness probe: no provider names, models or configuration flags.
+// Public liveness probe: nothing configuration-specific. Detailed provider /
+// probe status is available only via the ops-key protected health-detail route.
 app.get('/health', (req, res) => {
   const ready = Boolean(firebaseApp) && ADMIN_TOTP_CONFIG_VALID;
   if (!ready) {
@@ -1953,7 +1997,6 @@ app.get('/health', (req, res) => {
     service: 'Livocal Live Relay Gateway',
     uptime: Math.round(process.uptime()),
     commit: process.env.RENDER_GIT_COMMIT?.slice(0, 8) || null,
-    translationProbe,
     timestamp: new Date().toISOString(),
   });
 });
@@ -2536,6 +2579,8 @@ app.get(['/pricing', '/plans'], async (req, res) => {
 // Hosted Public Privacy Policy Page for Google Play & App Store Compliance
 app.get(['/privacy-policy', '/privacy'], (req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  setPublicCsp(res);
   res.send(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -2555,10 +2600,10 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
         <img src="/site/logo.svg?v=${PUBLIC_ASSET_VERSION}" alt="" width="30" height="30">
         <span>Li<em>vocal</em></span>
       </a>
-      <div class="badge" style="margin:0">Official Compliance Document</div>
+      <div class="badge" style="margin:0">Privacy Policy</div>
       <div class="lang-switch">
-        <button id="btn-en" class="lang-btn active" type="button" aria-pressed="true" onclick="setLang('en')">English</button>
-        <button id="btn-bn" class="lang-btn" type="button" aria-pressed="false" onclick="setLang('bn')">বাংলা</button>
+        <button id="btn-en" class="lang-btn active" type="button" aria-pressed="true" data-set-lang="en">English</button>
+        <button id="btn-bn" class="lang-btn" type="button" aria-pressed="false" data-set-lang="bn">বাংলা</button>
       </div>
     </div>
 
@@ -2584,9 +2629,10 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       <ul>
         <li><strong>Account Credentials:</strong> Your verified phone number, processed via Firebase Authentication for secure SMS OTP verification at registration and password reset; everyday sign-in uses your password.</li>
         <li><strong>Profile Information:</strong> Optional display name, about text, avatar, cover and portfolio media. Profile text is stored in Cloud Firestore; public profile/portfolio images are stored in Cloudinary. The spoken language you choose for live call translation is stored on your user profile.</li>
-        <li><strong>Contacts (No Harvesting):</strong> When you look up friends on Livocal, only the normalized phone numbers needed for matching are sent to an authenticated server endpoint. We do <em>not</em> store or sell your personal address book.</li>
+        <li><strong>Contacts (Hashed Matching):</strong> When you look up friends on Livocal, phone numbers are normalized and hashed with SHA-256 on your device before matching; raw address-book entries are never uploaded. We do <em>not</em> store or sell your personal address book.</li>
         <li><strong>Messages & Media:</strong> Chat messages are scoped to the chat participants. Chat photos, voice notes and documents are stored in a private Supabase bucket and are streamed only to the two participants after authentication. Public profile/portfolio media is public by design.</li>
         <li><strong>Ephemeral Status Updates:</strong> Status stories and their media are stored in a private Supabase bucket, served only to the author and the selected audience, and automatically purged by a server-side sweeper after 24 hours.</li>
+        <li><strong>Diagnostics:</strong> Release builds use Firebase Crashlytics for crash reports and Firebase Analytics for product-usage events (no advertising ID and no cross-app tracking). Debug builds keep collection disabled.</li>
       </ul>
 
       <h2>3. Device Permissions & Purpose</h2>
@@ -2606,7 +2652,7 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
         <li><strong>Soniox.ai</strong> — voice-to-voice translation when selected as the active live translation provider.</li>
         <li><strong>Cloudinary</strong> — public profile and portfolio media.</li>
         <li><strong>Supabase</strong> — private chat, status and voice-note storage.</li>
-        <li><strong>Firebase / Google Cloud</strong> — authentication, Firestore and push notifications.</li>
+        <li><strong>Firebase / Google Cloud</strong> — authentication, Firestore, push notifications, and release crash diagnostics/analytics (no advertising ID, no cross-app tracking).</li>
         <li><strong>Render</strong> — relay and website hosting; <strong>Resend</strong> — transactional email.</li>
       </ul>
 
@@ -2614,8 +2660,9 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       <p>You have full ownership of your data. You may delete individual messages, clear chat histories, or permanently delete your account at any time via <strong>Settings &gt; Account &gt; Delete my account</strong>. Account deletion erases your profile, your inbox, attachments you own (including private chat files and public profile/portfolio media), freelancer profile, bookings, invoices, proposals, reviews and feedback, and your authentication record. Copies of messages already delivered to another user's inbox remain with that recipient, as with any messaging service.</p>
 
       <h2>7. Contact Us</h2>
-      <p>If you have any questions or privacy inquiries regarding Livocal, please contact our Data Protection Officer at:</p>
+      <p>If you have any questions or privacy inquiries regarding Livocal, please contact our support team at:</p>
       <p><strong>Email:</strong> <a href="mailto:support@livocal.app">support@livocal.app</a></p>
+      <p>Livocal is operated from Bangladesh. This policy is governed by the laws of Bangladesh without limiting mandatory consumer or privacy rights available where you live.</p>
     </div>
 
     <!-- Bengali Content -->
@@ -2640,7 +2687,7 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       <ul>
         <li><strong>অ্যাকাউন্ট প্রমাণীকরণ:</strong> আপনার যাচাইকৃত ফোন নম্বর, যা Firebase Authentication-এর মাধ্যমে নিবন্ধন ও পাসওয়ার্ড রিসেটে SMS OTP যাচাইয়ের জন্য ব্যবহৃত হয়; প্রতিদিনের লগইনে পাসওয়ার্ড ব্যবহৃত হয়।</li>
         <li><strong>প্রোফাইল তথ্য:</strong> আপনার ডিসপ্লে নাম, স্ট্যাটাস বায়ো, প্রোফাইল ছবি, কভার ও পোর্টফোলিও মিডিয়া। প্রোফাইল টেক্সট Cloud Firestore-এ এবং পাবলিক প্রোফাইল/পোর্টফোলিও ছবি Cloudinary-তে সংরক্ষিত থাকে। লাইভ কল অনুবাদের জন্য নির্বাচিত কথ্য ভাষা আপনার user profile-এ সংরক্ষিত থাকে।</li>
-        <li><strong>কন্টাক্ট তালিকা (হার্ভেস্টিং নয়):</strong> বন্ধুদের খুঁজে পেতে শুধু প্রয়োজনীয় ফোন নম্বর স্বাভাবিক (normalize) করে নিরাপদ সার্ভার এন্ডপয়েন্টে পাঠানো হয়। আপনার সম্পূর্ণ অ্যাড্রেস বুক সংরক্ষণ বা কারো কাছে বিক্রি করা হয় না।</li>
+        <li><strong>কন্টাক্ট তালিকা (হ্যাশড ম্যাচিং):</strong> বন্ধুদের খুঁজে পেতে ফোন নম্বর আপনার ডিভাইসেই SHA-256 হ্যাশ করে নিরাপদ সার্ভার এন্ডপয়েন্টে পাঠানো হয়; কাঁচা অ্যাড্রেস বুক কখনো আপলোড হয় না। আপনার সম্পূর্ণ অ্যাড্রেস বুক সংরক্ষণ বা কারো কাছে বিক্রি করা হয় না।</li>
         <li><strong>মেসেজ ও মিডিয়া:</strong> চ্যাট মেসেজ শুধুমাত্র চ্যাট অংশগ্রহণকারীদের মধ্যেই সীমাবদ্ধ। চ্যাটের ছবি, ভয়েস নোট ও ডকুমেন্ট প্রাইভেট Supabase বাকেটে থাকে এবং শুধু দুই অংশগ্রহণকারী authentication-এর পর দেখতে পারেন। পাবলিক প্রোফাইল/পোর্টফোলিও মিডিয়া স্বাভাবিকভাবেই পাবলিক।</li>
         <li><strong>২৪-ঘণ্টার স্ট্যাটাস:</strong> স্ট্যাটাস পোস্ট এবং তার Supabase ছবি সার্ভার-সাইড sweeper দ্বারা ২৪ ঘণ্টা পর স্থায়ীভাবে মুছে ফেলা হয়।</li>
       </ul>
@@ -2663,7 +2710,7 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
         <li><strong>Soniox.ai</strong> — সক্রিয় লাইভ অনুবাদ প্রোভাইডার হিসেবে নির্বাচিত হলে ভয়েস-টু-ভয়েস অনুবাদ।</li>
         <li><strong>Cloudinary</strong> — পাবলিক প্রোফাইল ও পোর্টফোলিও মিডিয়া।</li>
         <li><strong>Supabase</strong> — প্রাইভেট চ্যাট, স্ট্যাটাস ও ভয়েস-নোট স্টোরেজ।</li>
-        <li><strong>Firebase / Google Cloud</strong> — authentication, Firestore ও পুশ নোটিফিকেশন।</li>
+        <li><strong>Firebase / Google Cloud</strong> — authentication, Firestore, পুশ নোটিফিকেশন এবং রিলিজ ক্র্যাশ ডায়াগনস্টিকস/অ্যানালিটিক্স (কোনো বিজ্ঞাপন আইডি বা ক্রস-অ্যাপ ট্র্যাকিং নেই)।</li>
         <li><strong>Render</strong> — রিলে ও ওয়েবসাইট হোস্টিং; <strong>Resend</strong> — ট্রানজ্যাকশনাল ইমেইল।</li>
       </ul>
 
@@ -2671,8 +2718,9 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
       <p>আপনার তথ্যের সম্পূর্ণ নিয়ন্ত্রণ আপনার হাতে। আপনি যেকোনো সময় নির্দিষ্ট বার্তা মুছতে, চ্যাট হিস্ট্রি পরিষ্কার করতে বা <strong>Settings &gt; Account &gt; Delete my account</strong> থেকে আপনার অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলতে পারেন। অ্যাকাউন্ট মুছলে আপনার প্রোফাইল, ইনবক্স, আপনার মালিকানাধীন অ্যাটাচমেন্ট (প্রাইভেট চ্যাট ফাইল ও পাবলিক প্রোফাইল/পোর্টফোলিও মিডিয়া), ফ্রিল্যান্সার প্রোফাইল, বুকিং, ইনভয়েস, প্রপোজাল, রিভিউ, ফিডব্যাক এবং লগইন রেকর্ড মুছে যায়। অন্য ব্যবহারকারীর ইনবক্সে ইতিমধ্যে পৌঁছে যাওয়া বার্তার কপি তাদের কাছে থাকে।</p>
 
       <h2>৭. যোগাযোগ</h2>
-      <p>গোপনীয়তা সংক্রান্ত যেকোনো জিজ্ঞাসা বা প্রশ্নের জন্য আমাদের ডেটা সুরক্ষা কর্মকর্তার সাথে যোগাযোগ করুন:</p>
+      <p>গোপনীয়তা সংক্রান্ত যেকোনো জিজ্ঞাসা বা অনুরোধের জন্য আমাদের সাপোর্ট টিমের সাথে যোগাযোগ করুন:</p>
       <p><strong>ইমেইল:</strong> <a href="mailto:support@livocal.app">support@livocal.app</a></p>
+      <p>Livocal বাংলাদেশ থেকে পরিচালিত হয়। এই নীতিটি বাংলাদেশের আইন অনুযায়ী প্রযোজ্য, তবে আপনার বসবাসের দেশের বাধ্যতামূলক ভোক্তা বা গোপনীয়তা অধিকার সীমিত করে না।</p>
     </div>
 
     <footer>
@@ -2683,16 +2731,7 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
     </footer>
   </main>
 
-  <script>
-    function setLang(lang) {
-      document.getElementById('content-en').style.display = lang === 'en' ? 'block' : 'none';
-      document.getElementById('content-bn').style.display = lang === 'bn' ? 'block' : 'none';
-      document.getElementById('btn-en').className = 'lang-btn ' + (lang === 'en' ? 'active' : '');
-      document.getElementById('btn-bn').className = 'lang-btn ' + (lang === 'bn' ? 'active' : '');
-      document.getElementById('btn-en').setAttribute('aria-pressed', lang === 'en' ? 'true' : 'false');
-      document.getElementById('btn-bn').setAttribute('aria-pressed', lang === 'bn' ? 'true' : 'false');
-    }
-  </script>
+  <script src="/site/legal.js?v=${PUBLIC_ASSET_VERSION}" defer></script>
 </body>
 </html>`);
 });
@@ -2961,7 +3000,7 @@ app.get('/api/public/profile/:slug', async (req, res) => {
       clientsCount: Number(p.clientsCount || 0),
       ratingAvg: Number(p.ratingAvg || 0),
       ratingCount: Number(p.ratingCount || 0),
-      verified: p.published === true && Number(p.ratingCount || 0) > 0,
+      verified: p.verified === true && p.published === true,
     });
   } catch (err) {
     console.error('[PublicProfile] error:', err.message);
@@ -2976,6 +3015,7 @@ app.get('/cv/:slug', profilePageLimiter, async (req, res) => {
     if (!host) return res.status(404).send('Not found');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=60');
+    setPublicCsp(res);
     return res.send(
       renderCvPage({
         profile: host.profile,
@@ -2988,7 +3028,7 @@ app.get('/cv/:slug', profilePageLimiter, async (req, res) => {
     return res.status(500).send('error');
   }
 });
-app.get('/api/public/uid/:slug', async (req, res) => {
+app.get('/api/public/uid/:slug', authenticateRequest, async (req, res) => {
   if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
   try {
     const host = await loadHostBySlug(req.params.slug);
@@ -3006,6 +3046,8 @@ app.get('/api/public/uid/:slug', async (req, res) => {
 
 app.get('/m/:slug', async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
+  setNonceCsp(res);
+  const nonce = res.locals.cspNonce || '';
   try {
     const host = await loadHostBySlug(req.params.slug);
     if (!host) return res.status(404).send('Not found');
@@ -3035,7 +3077,7 @@ app.get('/m/:slug', async (req, res) => {
   <a class="btn ghost" href="/u/${slug}">View profile</a>
   <a class="btn ghost" href="/book/${slug}">Book a call instead</a>
 </div>
-<script>
+<script nonce="${esc(nonce)}">
   setTimeout(function(){ location.href = 'livocal://chat/${slug}'; }, 150);
 </script>
 </body></html>`);
@@ -3209,12 +3251,32 @@ app.get('/api/public/ice', apiLimiter, async (req, res) => {
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
   ];
-  if (METERED_API_KEY) {
-    try {
-      const metered = await fetchMeteredIceServers();
-      iceServers.push(...metered);
-    } catch (err) {
-      console.warn('[GuestICE] Metered failed:', err.message);
+  // TURN credentials are expensive/abusable. The browser guest room and
+  // native host pass the short-lived room join token; without a valid token
+  // only STUN is returned.
+  const join = verifyJoinToken(String(req.query.token || ''));
+  if (join) {
+    if (METERED_API_KEY) {
+      try {
+        const metered = await fetchMeteredIceServers();
+        iceServers.push(...metered);
+      } catch (err) {
+        console.warn('[GuestICE] Metered failed:', err.message);
+      }
+    } else if (process.env.TURN_URL && process.env.TURN_SECRET) {
+      const ttlSeconds = Math.max(
+        60,
+        Math.min(900, parseInt(process.env.TURN_TTL_SECONDS || '300', 10) || 300)
+      );
+      const expiry = Math.floor(Date.now() / 1000) + ttlSeconds;
+      const username = `${expiry}:room:${join.roomId}`;
+      const hmac = crypto.createHmac('sha1', process.env.TURN_SECRET);
+      hmac.update(username);
+      const credential = hmac.digest('base64');
+      const turnUrls = process.env.TURN_URL.includes(',')
+        ? process.env.TURN_URL.split(',').map((u) => u.trim()).filter((u) => u.length > 0)
+        : process.env.TURN_URL.trim();
+      iceServers.push({ urls: turnUrls, username, credential });
     }
   }
   res.setHeader('Cache-Control', 'no-store');
@@ -3371,6 +3433,28 @@ app.get('/sitemap.xml', async (req, res) => {
 });
 
 // Verified Android App Links: https://livocal.app/u/<name> opens the app.
+const IOS_ASSOCIATED_TEAM_ID =
+  process.env.IOS_TEAM_ID?.trim() || 'Y67TM5W75J';
+const IOS_BUNDLE_ID = process.env.IOS_BUNDLE_ID?.trim() || 'com.livocal.app';
+
+app.get(['/.well-known/apple-app-site-association', '/apple-app-site-association'], (req, res) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.json({
+    applinks: {
+      details: [
+        {
+          appIDs: [`${IOS_ASSOCIATED_TEAM_ID}.${IOS_BUNDLE_ID}`],
+          components: [
+            { '/': '/u/*', comment: 'Public profile deep link' },
+            { '/': '/add/*', comment: 'Add contact deep link' },
+          ],
+        },
+      ],
+    },
+  });
+});
+
 app.get('/.well-known/assetlinks.json', (req, res) => {
   if (!ANDROID_CERT_SHA256.length) {
     return res.status(404).json({ error: 'not_configured' });
@@ -3395,6 +3479,7 @@ app.get('/app/:slug', profilePageLimiter, async (req, res) => {
     if (!host) return res.status(404).send('Not found');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=120');
+    setPublicCsp(res);
     return res.send(
       renderAppHub({
         slug: req.params.slug,
@@ -4858,6 +4943,9 @@ app.post('/buyer/login/verify', buyerLoginVerifyLimiter, async (req, res) => {
 });
 
 app.post('/buyer/logout', async (req, res) => {
+  if (!verifyBuyerCsrf(req, req.body?.csrf)) {
+    return res.status(400).send('Session expired');
+  }
   try {
     if (firestoreDb) {
       const resolved = await resolveBuyer(req, firestoreDb);
@@ -6152,7 +6240,7 @@ app.get(['/terms-of-service', '/terms'], (req, res) => {
     <section>
       <h2>5. Translation minutes and payments</h2>
       <p>Translated calls use prepaid minutes. Free trial minutes and premium minutes are shown in the app. Purchases may be completed through Google Play Billing where available, or through the manual bKash, Nagad, Binance Pay or USDT gateways shown in the app. Manual payments are verified by our team before minutes are credited.</p>
-      <p>Google Play purchases follow Google Play's refund policy. For manual payments, unused minutes may be refunded within 7 days of purchase by contacting support; blockchain network fees are non-refundable. Minutes are non-transferable and expire as shown at purchase.</p>
+      <p>Google Play purchases follow Google Play's refund policy. For manual payments, unused minutes may be refunded within 7 days of purchase by contacting support; blockchain network fees are non-refundable. Purchased minutes can be transferred to other Livocal users through the in-app P2P transfer feature where available. Paid minutes do not expire unless stated at purchase; promotional and trial minutes expire as shown in the app.</p>
       <p><strong>No escrow:</strong> Livocal is not a party to agreements between freelancers and clients and does not hold client funds in escrow. Payments made directly between users are at their own risk. Use the in-app report and support tools if a dispute arises.</p>
       <p><strong>Crypto notice:</strong> USDT/Binance Pay availability depends on your local law and the policies of your wallet or exchange. You are responsible for confirming that crypto payments are lawful where you live.</p>
     </section>
@@ -6174,7 +6262,7 @@ app.get(['/terms-of-service', '/terms'], (req, res) => {
     </section>
     <section>
       <h2>10. Contact</h2>
-      <p>Questions about these terms: <a href="mailto:support@livocal.app">support@livocal.app</a></p>
+      <p>Questions about these terms: <a href="mailto:support@livocal.app">support@livocal.app</a>. Livocal is operated from Bangladesh and these terms are governed by the laws of Bangladesh, without limiting mandatory consumer rights where you live.</p>
     </section>
   </main>
   <footer>
@@ -7778,49 +7866,7 @@ app.get('/admin/waitlist', adminUiAuth, (req, res) => {
     <button id="copy" type="button">Copy emails</button>
   </div>
   <div id="table"></div>
-<script>
-  var rows = [];
-  function esc(v){return String(v==null?'':v).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-  function render(){
-    var el = document.getElementById('table');
-    document.getElementById('count').textContent = rows.length + ' entries';
-    if(!rows.length){ el.innerHTML = '<div class="empty">No signups yet.</div>'; return; }
-    var html = '<table><thead><tr><th>Contact</th><th>Language</th><th>Source</th><th>Joined</th></tr></thead><tbody>';
-    rows.forEach(function(r){
-      html += '<tr><td class="mono">'+esc(r.contact)+'</td><td>'+esc(r.locale)+'</td><td>'+esc(r.source)+'</td><td>'+esc(r.createdAt ? new Date(r.createdAt).toLocaleString() : '')+'</td></tr>';
-    });
-    el.innerHTML = html + '</tbody></table>';
-  }
-  function load(){
-    fetch('/api/admin/waitlist', {credentials:'same-origin'})
-      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function(d){ rows = d.rows || []; render(); })
-      .catch(function(e){ document.getElementById('count').textContent = 'error ' + e.message; });
-  }
-  function csvCell(v){
-    var s = String(v == null ? '' : v);
-    if (/^[=+\\-@\\t\\r]/.test(s)) s = "'" + s;
-    return '"' + s.replace(/"/g, '""') + '"';
-  }
-  function csv(){
-    var out = '\\uFEFFcontact,locale,source,createdAt\\n' + rows.map(function(r){
-      return [r.contact,r.locale,r.source,r.createdAt].map(csvCell).join(',');
-    }).join('\\n');
-    var blob = new Blob([out], {type:'text/csv'});
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'livocal-waitlist.csv'; a.click();
-  }
-  document.getElementById('reload').addEventListener('click', load);
-  document.getElementById('csv').addEventListener('click', csv);
-  document.getElementById('copy').addEventListener('click', function(){
-    var text = rows.map(function(r){ return r.contact; }).join('\\n');
-    navigator.clipboard.writeText(text).then(function(){
-      document.getElementById('copy').textContent = 'Copied';
-      setTimeout(function(){ document.getElementById('copy').textContent = 'Copy emails'; }, 1500);
-    });
-  });
-  load();
-</script>
+<script src="/admin/waitlist.js" defer></script>
 </body>
 </html>`);
 });
@@ -9276,7 +9322,7 @@ app.post('/api/wallet/payment-request', authenticateRequest, async (req, res) =>
   if (!rawIdentifier) {
     return res.status(400).json({ error: 'Sender phone number, Binance ID, or crypto wallet address is required' });
   }
-  // Strip whitespace so formatted phone numbers (e.g. "+880 1721 013902" or "01721 013 902")
+  // Strip whitespace so formatted phone numbers (e.g. "+880 1712 345678" or "01712 345 678")
   // and spaced crypto/Binance inputs pass cleanly without rejecting user
   const cleanIdentifier = rawIdentifier.replace(/\s+/g, '');
   if (!/^[a-zA-Z0-9@.+_\-]{1,64}$/.test(cleanIdentifier)) {
@@ -12695,6 +12741,7 @@ app.use((req, res) => {
   const accept = String(req.headers.accept || '');
   res.status(404);
   res.setHeader('Cache-Control', 'no-store');
+  setPublicCsp(res);
   if (accept.includes('text/html')) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res.send(
@@ -12719,6 +12766,7 @@ app.use((err, req, res, next) => {
       ? rawStatus
       : 500;
   res.setHeader('Cache-Control', 'no-store');
+  setPublicCsp(res);
   if (status >= 400 && status < 500) {
     const code =
       err?.type === 'entity.too.large'

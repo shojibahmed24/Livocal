@@ -1,5 +1,10 @@
 # Livocal launch-readiness fix report — 2026-12-02
 
+> **Historical snapshot.** This report predates removal of Microsoft Azure
+> Speech and later security hardening. Current provider, privacy and deployment
+> state is documented in `docs/TRANSLATION-PROVIDERS.md`, `docs/DEPLOYMENT.md`
+> and `docs/OPS-RUNBOOK.md`.
+
 Branch: `main`  
 Scope: all P0/P1 items from the 2026-12-02 audit that can be fixed in code,
 plus the multi-language call correction.

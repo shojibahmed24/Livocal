@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { renderBookingPage } from '../pages/booking_page.js';
+import { renderBookingPage, bookingIcs } from '../pages/booking_page.js';
 import { renderRoomPage } from '../pages/room_page.js';
 import { safeBuyerNext } from '../services/http/safe_redirect.js';
 
@@ -148,5 +148,24 @@ for (let i = 0; i < postMethods.length; i += 1) {
   );
   cursor = idx + postMethods[i].length;
 }
+
+// ICS fields must be escaped so commas/semicolons/newlines cannot inject
+// additional calendar properties (B25/W21).
+const ics = bookingIcs({
+  booking: {
+    id: 'booking-1',
+    startAt: '2026-12-24T10:00:00.000Z',
+    endAt: '2026-12-24T11:00:00.000Z',
+    guestName: 'Guest; DROP\r\nATTENDEE:mailto:evil@example.com',
+    note: 'Hello, world\\n; test',
+  },
+  hostName: 'Host, Inc; Evil',
+  hostEmail: 'host@example.com\r\nATTENDEE:mailto:evil@example.com',
+});
+assert.ok(ics.includes('SUMMARY:Call with Host\\, Inc\\; Evil'));
+assert.ok(ics.includes('\\r\\nATTENDEE') || ics.includes('\\nATTENDEE'));
+assert.ok(ics.includes('Hello\\, world\\\\n\\; test'));
+assert.ok(!ics.includes('\r\nATTENDEE:'), 'guest input cannot inject an ATTENDEE line');
+assert.ok(!ics.includes('\r\nORGANIZER:mailto:host@example.comATTENDEE'));
 
 console.log('web hardening checks passed');

@@ -32,10 +32,10 @@ Set these Environment variables (Render Dashboard → Environment):
 After redeploy, verify:
 
 ```bash
-curl https://livocal-relay.onrender.com/health
+curl https://livocal.app/health
 ```
 
-Expected:
+Expected public liveness response (no provider/config details):
 
 ```json
 {
@@ -43,24 +43,18 @@ Expected:
   "service": "Livocal Live Relay Gateway",
   "uptime": 42,
   "commit": "abc12345",
-  "translationProbe": {
-    "provider": "gemini",
-    "state": "ready",
-    "at": "2026-12-20T10:00:00.000Z"
-  },
   "timestamp": "2026-12-20T10:00:00.000Z"
 }
 ```
 
-- `translationProbe.provider` is the active provider id (`gemini`, `palabra` or `soniox`), or `null` when none is configured.
-- Before the first probe starts (boot probe runs after ~3 s), `/health` reports the initial `{ "state": "disabled" }` without `provider`/`at`. While any probe is in flight it reports `{ provider, state: "running", at }`.
-- Gemini finishes as `ready`, `closed` (with `code`/`reason`), `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`; Palabra and Soniox finish as `configured` or `no_key` without opening a billed upstream session.
-- `state: "no_key"` with `provider: null` → no provider key is configured; calls continue on direct voice and emit `TRANSLATION_UNAVAILABLE` (no minutes deducted). Add `GEMINI_API_KEY` (and/or `PALABRA_API_KEY`, `SONIOX_API_KEY`) or check the admin override.
-- A Gemini `closed` state with close code `1008` is an owner billing item on the Google Cloud project; do not treat it as a relay outage.
-- `/health` stays public-safe and does not expose keys, models or config booleans. Check TURN and registry details via the private monitor endpoint with `RULES_DEPLOY_SECRET`:
+- `/health` returns 503 `status: "error"` when Firebase Admin credentials are missing/invalid or admin TOTP config is broken.
+- Provider/translation probe details are private and returned only by `/api/ops/health-detail` with `RULES_DEPLOY_SECRET`. The private response includes `hasTurn` and a `translation` block with `active`, `source`, `probe` (`provider`, `state`, `at`), and `providers`.
+- Probe states include `running`, `ready`, `configured`, `closed` (with code/reason), `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`. `no_key` means calls continue on direct voice and emit `TRANSLATION_UNAVAILABLE` (no minutes deducted).
+- A Gemini `closed` state with close code `1008` is an owner billing item on the Google Cloud project.
+- Check TURN and registry details via the private monitor endpoint:
   ```bash
   curl -H "x-deploy-key: $RULES_DEPLOY_SECRET" \
-    https://livocal-relay.onrender.com/api/ops/health-detail
+    https://livocal.app/api/ops/health-detail
   ```
   Expect `hasTurn: true` and a `translation` block:
   ```json
@@ -81,7 +75,7 @@ Expected:
     }
   }
   ```
-  `translation.probe` mirrors `/health` `translationProbe` (it may be `running` briefly after save/reset, or the initial `disabled` before the first probe). `hasTurn:false` → calls may fail on symmetric NAT / mobile data. Use `/api/ops/health-detail` for TURN and translation configuration details; `/health` exposes only the public-safe fields shown above.
+  `translation.probe` is the active provider probe (`running`, `ready`, `configured`, `closed`, `timeout`, `error`, `disabled` or `no_key`). `hasTurn:false` → calls may fail on symmetric NAT / mobile data. Use `/api/ops/health-detail` for TURN and translation configuration details; `/health` exposes only the public-safe fields shown above.
 - `uptime` just after deploy is small; the app now warms the relay at startup.
 
 ### Switching providers (owner)
@@ -109,7 +103,7 @@ Normal build:
 
 ```bash
 flutter build apk --release \
-  --dart-define=RELAY_URL=https://livocal-relay.onrender.com
+  --dart-define=RELAY_URL=https://livocal.app
 ```
 
 With App Check (after registering Play Integrity / DeviceCheck in the Firebase
@@ -117,7 +111,7 @@ Console and enabling enforcement):
 
 ```bash
 flutter build apk --release \
-  --dart-define=RELAY_URL=https://livocal-relay.onrender.com \
+  --dart-define=RELAY_URL=https://livocal.app \
   --dart-define=ENABLE_APP_CHECK=true
 ```
 
@@ -146,7 +140,7 @@ Use two Android phones (or one phone + emulator) with two different accounts:
   current FCM + CallKit path is reliable only while the app is alive/background.
 - Render free instances cold-start; the app warms `/health` at launch and the
   live WS timeout is 15 seconds, but a paid instance is the durable fix. The
-  `Relay keepalive` GitHub workflow pings every 10 minutes as a stopgap.
+  `Relay keepalive` GitHub workflow pings every 5 minutes as a stopgap.
 - Provider-setting cache (30 s) and per-call provider pins are in-memory per
   relay process; run a single Render instance. Scaling to multiple instances
   requires a shared provider-setting store and a persisted provider field on
@@ -168,7 +162,7 @@ The relay accepts an optional `X-Firebase-AppCheck` header on client endpoints
 Rollout order: deploy this build, install the new APK on your test devices,
 confirm calls/translation still work, then set `APP_CHECK_ENFORCE=true` and
 enable enforcement for Firestore/Storage/Auth in the Firebase console.
-`/health` reports `appCheckEnforced`.
+`/api/ops/health-detail` reports `appCheckEnforced`.
 
 ## 7. Phone-number privacy migration (one-time)
 
@@ -180,7 +174,7 @@ Existing documents still carry the field. After deploying the relay, run once
 (preview first):
 
 ```
-curl -X POST https://livocal-relay.onrender.com/api/admin/scrub-user-phones \
+curl -X POST https://livocal.app/api/admin/scrub-user-phones \
   -H "x-admin-secret: $ADMIN_SECRET" -H "Content-Type: application/json" \
   -d '{"dryRun": true}'
 ```

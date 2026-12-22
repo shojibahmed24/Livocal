@@ -20,5 +20,10 @@ assert.ok(
   html.toLowerCase().includes('same-language'),
   'pricing page must state that same-language calls are free'
 );
+assert.ok(!html.includes('Available now'), 'pricing must not contradict the launch/waitlist copy');
+assert.ok(html.includes('Free during launch'), 'free plan label should match launch copy');
+assert.ok(html.includes('Planned'), 'premium plan should be marked planned, not available');
+assert.ok(html.includes('stay in your balance until used'), 'minute expiry wording must match terms');
+assert.ok(!html.includes('never expire while balances stay active'), 'old contradictory expiry copy removed');
 
 console.log('pricing page checks passed');

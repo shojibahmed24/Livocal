@@ -1,25 +1,21 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>try{if(localStorage.getItem("livocal-admin-theme")==="light")document.documentElement.setAttribute("data-theme","light")}catch(e){}</script>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Livocal SaaS Admin | Realtime Minute Billing & Payment Control Room</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap" rel="stylesheet">
+<meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Livocal Admin | Minute Billing &amp; Payment Console</title>
   <link rel="stylesheet" href="admin.css">
 </head>
 <body>
 
   <!-- Top Navigation Header -->
   <header>
-    <a href="#" class="brand">
+    <a href="/admin" class="brand">
       <img src="/site/logo.svg" alt="" class="brand-logo" width="44" height="44">
       <div class="brand-text">
         <div class="brand-title">
-          Livocal SaaS
-          <span class="status-badge"><span class="live-pulse"></span> Live Gateway</span>
+          Livocal Admin
+          <span class="status-badge"><span class="live-pulse"></span> Console</span>
         </div>
         <div class="brand-subtitle">Realtime AI Voice Translation & Metering</div>
       </div>
@@ -30,23 +26,23 @@
       <div class="secret-input-wrapper" style="display:none;">
         <span style="font-size:14px; opacity:0.8;">🔑</span>
         <input type="password" id="adminSecretInput" placeholder="Optional admin secret (legacy)..." autocomplete="off">
-        <button class="btn btn-primary" style="padding:4px 10px; font-size:11.5px;" onclick="saveAdminSecret()">Save</button>
+        <button class="btn btn-primary" style="padding:4px 10px; font-size:11.5px;" data-action="saveAdminSecret()">Save</button>
       </div>
 
       <!-- Action Buttons -->
-      <button class="btn btn-secondary desktop-only" onclick="openTopUpModal()">
+      <button class="btn btn-secondary desktop-only" data-action="openTopUpModal()">
         <span>➕</span> Quick Top-Up
       </button>
 
-      <button class="btn-icon" onclick="fetchDashboardData()" title="Refresh Data">
+      <button class="btn-icon" data-action="fetchDashboardData()" aria-label="Refresh dashboard" title="Refresh Data">
         🔄
       </button>
-      <button class="btn-icon theme-btn" id="themeBtnHeader" onclick="toggleAdminTheme()" title="Toggle light/dark theme">
+      <button class="btn-icon theme-btn" id="themeBtnHeader" data-action="toggleAdminTheme()" title="Toggle light/dark theme">
         🌙
       </button>
 
 
-      <button class="btn-icon" onclick="openSecretModal()" title="Legacy Admin Secret (API testing)" style="display:none;">
+      <button class="btn-icon" data-action="openSecretModal()" aria-label="Legacy admin secret" title="Legacy Admin Secret (API testing)" style="display:none;">
         🔑
       </button>
 
@@ -54,7 +50,7 @@
         🛡️
       </a>
 
-      <button class="btn-icon" onclick="logoutAdmin()" title="Log Out & Clear Session" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.3);">
+      <button class="btn-icon" data-action="logoutAdmin()" aria-label="Log out" title="Log Out & Clear Session" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.3);">
         🚪
       </button>
     </div>
@@ -64,25 +60,25 @@
   <div class="app-shell">
 <aside class="side-nav" id="sideNav" aria-label="Admin navigation">
   <div class="side-section-label">Menu</div>
-  <button class="side-nav-item" id="sideNavOverview" onclick="switchTab('overview')">
+  <button class="side-nav-item" id="sideNavOverview" data-action="switchTab('overview')">
     <span class="side-ico">🏠</span><span class="side-label">Overview</span>
   </button>
-  <button class="side-nav-item active" id="sideNavPayments" onclick="switchTab('payments')">
+  <button class="side-nav-item active" id="sideNavPayments" data-action="switchTab('payments')">
     <span class="side-ico">🔔</span><span class="side-label">Pending Verifications</span><span class="side-badge" id="sideBadgePayments" style="display:none">0</span>
   </button>
-  <button class="side-nav-item" id="sideNavWallets" onclick="switchTab('wallets')">
+  <button class="side-nav-item" id="sideNavWallets" data-action="switchTab('wallets')">
     <span class="side-ico">👥</span><span class="side-label">Freelancer Wallets</span>
   </button>
-  <button class="side-nav-item" id="sideNavP2P" onclick="switchTab('p2p')">
+  <button class="side-nav-item" id="sideNavP2P" data-action="switchTab('p2p')">
     <span class="side-ico">🤝</span><span class="side-label">In-Chat P2P</span><span class="side-badge" id="sideBadgeP2P" style="display:none">0</span>
   </button>
-  <button class="side-nav-item" id="sideNavRecharges" onclick="switchTab('recharges')">
+  <button class="side-nav-item" id="sideNavRecharges" data-action="switchTab('recharges')">
     <span class="side-ico">💳</span><span class="side-label">Recharge Ledger</span>
   </button>
-  <button class="side-nav-item" id="sideNavLedger" onclick="switchTab('ledger')">
+  <button class="side-nav-item" id="sideNavLedger" data-action="switchTab('ledger')">
     <span class="side-ico">📊</span><span class="side-label">Call Billing Ledger</span>
   </button>
-  <button class="side-nav-item" id="sideNavGateways" onclick="switchTab('gateways')">
+  <button class="side-nav-item" id="sideNavGateways" data-action="switchTab('gateways')">
     <span class="side-ico">🏦</span><span class="side-label">Deposit Gateways</span>
   </button>
   <a class="side-nav-item" href="/admin/minute-packs">
@@ -92,36 +88,36 @@
     <span class="side-ico">🌐</span><span class="side-label">Translation Provider</span>
   </a>
   <div class="side-section-label">Operations</div>
-  <button class="side-nav-item" id="sideNavUsers" onclick="switchTab('users')">
+  <button class="side-nav-item" id="sideNavUsers" data-action="switchTab('users')">
     <span class="side-ico">👥</span><span class="side-label">Users</span>
   </button>
   <a class="side-nav-item" href="/admin/waitlist">
     <span class="side-ico">📝</span><span class="side-label">Waitlist</span>
   </a>
-  <button class="side-nav-item" id="sideNavReports" onclick="switchTab('reports')">
+  <button class="side-nav-item" id="sideNavReports" data-action="switchTab('reports')">
     <span class="side-ico">🚩</span><span class="side-label">Reports</span>
   </button>
   <a class="side-nav-item" href="/admin/support">
     <span class="side-ico">💬</span><span class="side-label">Buyer Support</span>
   </a>
-  <button class="side-nav-item" id="sideNavHealth" onclick="switchTab('health')">
+  <button class="side-nav-item" id="sideNavHealth" data-action="switchTab('health')">
     <span class="side-ico">💚</span><span class="side-label">System Health</span>
   </button>
-  <button class="side-nav-item" id="sideNavAudit" onclick="switchTab('audit')">
+  <button class="side-nav-item" id="sideNavAudit" data-action="switchTab('audit')">
     <span class="side-ico">🧾</span><span class="side-label">Audit Log</span>
   </button>
   <div class="side-section-label">Display</div>
-  <button class="side-nav-item" id="sideThemeToggle" onclick="toggleAdminTheme()">
+  <button class="side-nav-item" id="sideThemeToggle" data-action="toggleAdminTheme()">
     <span class="side-ico" id="sideThemeIcon">🌙</span><span class="side-label" id="sideThemeLabel">Light mode</span>
   </button>
-  <button class="side-nav-item" id="sideDensityToggle" onclick="toggleDensity()">
+  <button class="side-nav-item" id="sideDensityToggle" data-action="toggleDensity()">
     <span class="side-ico">📏</span><span class="side-label" id="sideDensityLabel">Compact tables</span>
   </button>
-  <button class="side-nav-item" onclick="openCmdPalette()">
+  <button class="side-nav-item" data-action="openCmdPalette()">
     <span class="side-ico">⌘</span><span class="side-label">Quick jump <kbd>Ctrl K</kbd></span>
   </button>
   <div class="side-footer">
-    <button class="side-collapse" id="sideCollapseBtn" onclick="toggleSideCollapse()" title="Collapse sidebar">⟨</button>
+    <button class="side-collapse" id="sideCollapseBtn" data-action="toggleSideCollapse()" title="Collapse sidebar">⟨</button>
   </div>
 </aside>
 
@@ -138,7 +134,7 @@
         </div>
         <div class="kpi-value" id="kpiRevenue">৳0</div>
         <div class="kpi-subtext">
-          <span class="kpi-badge" id="kpiPricingRate">৳20.0/min ($0.16)</span>
+          <span class="kpi-badge" id="kpiPricingRate">Loading live rate...</span>
           <span>Paid minute sales</span>
         </div>
       </div>
@@ -195,24 +191,24 @@
 
     <!-- Desktop Navigation Tabs -->
     <div class="desktop-tabs-bar">
-      <button class="tab-btn active" id="tabBtnPayments" onclick="switchTab('payments')">
+      <button class="tab-btn active" id="tabBtnPayments" data-action="switchTab('payments')">
         🔔 Pending Verifications
         <span class="tab-count-badge" id="pendingPaymentsBadge" style="display:none;">0</span>
       </button>
-      <button class="tab-btn" id="tabBtnWallets" onclick="switchTab('wallets')">
+      <button class="tab-btn" id="tabBtnWallets" data-action="switchTab('wallets')">
         👥 Freelancer Wallets
       </button>
-      <button class="tab-btn" id="tabBtnP2P" onclick="switchTab('p2p')">
+      <button class="tab-btn" id="tabBtnP2P" data-action="switchTab('p2p')">
         🤝 In-Chat P2P
         <span class="tab-count-badge" id="p2pCountBadge" style="display:none;">0</span>
       </button>
-      <button class="tab-btn" id="tabBtnRecharges" onclick="switchTab('recharges')">
+      <button class="tab-btn" id="tabBtnRecharges" data-action="switchTab('recharges')">
         💳 Recharge Ledger
       </button>
-      <button class="tab-btn" id="tabBtnLedger" onclick="switchTab('ledger')">
+      <button class="tab-btn" id="tabBtnLedger" data-action="switchTab('ledger')">
         📊 Call Billing Ledger
       </button>
-      <button class="tab-btn" id="tabBtnGateways" onclick="switchTab('gateways')">
+      <button class="tab-btn" id="tabBtnGateways" data-action="switchTab('gateways')">
         🏦 Deposit Gateways
       </button>
     </div>
@@ -221,19 +217,19 @@
     <div class="tab-content" id="tab-overview" style="display:none;">
       <div class="ov-welcome">
         <div>
-          <h1 class="ov-title">Control Room Overview</h1>
+          <h1 class="ov-title">Overview</h1>
           <p class="ov-sub" id="ovDateLine">Realtime SaaS pulse — Livocal minutes, revenue &amp; costs</p>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
-          <select id="metricsRange" class="metrics-range" onchange="fetchDashboardData()" aria-label="Metrics range">
+          <select id="metricsRange" class="metrics-range" data-change-action="fetchDashboardData()" aria-label="Metrics range">
             <option value="0">All time</option>
             <option value="7">Last 7 days</option>
             <option value="30">Last 30 days</option>
             <option value="90">Last 90 days</option>
           </select>
-          <button class="btn btn-secondary" onclick="exportCurrentTable()"><span>⬇</span> Export CSV</button>
-          <button class="btn btn-secondary" onclick="loadMoreRows()"><span>＋</span> Show more</button>
-          <button class="btn btn-secondary" onclick="fetchDashboardData()"><span>🔄</span> Refresh</button>
+          <button class="btn btn-secondary" data-action="exportCurrentTable()"><span>⬇</span> Export CSV</button>
+          <button class="btn btn-secondary" data-action="loadMoreRows()"><span>＋</span> Show more</button>
+          <button class="btn btn-secondary" data-action="fetchDashboardData()"><span>🔄</span> Refresh</button>
         </div>
       </div>
 
@@ -269,7 +265,7 @@
         <div class="content-card ov-card">
           <div class="card-header-bar" style="margin-bottom:12px;">
             <div class="card-title-group"><h2>⚡ Recent activity</h2><p>Latest billed call minutes</p></div>
-            <button class="btn btn-secondary" style="min-height:34px;padding:6px 14px;font-size:12px;" onclick="switchTab('ledger')">View ledger</button>
+            <button class="btn btn-secondary" style="min-height:34px;padding:6px 14px;font-size:12px;" data-action="switchTab('ledger')">View ledger</button>
           </div>
           <div class="ov-activity" id="ovActivity"><div class="ov-empty">Waiting for ledger data…</div></div>
         </div>
@@ -278,10 +274,10 @@
             <div class="card-title-group"><h2>🚀 Quick actions</h2><p>Most-used admin workflows</p></div>
           </div>
           <div class="ov-actions">
-            <button class="ov-action" onclick="openTopUpModal()"><span class="ov-action-ico">➕</span><span><b>Credit minutes</b><i>Top-up a freelancer wallet</i></span></button>
-            <button class="ov-action" onclick="switchTab('payments')"><span class="ov-action-ico">🔔</span><span><b>Verify payments</b><i>Pending bKash / Nagad / crypto</i></span></button>
-            <button class="ov-action" onclick="switchTab('p2p')"><span class="ov-action-ico">🤝</span><span><b>Review P2P</b><i>In-chat transfers &amp; reports</i></span></button>
-            <button class="ov-action" onclick="switchTab('gateways')"><span class="ov-action-ico">🏦</span><span><b>Deposit gateways</b><i>Addresses &amp; verification</i></span></button>
+            <button class="ov-action" data-action="openTopUpModal()"><span class="ov-action-ico">➕</span><span><b>Credit minutes</b><i>Top-up a freelancer wallet</i></span></button>
+            <button class="ov-action" data-action="switchTab('payments')"><span class="ov-action-ico">🔔</span><span><b>Verify payments</b><i>Pending bKash / Nagad / crypto</i></span></button>
+            <button class="ov-action" data-action="switchTab('p2p')"><span class="ov-action-ico">🤝</span><span><b>Review P2P</b><i>In-chat transfers &amp; reports</i></span></button>
+            <button class="ov-action" data-action="switchTab('gateways')"><span class="ov-action-ico">🏦</span><span><b>Deposit gateways</b><i>Addresses &amp; verification</i></span></button>
           </div>
         </div>
       </div>
@@ -295,7 +291,7 @@
             <h2>🔔 Freelancer Payment Requests</h2>
             <p>Review submitted TrxID / TxHash, run on-chain verification, and credit minutes to wallets.</p>
           </div>
-          <button class="btn btn-secondary" onclick="fetchDashboardData()">
+          <button class="btn btn-secondary" data-action="fetchDashboardData()">
             🔄 Refresh Queue
           </button>
         </div>
@@ -376,7 +372,7 @@
             <h2>🤝 In-Chat P2P Transfers &amp; Payments</h2>
             <p>Live audit trail of user-to-user minute transfers, bKash/Nagad transactions, and Crypto USDT payments sent in chats.</p>
           </div>
-          <button class="btn btn-secondary" onclick="fetchDashboardData()">
+          <button class="btn btn-secondary" data-action="fetchDashboardData()">
             🔄 Refresh
           </button>
         </div>
@@ -407,12 +403,12 @@
 
         <!-- Filter & Search Bar -->
         <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:16px; align-items:center;">
-          <input type="text" id="searchP2PInput" placeholder="🔍 Search TrxID, Phone, UID, or Note..." oninput="filterP2PTable()" style="flex:1; min-width:240px; padding:10px 14px; background:rgba(15,23,42,0.8); border:1px solid var(--card-border); border-radius:8px; color:#fff; font-size:13px; font-family:var(--font-sans);" />
+          <input type="text" id="searchP2PInput" placeholder="🔍 Search TrxID, Phone, UID, or Note..." data-input-action="filterP2PTable()" style="flex:1; min-width:240px; padding:10px 14px; background:rgba(15,23,42,0.8); border:1px solid var(--card-border); border-radius:8px; color:#fff; font-size:13px; font-family:var(--font-sans);" />
           <div style="display:flex; gap:6px;">
-            <button class="btn btn-secondary p2p-filter-btn" id="filterP2PAll" onclick="setP2PFilter('all')" style="padding:6px 12px; font-size:12px; border-color:var(--primary); color:var(--primary);">All</button>
-            <button class="btn btn-secondary p2p-filter-btn" id="filterP2PWallet" onclick="setP2PFilter('wallet')" style="padding:6px 12px; font-size:12px;">Minutes</button>
-            <button class="btn btn-secondary p2p-filter-btn" id="filterP2PMfs" onclick="setP2PFilter('mfs')" style="padding:6px 12px; font-size:12px;">bKash/Nagad</button>
-            <button class="btn btn-secondary p2p-filter-btn" id="filterP2PCrypto" onclick="setP2PFilter('crypto')" style="padding:6px 12px; font-size:12px;">Crypto</button>
+            <button class="btn btn-secondary p2p-filter-btn" id="filterP2PAll" data-action="setP2PFilter('all')" style="padding:6px 12px; font-size:12px; border-color:var(--primary); color:var(--primary);">All</button>
+            <button class="btn btn-secondary p2p-filter-btn" id="filterP2PWallet" data-action="setP2PFilter('wallet')" style="padding:6px 12px; font-size:12px;">Minutes</button>
+            <button class="btn btn-secondary p2p-filter-btn" id="filterP2PMfs" data-action="setP2PFilter('mfs')" style="padding:6px 12px; font-size:12px;">bKash/Nagad</button>
+            <button class="btn btn-secondary p2p-filter-btn" id="filterP2PCrypto" data-action="setP2PFilter('crypto')" style="padding:6px 12px; font-size:12px;">Crypto</button>
           </div>
         </div>
 
@@ -452,8 +448,8 @@
             <p>Immutable ledger of approved top-ups and cryptocurrency deposit confirmations.</p>
           </div>
           <div style="display:flex; gap:8px;">
-            <button class="btn btn-primary" style="padding:6px 12px; font-size:12px;" onclick="switchTab('recharges')">💳 Recharge History</button>
-            <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="switchTab('ledger')">📊 Call Metering</button>
+            <button class="btn btn-primary" style="padding:6px 12px; font-size:12px;" data-action="switchTab('recharges')">💳 Recharge History</button>
+            <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" data-action="switchTab('ledger')">📊 Call Metering</button>
           </div>
         </div>
 
@@ -492,8 +488,8 @@
             <p>Per-minute deductions for live translated calls with retail vs provider AI cost breakdown.</p>
           </div>
           <div style="display:flex; gap:8px;">
-            <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="switchTab('recharges')">💳 Recharge History</button>
-            <button class="btn btn-primary" style="padding:6px 12px; font-size:12px;" onclick="switchTab('ledger')">📊 Call Metering</button>
+            <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" data-action="switchTab('recharges')">💳 Recharge History</button>
+            <button class="btn btn-primary" style="padding:6px 12px; font-size:12px;" data-action="switchTab('ledger')">📊 Call Metering</button>
           </div>
         </div>
 
@@ -534,10 +530,10 @@
             <p>Dynamic deposit accounts configured on the backend server. Update them anytime in <code>backend/.env</code> or click <b>Configure Gateways</b> to edit directly here.</p>
           </div>
           <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-            <button class="btn btn-secondary" onclick="loadDepositInfo()">
+            <button class="btn btn-secondary" data-action="loadDepositInfo()">
               🔄 Refresh Gateways
             </button>
-            <button class="btn btn-primary" onclick="openEditGatewaysModal()" style="display:inline-flex; align-items:center; gap:6px;">
+            <button class="btn btn-primary" data-action="openEditGatewaysModal()" style="display:inline-flex; align-items:center; gap:6px;">
               ⚙️ Configure Gateways
             </button>
           </div>
@@ -552,8 +548,8 @@
             </div>
             <div class="deposit-label">Send Money Number:</div>
             <div class="deposit-value-box">
-              <code id="gwBkash">01721013902</code>
-              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" onclick="copyText(document.getElementById('gwBkash').innerText)">Copy</button>
+              <code id="gwBkash">Loading...</code>
+              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" data-action="copyText(document.getElementById('gwBkash').innerText)">Copy</button>
             </div>
           </div>
 
@@ -565,8 +561,8 @@
             </div>
             <div class="deposit-label">Send Money Number:</div>
             <div class="deposit-value-box">
-              <code id="gwNagad">01721013902</code>
-              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" onclick="copyText(document.getElementById('gwNagad').innerText)">Copy</button>
+              <code id="gwNagad">Loading...</code>
+              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" data-action="copyText(document.getElementById('gwNagad').innerText)">Copy</button>
             </div>
           </div>
 
@@ -578,8 +574,8 @@
             </div>
             <div class="deposit-label">Official Binance Pay ID:</div>
             <div class="deposit-value-box">
-              <code id="gwBinance">849201842</code>
-              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" onclick="copyText(document.getElementById('gwBinance').innerText)">Copy</button>
+              <code id="gwBinance">Loading...</code>
+              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" data-action="copyText(document.getElementById('gwBinance').innerText)">Copy</button>
             </div>
           </div>
 
@@ -591,8 +587,8 @@
             </div>
             <div class="deposit-label">Tron Deposit Address (Base58Check):</div>
             <div class="deposit-value-box">
-              <code id="gwTrc20">TXztYG8zHPCZNdZqK5oodVWQVL2322mgpf</code>
-              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" onclick="copyText(document.getElementById('gwTrc20').innerText)">Copy</button>
+              <code id="gwTrc20">Loading...</code>
+              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" data-action="copyText(document.getElementById('gwTrc20').innerText)">Copy</button>
             </div>
           </div>
 
@@ -604,8 +600,8 @@
             </div>
             <div class="deposit-label">BSC Deposit Address (EVM):</div>
             <div class="deposit-value-box">
-              <code id="gwBep20">0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97</code>
-              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" onclick="copyText(document.getElementById('gwBep20').innerText)">Copy</button>
+              <code id="gwBep20">Loading...</code>
+              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" data-action="copyText(document.getElementById('gwBep20').innerText)">Copy</button>
             </div>
           </div>
         </div>
@@ -625,7 +621,7 @@
             <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px; line-height:1.4;">
               Scans all <code>/users</code> documents, scrubs legacy payment addresses (bKash, Nagad, Crypto), and migrates them safely to private <code>users/{id}/wallet/payment_settings</code> subcollections.
             </div>
-            <button class="btn btn-secondary" id="btnMigratePaymentPii" onclick="runPaymentPiiMigration()" style="width:100%; display:inline-flex; align-items:center; justify-content:center; gap:8px;">
+            <button class="btn btn-secondary" id="btnMigratePaymentPii" data-action="runPaymentPiiMigration()" style="width:100%; display:inline-flex; align-items:center; justify-content:center; gap:8px;">
               <span>🧹 Run PII Migration</span>
             </button>
           </div>
@@ -635,7 +631,7 @@
             <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px; line-height:1.4;">
               Scans <code>/chats/{id}/messages</code> for expired messages matching server Firestore Timestamps and purges them safely without cross-type issues.
             </div>
-            <button class="btn btn-secondary" id="btnPurgeExpired" onclick="runPurgeExpiredMessages()" style="width:100%; display:inline-flex; align-items:center; justify-content:center; gap:8px;">
+            <button class="btn btn-secondary" id="btnPurgeExpired" data-action="runPurgeExpiredMessages()" style="width:100%; display:inline-flex; align-items:center; justify-content:center; gap:8px;">
               <span>⚡ Purge Expired Messages</span>
             </button>
           </div>
@@ -653,9 +649,9 @@
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <input type="text" id="userSearchInput" placeholder="Name, phone or UID…"
-                   oninput="debouncedLoadUsers()" style="min-width:240px;">
-            <button class="btn btn-secondary" onclick="loadUsers()">🔄 Refresh</button>
-            <button class="btn btn-secondary" onclick="exportUsersCsv()">⬇ CSV</button>
+                   data-input-action="debouncedLoadUsers()" style="min-width:240px;">
+            <button class="btn btn-secondary" data-action="loadUsers()">🔄 Refresh</button>
+            <button class="btn btn-secondary" data-action="exportUsersCsv()">⬇ CSV</button>
           </div>
         </div>
         <div class="table-wrap">
@@ -680,7 +676,7 @@
           </table>
         </div>
         <div style="padding:12px; text-align:center;">
-          <button class="btn btn-secondary" id="usersLoadMoreBtn" onclick="loadMoreUsers()" style="display:none;">
+          <button class="btn btn-secondary" id="usersLoadMoreBtn" data-action="loadMoreUsers()" style="display:none;">
             Load more
           </button>
         </div>
@@ -692,7 +688,7 @@
             <h2 id="userDetailTitle">User</h2>
             <p id="userDetailSub"></p>
           </div>
-          <button class="btn btn-secondary" onclick="hideUserDetail()">✕ Close</button>
+          <button class="btn btn-secondary" data-action="hideUserDetail()">✕ Close</button>
         </div>
         <div id="userDetailBody"></div>
       </div>
@@ -706,7 +702,7 @@
             <h2>🚩 User Reports</h2>
             <p>Moderation queue for abuse reports raised from chats and calls.</p>
           </div>
-          <button class="btn btn-secondary" onclick="loadReports()">🔄 Refresh</button>
+          <button class="btn btn-secondary" data-action="loadReports()">🔄 Refresh</button>
         </div>
         <div class="table-wrap">
           <table>
@@ -740,7 +736,7 @@
             <h2>💚 System Health</h2>
             <p>Relay, translation model, TURN and App Check status in one place.</p>
           </div>
-          <button class="btn btn-secondary" onclick="loadHealth()">🔄 Refresh</button>
+          <button class="btn btn-secondary" data-action="loadHealth()">🔄 Refresh</button>
         </div>
         <div id="healthGrid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:16px;"></div>
         <div id="healthRaw" style="font-size:12px; color:var(--text-muted); word-break:break-all;"></div>
@@ -755,7 +751,7 @@
             <h2>🧾 Admin Audit Log</h2>
             <p>Every privileged write: who called what, from which IP, and when.</p>
           </div>
-          <button class="btn btn-secondary" onclick="loadAudit()">🔄 Refresh</button>
+          <button class="btn btn-secondary" data-action="loadAudit()">🔄 Refresh</button>
         </div>
         <div class="table-wrap">
           <table>
@@ -784,48 +780,48 @@
 
   <!-- Mobile Bottom Navigation Bar -->
   <nav class="mobile-nav-bar">
-    <button class="mobile-nav-item" id="mobNavOverview" onclick="switchTab('overview')">
+    <button class="mobile-nav-item" id="mobNavOverview" data-action="switchTab('overview')">
       <span class="icon">🏠</span>
       <span>Home</span>
     </button>
 
-    <button class="mobile-nav-item active" id="mobNavPayments" onclick="switchTab('payments')">
+    <button class="mobile-nav-item active" id="mobNavPayments" data-action="switchTab('payments')">
       <span class="icon">🔔</span>
       <span>Payments</span>
       <span class="nav-badge" id="mobBadgePayments" style="display:none;">0</span>
     </button>
 
-    <button class="mobile-nav-item" id="mobNavWallets" onclick="switchTab('wallets')">
+    <button class="mobile-nav-item" id="mobNavWallets" data-action="switchTab('wallets')">
       <span class="icon">👥</span>
       <span>Wallets</span>
     </button>
 
-    <button class="mobile-nav-item" id="mobNavP2P" onclick="switchTab('p2p')">
+    <button class="mobile-nav-item" id="mobNavP2P" data-action="switchTab('p2p')">
       <span class="icon">🤝</span>
       <span>P2P</span>
       <span class="nav-badge" id="mobBadgeP2P" style="display:none;">0</span>
     </button>
 
-    <button class="mobile-nav-fab" onclick="openTopUpModal()" title="Credit Minutes">
+    <button class="mobile-nav-fab" data-action="openTopUpModal()" title="Credit Minutes">
       ➕
     </button>
 
-    <button class="mobile-nav-item" id="mobNavRecharges" onclick="switchTab('recharges')">
+    <button class="mobile-nav-item" id="mobNavRecharges" data-action="switchTab('recharges')">
       <span class="icon">💳</span>
       <span>Recharges</span>
     </button>
 
-    <button class="mobile-nav-item" id="mobNavLedger" onclick="switchTab('ledger')">
+    <button class="mobile-nav-item" id="mobNavLedger" data-action="switchTab('ledger')">
       <span class="icon">📊</span>
       <span>Call Ledger</span>
     </button>
 
-    <button class="mobile-nav-item" id="mobNavGateways" onclick="switchTab('gateways')">
+    <button class="mobile-nav-item" id="mobNavGateways" data-action="switchTab('gateways')">
       <span class="icon">🏦</span>
       <span>Gateways</span>
     </button>
 
-    <button class="mobile-nav-item" id="mobNavUsers" onclick="switchTab('users')">
+    <button class="mobile-nav-item" id="mobNavUsers" data-action="switchTab('users')">
       <span class="icon">👥</span>
       <span>Users</span>
     </button>
@@ -834,17 +830,17 @@
       <span>Waitlist</span>
     </a>
 
-    <button class="mobile-nav-item" id="mobNavReports" onclick="switchTab('reports')">
+    <button class="mobile-nav-item" id="mobNavReports" data-action="switchTab('reports')">
       <span class="icon">🚩</span>
       <span>Reports</span>
     </button>
 
-    <button class="mobile-nav-item" id="mobNavHealth" onclick="switchTab('health')">
+    <button class="mobile-nav-item" id="mobNavHealth" data-action="switchTab('health')">
       <span class="icon">💚</span>
       <span>Health</span>
     </button>
 
-    <button class="mobile-nav-item" id="mobNavAudit" onclick="switchTab('audit')">
+    <button class="mobile-nav-item" id="mobNavAudit" data-action="switchTab('audit')">
       <span class="icon">🧾</span>
       <span>Audit</span>
     </button>
@@ -855,25 +851,22 @@
     <div class="modal-box">
       <div class="modal-header">
         <div class="modal-title">⚡ Credit Freelancer Minutes</div>
-        <button class="modal-close-btn" onclick="closeTopUpModal()">&times;</button>
+        <button class="modal-close-btn" data-action="closeTopUpModal()">&times;</button>
       </div>
-      <form id="topUpForm" onsubmit="handleTopUpSubmit(event)">
+      <form id="topUpForm" data-submit-action="handleTopUpSubmit(event)">
         <input type="hidden" id="topupIdempotencyKey" value="">
         <input type="hidden" id="topupTrial" value="false">
         <div class="form-group">
           <label class="form-label">Freelancer Phone Number or UID</label>
-          <input type="text" id="topupPhone" class="form-control" placeholder="e.g. +8801721013902 or UID" required oninput="scheduleTopupPreview()">
+          <input type="text" id="topupPhone" class="form-control" placeholder="Phone number with country code or UID" required data-input-action="scheduleTopupPreview()">
           <div id="topupTargetPreview" style="display:none; margin-top:6px; font-size:12px; color:var(--text-muted);"></div>
         </div>
 
         <div class="form-group">
           <label class="form-label">Minutes to Credit</label>
-          <input type="number" id="topupMinutes" class="form-control" placeholder="Enter minutes amount (e.g. 180)" min="1" required oninput="clearTrialChip()">
-          <div class="chips-selector">
-            <button type="button" class="chip-item" onclick="selectMinuteChip(20, true, this)">+20m Trial (14d)</button>
-            <button type="button" class="chip-item" onclick="selectMinuteChip(60, false, this)">+60m (Starter)</button>
-            <button type="button" class="chip-item active" onclick="selectMinuteChip(180, false, this)">+180m (Pro)</button>
-            <button type="button" class="chip-item" onclick="selectMinuteChip(500, false, this)">+500m (Agency)</button>
+          <input type="number" id="topupMinutes" class="form-control" placeholder="Enter minutes amount (e.g. 180)" min="1" required data-input-action="clearTrialChip()">
+          <div class="chips-selector" id="topupPackChips">
+            <button type="button" class="chip-item" data-action="selectMinuteChip(20, true, this)">+20m Trial (14d)</button>
           </div>
           <div id="topupTrialNote" style="display:none; margin-top:8px; font-size:12px; color:var(--accent);">
             Trial grant: 20 minutes for 14 days. Paid balance is not changed.
@@ -882,7 +875,7 @@
 
         <div class="form-group">
           <label class="form-label">Amount Paid (Optional)</label>
-          <input type="number" id="topupAmount" class="form-control" placeholder="e.g. 3000" oninput="clearTrialChip()">
+          <input type="number" id="topupAmount" class="form-control" placeholder="e.g. 3000" data-input-action="clearTrialChip()">
         </div>
 
         <div class="form-group">
@@ -891,7 +884,7 @@
         </div>
 
         <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:22px;">
-          <button type="button" class="btn btn-secondary" onclick="closeTopUpModal()">Cancel</button>
+          <button type="button" class="btn btn-secondary" data-action="closeTopUpModal()">Cancel</button>
           <button type="submit" class="btn btn-primary" id="btnSubmitTopup">Confirm & Credit Minutes</button>
         </div>
       </form>
@@ -903,7 +896,7 @@
     <div class="modal-box">
       <div class="modal-header">
         <div class="modal-title">↩ Reverse recharge minutes</div>
-        <button class="modal-close-btn" onclick="closeReverseRecharge()">&times;</button>
+        <button class="modal-close-btn" data-action="closeReverseRecharge()">&times;</button>
       </div>
       <p id="reverseRechargeInfo" style="font-size:13px;color:var(--text-muted);margin:0 0 14px;"></p>
       <div class="form-group">
@@ -914,8 +907,8 @@
         This removes minutes from the wallet only. Any bKash / Google Play money refund must be processed separately.
       </div>
       <div style="display:flex;justify-content:flex-end;gap:10px;">
-        <button type="button" class="btn btn-secondary" onclick="closeReverseRecharge()">Cancel</button>
-        <button type="button" class="btn btn-primary" id="btnReverseRecharge" onclick="submitReverseRecharge()">Reverse minutes</button>
+        <button type="button" class="btn btn-secondary" data-action="closeReverseRecharge()">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btnReverseRecharge" data-action="submitReverseRecharge()">Reverse minutes</button>
       </div>
     </div>
   </div>
@@ -925,7 +918,7 @@
     <div class="modal-box">
       <div class="modal-header">
         <div class="modal-title">🔑 Admin Secret Key Settings</div>
-        <button class="modal-close-btn" onclick="closeSecretModal()">&times;</button>
+        <button class="modal-close-btn" data-action="closeSecretModal()">&times;</button>
       </div>
       <div class="form-group">
         <label class="form-label">Admin Secret Key</label>
@@ -935,10 +928,10 @@
         </p>
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:20px;">
-        <button type="button" class="btn btn-secondary" style="color:#ef4444;" onclick="logoutAdmin()">Log Out</button>
+        <button type="button" class="btn btn-secondary" style="color:#ef4444;" data-action="logoutAdmin()">Log Out</button>
         <div style="display:flex; gap:10px;">
-          <button type="button" class="btn btn-secondary" onclick="closeSecretModal()">Close</button>
-          <button type="button" class="btn btn-primary" onclick="saveAdminSecretFromModal()">Save Secret</button>
+          <button type="button" class="btn btn-secondary" data-action="closeSecretModal()">Close</button>
+          <button type="button" class="btn btn-primary" data-action="saveAdminSecretFromModal()">Save Secret</button>
         </div>
       </div>
     </div>
@@ -949,41 +942,41 @@
     <div class="modal-box" style="max-width: 580px;">
       <div class="modal-header">
         <div class="modal-title">⚙️ Configure Official Deposit Gateways</div>
-        <button class="modal-close-btn" onclick="closeEditGatewaysModal()">&times;</button>
+        <button class="modal-close-btn" data-action="closeEditGatewaysModal()">&times;</button>
       </div>
       <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">
         Update your real payment receiving accounts. Changes immediately reflect in the mobile app and persist across server restarts.
       </p>
-      <form id="editGatewaysForm" onsubmit="handleEditGatewaysSubmit(event)">
+      <form id="editGatewaysForm" data-submit-action="handleEditGatewaysSubmit(event)">
         <div class="form-group">
           <label class="form-label">📱 bKash Number (Merchant / Personal Send Money)</label>
-          <input type="text" id="egBkash" class="form-control" placeholder="e.g. 01721013902" required>
+          <input type="text" id="egBkash" class="form-control" placeholder="01XXXXXXXXX" required>
         </div>
 
         <div class="form-group">
           <label class="form-label">📱 Nagad Number (Personal Send Money)</label>
-          <input type="text" id="egNagad" class="form-control" placeholder="e.g. 01721013902" required>
+          <input type="text" id="egNagad" class="form-control" placeholder="01XXXXXXXXX" required>
         </div>
 
         <div class="form-group">
           <label class="form-label">🟡 Official Binance Pay ID (8-12 digits or Pay Email)</label>
-          <input type="text" id="egBinance" class="form-control" placeholder="e.g. 849201842" required>
+          <input type="text" id="egBinance" class="form-control" placeholder="8-12 digit Pay ID or email" required>
         </div>
 
         <div class="form-group">
           <label class="form-label">💎 Tron USDT (TRC-20) Deposit Address</label>
-          <input type="text" id="egTrc20" class="form-control" placeholder="e.g. TXztYG8zHPCZNdZqK5oodVWQVL2322mgpf" required style="font-family:var(--font-mono); font-size:12px;">
+          <input type="text" id="egTrc20" class="form-control" placeholder="T... 34-character Tron address" required style="font-family:var(--font-mono); font-size:12px;">
           <small style="color:var(--text-muted); font-size:11px;">Must be a valid 34-character Base58 Tron address starting with 'T'.</small>
         </div>
 
         <div class="form-group">
           <label class="form-label">💎 BNB Smart Chain USDT (BEP-20) Deposit Address</label>
-          <input type="text" id="egBep20" class="form-control" placeholder="e.g. 0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97" required style="font-family:var(--font-mono); font-size:12px;">
+          <input type="text" id="egBep20" class="form-control" placeholder="0x... 42-character BSC address" required style="font-family:var(--font-mono); font-size:12px;">
           <small style="color:var(--text-muted); font-size:11px;">Must be a valid 42-character EVM address starting with '0x'.</small>
         </div>
 
         <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:22px;">
-          <button type="button" class="btn btn-secondary" onclick="closeEditGatewaysModal()">Cancel</button>
+          <button type="button" class="btn btn-secondary" data-action="closeEditGatewaysModal()">Cancel</button>
           <button type="submit" class="btn btn-primary" id="btnSubmitGateways">💾 Save Gateway Configuration</button>
         </div>
       </form>
@@ -991,10 +984,10 @@
   </div>
 
   <!-- Toast Notification Message -->
-  <div id="toast" class="toast-box"></div>
+  <div id="toast" class="toast-box" role="status" aria-live="polite"></div>
 
-    <div class="cmd-palette-backdrop" id="cmdPaletteBackdrop" onclick="closeCmdPalette()">
-    <div class="cmd-palette" role="dialog" aria-label="Quick jump" onclick="event.stopPropagation()">
+    <div class="cmd-palette-backdrop" id="cmdPaletteBackdrop" data-action="closeCmdPalette()">
+    <div class="cmd-palette" role="dialog" aria-label="Quick jump" data-stop-propagation="1">
       <div class="cmd-input-wrap">
         <span>🔍</span>
         <input id="cmdPaletteInput" type="text" placeholder="Jump to tab or action…  (Esc to close)" autocomplete="off">

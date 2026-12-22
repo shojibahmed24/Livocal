@@ -1,3 +1,142 @@
+try {
+  if (localStorage.getItem('livocal-admin-theme') === 'light') {
+    document.documentElement.setAttribute('data-theme', 'light');
+  }
+} catch (e) {}
+
+(function () {
+  function splitActionArgs(src) {
+    var out = [];
+    var cur = '';
+    var quote = '';
+    var depth = 0;
+    for (var i = 0; i < src.length; i++) {
+      var ch = src[i];
+      if (quote) {
+        cur += ch;
+        if (ch === quote && src[i - 1] !== '\\') quote = '';
+        continue;
+      }
+      if (ch === "'" || ch === '"') {
+        quote = ch;
+        cur += ch;
+        continue;
+      }
+      if (ch === '(') depth++;
+      if (ch === ')') depth--;
+      if (ch === ',' && depth === 0) {
+        out.push(cur.trim());
+        cur = '';
+        continue;
+      }
+      cur += ch;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out;
+  }
+
+  function evalActionArg(raw, el, event) {
+    var text = String(raw || '').trim();
+    if (text === 'this') return el;
+    if (text === 'event') return event;
+    if (text === 'true') return true;
+    if (text === 'false') return false;
+    if (text === 'null') return null;
+    if (/^-?\d+(?:\.\d+)?$/.test(text)) return Number(text);
+    if (/^'([\s\S]*)'$/.test(text)) {
+      return text.slice(1, -1).replace(/\\'/g, "'").replace(/\\\\/g, '\\');
+    }
+    if (/^"([\s\S]*)"$/.test(text)) {
+      return text.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+    }
+    var byId = /^document\.getElementById\(['"]([A-Za-z0-9_-]+)['"]\)\.(?:innerText|textContent)$/.exec(text);
+    if (byId) {
+      var node = document.getElementById(byId[1]);
+      return node ? node.innerText || node.textContent || '' : '';
+    }
+    return undefined;
+  }
+
+  var SAFE_ADMIN_ACTIONS = new Set([
+    'clearTrialChip', 'closeCmdPalette', 'closeEditGatewaysModal',
+    'closeReverseRecharge', 'closeSecretModal', 'closeTopUpModal', 'copyText',
+    'debouncedLoadUsers', 'exportCurrentTable', 'exportUsersCsv',
+    'fetchDashboardData', 'filterP2PTable', 'handleEditGatewaysSubmit',
+    'handleTopUpSubmit', 'hideUserDetail', 'loadAudit', 'loadDepositInfo',
+    'loadHealth', 'loadMoreRows', 'loadMoreUsers', 'loadReports', 'loadUsers',
+    'logoutAdmin', 'openCmdPalette', 'openEditGatewaysModal', 'openSecretModal',
+    'openTopUpModal', 'runPaymentPiiMigration', 'runPurgeExpiredMessages',
+    'saveAdminSecret', 'saveAdminSecretFromModal', 'scheduleTopupPreview',
+    'selectMinuteChip', 'setP2PFilter', 'submitReverseRecharge', 'switchTab',
+    'toggleAdminTheme', 'toggleDensity', 'toggleSideCollapse',
+  ]);
+
+  function runAction(expression, el, event) {
+    var match = /^([A-Za-z_$][\w$]*)\(([\s\S]*)\)$/.exec(String(expression || '').trim());
+    if (!match || !SAFE_ADMIN_ACTIONS.has(match[1])) return false;
+    var fn = window[match[1]];
+    if (typeof fn !== 'function') return false;
+    var args = splitActionArgs(match[2]).map(function (raw) {
+      return evalActionArg(raw, el, event);
+    });
+    fn.apply(el, args);
+    return true;
+  }
+
+  document.addEventListener('click', function (event) {
+    var stopEl = event.target.closest && event.target.closest('[data-stop-propagation]');
+    if (stopEl) event.stopPropagation();
+
+    var actionEl = event.target.closest && event.target.closest('[data-action]');
+    if (actionEl) {
+      if (runAction(actionEl.getAttribute('data-action'), actionEl, event)) return;
+    }
+
+    var reverseBtn = event.target.closest && event.target.closest('.btn-recharge-reverse');
+    if (reverseBtn) {
+      if (typeof window.openReverseRecharge === 'function') {
+        window.openReverseRecharge(
+          reverseBtn.dataset.id,
+          Number(reverseBtn.dataset.minutes) || 0,
+          reverseBtn.dataset.label || ''
+        );
+      }
+      return;
+    }
+    var openUserBtn = event.target.closest && event.target.closest('.btn-user-open');
+    if (openUserBtn) {
+      if (typeof window.viewUser === 'function') window.viewUser(openUserBtn.dataset.uid);
+      return;
+    }
+    var revealPhoneBtn = event.target.closest && event.target.closest('.btn-user-reveal-phone');
+    if (revealPhoneBtn) {
+      if (typeof window.revealUserPhone === 'function') window.revealUserPhone();
+      return;
+    }
+    var reportBtn = event.target.closest && event.target.closest('.btn-report-review');
+    if (reportBtn) {
+      if (typeof window.reviewReport === 'function') {
+        window.reviewReport(reportBtn.dataset.id, reportBtn.dataset.status);
+      }
+    }
+  });
+
+  document.addEventListener('change', function (event) {
+    var el = event.target.closest && event.target.closest('[data-change-action]');
+    if (el) runAction(el.getAttribute('data-change-action'), el, event);
+  });
+
+  document.addEventListener('input', function (event) {
+    var el = event.target.closest && event.target.closest('[data-input-action]');
+    if (el) runAction(el.getAttribute('data-input-action'), el, event);
+  });
+
+  document.addEventListener('submit', function (event) {
+    var form = event.target.closest && event.target.closest('form[data-submit-action]');
+    if (form) runAction(form.getAttribute('data-submit-action'), form, event);
+  });
+})();
+
 let activeWalletsList = [];
     let rawP2PRecords = [];
     let currentP2PFilter = 'all';
@@ -244,6 +383,7 @@ let activeWalletsList = [];
 
     async function exportCurrentTable() {      const tab = window.currentAdminTab || 'payments';
       const allowed = {
+        overview: 'ledger',
         payments: 'payments',
         recharges: 'recharges',
         ledger: 'ledger',
@@ -363,6 +503,35 @@ let activeWalletsList = [];
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
+    function renderTopupChips(packs) {
+      const container = document.getElementById('topupPackChips');
+      if (!container) return;
+      container.innerHTML = '';
+      const trialBtn = document.createElement('button');
+      trialBtn.type = 'button';
+      trialBtn.className = 'chip-item';
+      trialBtn.dataset.action = 'selectMinuteChip(20, true, this)';
+      trialBtn.textContent = '+20m Trial (14d)';
+      container.appendChild(trialBtn);
+      Object.values(packs || {}).forEach((pack) => {
+        const minutes = Number(pack.baseMinutes);
+        if (!Number.isInteger(minutes) || minutes <= 0) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip-item';
+        btn.dataset.action = 'selectMinuteChip(' + minutes + ', false, this)';
+        btn.textContent = '+' + minutes + 'm';
+        btn.title = String(pack.name || '');
+        container.appendChild(btn);
+      });
+    }
+
+    function setGatewayValue(id, value) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.innerText = value || 'Not configured';
+    }
+
     async function loadDepositInfo() {
       const secret = getAdminSecret();
       const headers = secret ? { 'x-admin-secret': secret } : {};
@@ -372,11 +541,15 @@ let activeWalletsList = [];
           const data = await res.json();
           if (data.success && data.depositInfo) {
             const info = data.depositInfo;
-            if (info.bkash?.number) document.getElementById('gwBkash').innerText = info.bkash.number;
-            if (info.nagad?.number) document.getElementById('gwNagad').innerText = info.nagad.number;
-            if (info.binancePay?.payId) document.getElementById('gwBinance').innerText = info.binancePay.payId;
-            if (info.cryptoUsdt?.trc20?.address) document.getElementById('gwTrc20').innerText = info.cryptoUsdt.trc20.address;
-            if (info.cryptoUsdt?.bep20?.address) document.getElementById('gwBep20').innerText = info.cryptoUsdt.bep20.address;
+            setGatewayValue('gwBkash', info.bkash?.number);
+            setGatewayValue('gwNagad', info.nagad?.number);
+            setGatewayValue('gwBinance', info.binancePay?.payId);
+            setGatewayValue('gwTrc20', info.cryptoUsdt?.trc20?.address);
+            setGatewayValue('gwBep20', info.cryptoUsdt?.bep20?.address);
+          }
+          if (data.packs) {
+            window.__topupPacks = data.packs;
+            renderTopupChips(data.packs);
           }
         }
       } catch (err) {
@@ -425,6 +598,10 @@ let activeWalletsList = [];
           document.getElementById('kpiProfit').innerText = `৳${(m.totalProfitBdt ?? (m.netProfitBdt + m.totalRechargeRevenueBdt)).toLocaleString()}`;
           document.getElementById('kpiMargin').innerText = `Margin: ${m.profitMarginPercent}`;
           document.getElementById('kpiBilledMinutes').innerText = `${m.totalBilledMinutes.toLocaleString()} min`;
+          const rateEl = document.getElementById('kpiPricingRate');
+          if (rateEl) {
+            rateEl.innerText = `BDT ${Number(m.activeRatePerMinuteBdt || 0).toFixed(2)}/min ($${Number(m.geminiCostPerMinuteUsd || 0).toFixed(3)} provider)`;
+          }
           const active = typeof m.activeUsers === 'number' ? m.activeUsers : m.totalUsers;
           document.getElementById('kpiUsers').innerText = `${active.toLocaleString()}`;
           const usersSub = document.getElementById('kpiUsersSub');
@@ -567,8 +744,8 @@ let activeWalletsList = [];
             <td><span class="badge badge-info">Min #${Number(r.minuteIndex) || 1}</span></td>
             <td>${Number(r.durationSeconds) || 60}s</td>
             <td style="color:#fb7185; font-weight:600;">$${providerCostUsd}<div style="font-size:10px; color:var(--text-muted); font-weight:500;">${escapeHtml(providerLabel)}</div></td>
-            <td style="color:#34d399; font-weight:600;">৳${Number(r.retailBdt ?? r.retailRateBdt) || 20.0}</td>
-            <td style="color:#38bdf8; font-weight:bold;">+৳${Number(r.netProfitBdt) || 15.8}</td>
+            <td style="color:#34d399; font-weight:600;">৳${Number(r.retailBdt ?? r.retailRateBdt) || 0}</td>
+            <td style="color:#38bdf8; font-weight:bold;">+৳${Number(r.netProfitBdt) || 0}</td>
             <td><span class="badge badge-success">✓ Settled</span></td>
           </tr>
         `;
@@ -642,8 +819,8 @@ let activeWalletsList = [];
         const statusHtml = refunded
           ? '<span class="badge badge-danger">↩ Refunded</span>'
           : '<span class="badge badge-success">✓ Completed</span>' +
-            '<button class="btn btn-secondary" style="margin-left:6px;padding:3px 8px;font-size:11px;" ' +
-            `onclick="openReverseRecharge('${escapeHtml(rc.id)}',${Number(rc.minutesAdded) || 0},'${escapeHtml(shortTx || '')}')">Reverse</button>`;
+            '<button class="btn btn-secondary btn-recharge-reverse" style="margin-left:6px;padding:3px 8px;font-size:11px;" ' +
+            `data-id="${escapeHtml(rc.id)}" data-minutes="${Number(rc.minutesAdded) || 0}" data-label="${escapeHtml(shortTx || '')}">Reverse</button>`;
 
         return `
           <tr>
@@ -1090,10 +1267,17 @@ let activeWalletsList = [];
       document.getElementById('topupTrial').value = isTrial ? 'true' : 'false';
       document.getElementById('topupMinutes').value = mins;
       document.getElementById('topupTrialNote').style.display = isTrial ? 'block' : 'none';
-      if (isTrial) document.getElementById('topupAmount').value = '0';
-      if (mins === 60) document.getElementById('topupAmount').value = '1200';
-      if (mins === 180) document.getElementById('topupAmount').value = '3000';
-      if (mins === 500) document.getElementById('topupAmount').value = '7200';
+      if (isTrial) {
+        document.getElementById('topupAmount').value = '0';
+      } else {
+        const packs = window.__topupPacks || {};
+        const match = Object.values(packs).find(
+          (pack) => Number(pack.baseMinutes) === Number(mins)
+        );
+        if (match) {
+          document.getElementById('topupAmount').value = String(Number(match.priceBdt) || 0);
+        }
+      }
 
       document.querySelectorAll('.chip-item').forEach(b => b.classList.remove('active'));
       if (el) el.classList.add('active');
@@ -1816,7 +2000,8 @@ let activeWalletsList = [];
             .replace(/&/g, '&amp;')
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
         }
 
         function timeAgo(value) {
@@ -1832,7 +2017,9 @@ let activeWalletsList = [];
 
         function downloadCsv(filename, rows) {          var csv = rows.map(function (row) {
             return row.map(function (cell) {
-              var s = String(cell == null ? '' : cell).replace(/"/g, '""');
+              var s = String(cell == null ? '' : cell);
+              if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+              s = s.replace(/"/g, '""');
               return '"' + s + '"';
             }).join(',');
           }).join('\r\n');
@@ -1890,7 +2077,7 @@ let activeWalletsList = [];
                 '<td>' + esc(u.phoneMasked || '—') + '</td>' +
                 '<td>' + esc(u.spokenLanguage || '—') + '</td>' +
                 '<td><span class="status-pill ' + tone + '">' + esc(presence) + '</span></td>' +
-                '<td><button class="btn btn-secondary" onclick="viewUser(\'' + esc(u.id) + '\')">Open</button></td>' +
+                '<td><button class="btn btn-secondary btn-user-open" data-uid="' + esc(u.id) + '">Open</button></td>' +
                 '</tr>';
             }).join('');
           } catch (err) {
@@ -1989,7 +2176,7 @@ let activeWalletsList = [];
 
             var revealBar =
               '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">' +
-                '<button class="btn btn-secondary" onclick="revealUserPhone()">Reveal phone</button>' +
+                '<button class="btn btn-secondary btn-user-reveal-phone">Reveal phone</button>' +
                 '<span id="userPhoneReveal" style="font-family:var(--font-mono);color:var(--primary)"></span>' +
                 '<span style="font-size:11px;color:var(--text-muted)">Full phone reveal is written to the audit log.</span>' +
               '</div>';
@@ -2049,8 +2236,8 @@ let activeWalletsList = [];
                 '<td><span class="status-pill ' + tone + '">' + esc(r.status || '—') + '</span></td>' +
                 '<td>' + esc(timeAgo(r.timestamp || r.createdAt)) + '</td>' +
                 '<td><span class="table-actions">' +
-                  '<button class="btn btn-secondary" onclick="reviewReport(\'' + esc(r.id) + '\',\'resolved\')">Resolve</button>' +
-                  '<button class="btn btn-secondary" onclick="reviewReport(\'' + esc(r.id) + '\',\'dismissed\')">Dismiss</button>' +
+                  '<button class="btn btn-secondary btn-report-review" data-id="' + esc(r.id) + '" data-status="resolved">Resolve</button>' +
+                  '<button class="btn btn-secondary btn-report-review" data-id="' + esc(r.id) + '" data-status="dismissed">Dismiss</button>' +
                 '</span></td></tr>';
             }).join('');
           } catch (err) {

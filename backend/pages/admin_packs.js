@@ -157,7 +157,7 @@ export function renderAdminPacks({
       <span class="muted">Changes apply to new app sessions and the public pricing page.</span>
     </div>
   </form>
-  <form method="POST" action="/admin/minute-packs" onsubmit="return confirm('Reset all packs to the launch defaults?');" style="margin-top:8px">
+  <form method="POST" action="/admin/minute-packs" data-confirm="Reset all packs to the launch defaults?" style="margin-top:8px">
     <input type="hidden" name="csrf" value="${esc(csrf)}">
     <input type="hidden" name="action" value="reset">
     <button class="btn danger" type="submit">Reset to defaults</button>
@@ -169,6 +169,7 @@ export function renderAdminPacks({
     any amount sent by the client.
   </p>
 </main>
+<script src="/admin/admin-pages.js" defer></script>
 </body>
 </html>`;
 }

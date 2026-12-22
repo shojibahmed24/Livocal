@@ -83,7 +83,7 @@ curl -I https://livocal.app/u/shojibahmed          # 200
 curl -I https://livocal.app/app/shojibahmed        # 200
 curl -I https://livocal.app/room/shojibahmed       # 200
 curl -I https://livocal.app/manifest.webmanifest   # 200, application/manifest+json
-curl -I https://livocal-relay.onrender.com/u/shojibahmed   # 301 -> livocal.app
+curl -I https://livocal.app/u/shojibahmed   # 301 -> livocal.app
 ```
 
 ## 6. How the app behaves
@@ -91,7 +91,7 @@ curl -I https://livocal-relay.onrender.com/u/shojibahmed   # 301 -> livocal.app
 `AppConfig` tries `https://livocal.app/health` at startup:
 
 - **200** → all API + WebSocket traffic uses the custom domain;
-- **DNS/HTTP error** → falls back to `https://livocal-relay.onrender.com`
+- **DNS/HTTP error** → the app stays on the pinned `https://livocal.app` primary host and surfaces a retryable network error
   automatically, so a DNS mistake can never lock users out;
 - **timeout** (free instance asleep) → keeps the custom domain.
 
@@ -104,9 +104,10 @@ flutter run --dart-define=RELAY_URL=http://10.0.2.2:3000
 ## 7. What is still needed from the owner
 
 1. Nothing for the domain — it is live and auto-deploys now.
-2. Never disable the Render subdomain — the app uses it as an automatic
-   fallback when the domain fails a health check (API and WebSocket routes on
-   `*.onrender.com` are never redirected).
+2. Keep the Render subdomain enabled for legacy redirects and health checks.
+   The app's default and only API/WebSocket host is the pinned
+   `https://livocal.app`; it does not downgrade to `*.onrender.com` at runtime
+   (API and WebSocket routes on `*.onrender.com` are never redirected).
 3. (Later, before Play release) add `ANDROID_CERT_SHA256` with the release
    keystore fingerprint — `/.well-known/assetlinks.json` starts answering and
    `https://livocal.app/u/<name>` can open the app directly.

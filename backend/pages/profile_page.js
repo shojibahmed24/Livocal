@@ -239,7 +239,7 @@ export function renderProfilePage({
   const headline = p.headline || 'Freelancer on Livocal';
   const ratingCount = Number(p.ratingCount || 0);
   const ratingAvg = Number(p.ratingAvg || 0);
-  const verified = p.published === true && ratingCount > 0;
+  const verified = p.verified === true && p.published === true;
   const rate = rateLine(p.rate);
   const skills = (Array.isArray(p.skills) ? p.skills : [])
     .slice(0, 12)
@@ -758,7 +758,7 @@ export function renderCvPage({ profile, username, origin }) {
 <body>
 <div class="sheet">
   <div class="actions">
-    <button class="btn" onclick="window.print()">Print / Save PDF</button>
+    <button class="btn" type="button" data-print>Print / Save PDF</button>
     <a class="btn" style="background:#0b1220" href="/u/${esc(username)}">View profile</a>
   </div>
   <header>
@@ -782,6 +782,7 @@ export function renderCvPage({ profile, username, origin }) {
 
   <footer>Generated from Livocal · livocal.app/u/${esc(username)}</footer>
 </div>
+<script src="/site/print.js" defer></script>
 </body>
 </html>`;
 }

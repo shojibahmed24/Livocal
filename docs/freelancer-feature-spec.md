@@ -92,7 +92,7 @@ users/{uid}/crm/{peerUid}
 1. Settings → "Freelancer profile" → ফর্ম: headline, bio, skills (chip input), languages,
    hourly rate, availability (Full-time / Part-time / Busy), portfolio links
 2. "Publish my page" switch (default **off**) → নিশ্চিতকরণ dialog
-3. Preview + **Share link** (`https://livocal-relay.onrender.com/p/<slug>`)
+3. Preview + **Share link** (`https://livocal.app/p/<slug>`)
 4. চ্যাটে/ইনভাইটে পাঠানো যায়; QR কোডও (বর্তমান QR স্ক্রিন পুনর্ব্যবহার)
 5. ক্লায়েন্ট ব্রাউজারে খুললে: প্রোফাইল, রেট, "Call / Message" বাটন
 
@@ -259,7 +259,7 @@ users/{uid}/quick_replies/{id}
 
 **UX**
 1. Settings → Availability: সপ্তাহের দিন + সময় রেঞ্জ + timezone (ডিভাইস থেকে)
-2. Share booking link → `https://livocal-relay.onrender.com/book/<slug>`
+2. Share booking link → `https://livocal.app/book/<slug>`
 3. ক্লায়েন্ট পেজে স্লট বাছবে → নাম + (ঐচ্ছিক) WhatsApp/email → Confirm
 4. দুই পাশে FCM: "Rahim wants to talk on 27 Nov, 4:00 PM"
 5. অ্যাপে "Bookings" তালিকা → Confirm / Reschedule / Cancel

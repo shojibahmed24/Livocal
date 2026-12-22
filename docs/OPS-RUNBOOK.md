@@ -8,18 +8,18 @@ Workflow: `.github/workflows/health-alert.yml`
 Runs every 10 minutes (and on demand).
 
 - Probes `https://livocal.app/health`.
-- Reads `translationProbe.state` (plus `translationProbe.provider` in the issue body) from `/health`.
 - Opens/updates a GitHub issue labeled `health-alert` if HTTP ≠ 200 or `status ≠ ok`.
 - Closes the issue automatically when the probe recovers.
-- Does **not** alert on `translationProbe.state=closed` with code `1008`; that is an owner billing item on the Gemini Google Cloud project.
+- When `RULES_DEPLOY_SECRET` is configured, also reads `/api/ops/health-detail` and fails the check if `translation.probe.state` is `error` or `no_key`.
 
 Manual check:
 
 ```bash
-curl -fsS https://livocal.app/health | jq '{commit,status,translationProbe}'
+curl -fsS https://livocal.app/health | jq '{commit,status}'
+curl -fsS -H "x-deploy-key: $RULES_DEPLOY_SECRET" https://livocal.app/api/ops/health-detail | jq '{hasTurn,translation}'
 ```
 
-`translationProbe.provider` is the active provider (`gemini`, `palabra` or `soniox`, or `null` when none is configured). Before the first probe starts (boot probe runs after ~3 s), `/health` reports `{ state: 'disabled' }` with no provider or timestamp. While a probe is in flight it reports `{ provider, state: 'running', at }`. Gemini finishes as `ready`, `closed` (with `code`/`reason`), `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`; Palabra and Soniox finish as `configured` or `no_key` without a billed upstream handshake.
+`translation.probe.provider` is the active provider (`gemini`, `palabra` or `soniox`, or `null` when none is configured). Gemini finishes as `ready`, `closed` (with `code`/`reason`), `timeout`, `error`, `disabled` (`GEMINI_BOOT_PROBE=false`) or `no_key`; Palabra and Soniox finish as `configured` or `no_key` without a billed upstream handshake. The public `/health` endpoint intentionally omits provider details.
 
 ## 2. Load test
 
@@ -49,7 +49,7 @@ Render free cold starts can exceed this; run against the paid instance before la
 ## 3. Error alerting
 
 - Relay error webhook: `ERROR_WEBHOOK_URL` (Render env).
-- `/api/ops/health-detail` is private (`x-deploy-key: RULES_DEPLOY_SECRET`). It reports `hasTurn` and a `translation` block (`active`, `source`, `probe`, and `providers: [{ id, configured, supportedCount, notes }]`); `translation.probe` mirrors `/health` `translationProbe` (including `running`/initial `disabled`) and `translation.source` is `admin`, `env`, `env_fallback`, `fallback`, or `none`.
+- `/api/ops/health-detail` is private (`x-deploy-key: RULES_DEPLOY_SECRET`). It reports `hasTurn` and a `translation` block (`active`, `source`, `probe`, and `providers: [{ id, configured, supportedCount, notes }]`); `translation.source` is `admin`, `env`, `env_fallback`, `fallback`, or `none`.
 - Runtime provider switch: admin dashboard **Translation Provider** (`/admin/translation-provider`, admin TOTP session required). Selecting Palabra requires the owner to add `PALABRA_API_KEY` in Render (secret, `sync: false`); selecting Soniox requires `SONIOX_API_KEY` (secret, `sync: false`). Saving applies to new calls and re-runs the boot probe; **Use environment default** resets the override to `TRANSLATION_PROVIDER` (default `gemini`) and also re-runs the probe. The admin page shows the current probe state. Palabra and Soniox report `configured`/`no_key` without opening a billed upstream session (the shared probe state is `running` while a probe resolves). If Palabra or Soniox becomes the active provider, update the Google Play Console Data Safety declaration per `docs/DATA_SAFETY.md`. New calls read the stored provider fresh and per-call provider pins are shared in the admin-only `call_provider_pins` collection, so provider switches and pins stay consistent across relay instances; pins are cleared on call end and expired pins are swept every 10 minutes.
 - Admin audit/support inbox: `/admin/support`, `/admin/security`.
 

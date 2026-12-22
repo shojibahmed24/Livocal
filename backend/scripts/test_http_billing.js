@@ -7,8 +7,12 @@ import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 
 process.env.GCLOUD_PROJECT = 'demo-livocal';
-process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
-process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099';
+const FIRESTORE_EMULATOR =
+  process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
+const AUTH_EMULATOR =
+  process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
+process.env.FIRESTORE_EMULATOR_HOST = FIRESTORE_EMULATOR;
+process.env.FIREBASE_AUTH_EMULATOR_HOST = AUTH_EMULATOR;
 if (!getApps().length) initializeApp({ projectId: 'demo-livocal' });
 const db = getFirestore();
 const auth = getAuth();
@@ -37,7 +41,7 @@ try {
   await auth.createUser({ uid: 'alice' }).catch(() => {});
   const customToken = await auth.createCustomToken('alice');
   const tokenRes = await fetch(
-    'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key',
+    `http://${AUTH_EMULATOR}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -78,8 +82,8 @@ try {
       PORT: String(port),
       NODE_ENV: 'test',
       FIREBASE_SERVICE_ACCOUNT: '',
-      FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080',
-      FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099',
+      FIRESTORE_EMULATOR_HOST: FIRESTORE_EMULATOR,
+      FIREBASE_AUTH_EMULATOR_HOST: AUTH_EMULATOR,
       GCLOUD_PROJECT: 'demo-livocal',
       GEMINI_BOOT_PROBE: 'false',
       ADMIN_SECRET: 'test-admin-secret',

@@ -4,7 +4,7 @@ Date: 2026-11-30
 Status: Implemented behind flags (2026-12-01). Live purchase test waits on the
 Play Console account; the server endpoint returns 503
 `PLAY_BILLING_NOT_CONFIGURED` while `PLAY_BILLING_ENABLED=false`.
-Repo: `C:\dev\livocal-freelancer`
+Repo: `<repo>`
 Branch: `feat/play-billing` (from `feat/freelancer`)
 Backend deploy branch: `main` (Render)
 

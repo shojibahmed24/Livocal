@@ -8,7 +8,7 @@ Status: approved and implemented on `fix/audit-phase-0-1` (Phases A–D, 2026-11
 The chat still reads as a WhatsApp clone: the bubble tail, the doodle wallpaper,
 one flat bubble colour and no depth. Livocal's differentiator is live AI
 translation, but the chat shows none of it. At the same time two daily-use
-frictions remain: phone entry rejects a leading `0` (`+880 01775-290702`), and
+frictions remain: phone entry rejects a leading `0` (`+880 01712-345678`), and
 the contact picker silently shows nothing when device-contacts permission has
 not been granted — so contact discovery feels broken.
 
@@ -22,8 +22,8 @@ working invite path for everyone else.
    WhatsApp tail, no doodle wallpaper by default.
 2. Translation visible where it matters: the inline translation ribbon becomes
    a first-class part of the bubble (it already exists; it gets the new skin).
-3. Phone input: `01775-290702`, `+8801775290702`, `+880 01775-290702`,
-   `8801775290702` all resolve to the same E.164 `+8801775290702`.
+3. Phone input: `01712-345678`, `+8801712345678`, `+880 01712-345678`,
+   `8801712345678` all resolve to the same E.164 `+8801712345678`.
 4. Contacts: permission requested explicitly, registered users listed first
    (name + avatar), unregistered device contacts listed under "Invite", with
    per-row invite action.

@@ -266,6 +266,14 @@ export function renderBookingPage({ profile, days, username, nonce = '' }) {
 </html>`;
 }
 
+function icsEsc(value) {
+  return String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
+}
+
 export function bookingIcs({ booking, hostName, hostEmail }) {
   const start = new Date(booking.startAt);
   const end = new Date(booking.endAt);
@@ -274,7 +282,7 @@ export function bookingIcs({ booking, hostName, hostEmail }) {
       .toISOString()
       .replace(/[-:]/g, '')
       .replace(/\.\d{3}Z$/, 'Z');
-  const uid = `${booking.id || 'booking'}@livocal`;
+  const uid = `${String(booking.id || 'booking').replace(/[^A-Za-z0-9_.-]/g, '_')}@livocal`;
   const summary = `Call with ${hostName || 'Freelancer'}`;
   const description = [
     'Booked via Livocal.',
@@ -282,7 +290,14 @@ export function bookingIcs({ booking, hostName, hostEmail }) {
     booking.note ? `Note: ${booking.note}` : '',
   ]
     .filter(Boolean)
-    .join('\n');
+    .map((line) => icsEsc(line))
+    .join('\\n');
+  const candidateEmail = String(hostEmail || '').trim();
+  const safeHostEmail = /^[^\s@<>;,:\r\n]+@[^\s@<>;,:\r\n]+\.[^\s@<>;,:\r\n]+$/.test(
+    candidateEmail
+  )
+    ? candidateEmail
+    : '';
 
   return [
     'BEGIN:VCALENDAR',
@@ -295,9 +310,9 @@ export function bookingIcs({ booking, hostName, hostEmail }) {
     `DTSTAMP:${toIcs(new Date())}`,
     `DTSTART:${toIcs(start)}`,
     `DTEND:${toIcs(end)}`,
-    `SUMMARY:${summary}`,
-    `DESCRIPTION:${description.replace(/\n/g, '\\n')}`,
-    hostEmail ? `ORGANIZER:mailto:${hostEmail}` : '',
+    `SUMMARY:${icsEsc(summary)}`,
+    `DESCRIPTION:${description}`,
+    safeHostEmail ? `ORGANIZER:mailto:${safeHostEmail}` : '',
     'END:VEVENT',
     'END:VCALENDAR',
   ]

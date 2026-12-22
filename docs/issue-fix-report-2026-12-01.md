@@ -117,21 +117,21 @@ Fix in `pubspec.yaml` / `pubspec.lock`:
 
 No Dart code changes were needed.
 
-Verified on the TECNO KM6 (`1478238576010453`) with a fresh debug APK:
+Verified on the TECNO KM6 (`<device-serial>`) with a fresh debug APK:
 
-- Logout → onboarding → Bangladesh (+880) → `01775290702`
-- Confirm sheet showed `+8801775290702` (correct, no stale old number)
+- Logout → onboarding → Bangladesh (+880) → `01712345678`
+- Confirm sheet showed `+8801712345678` (correct, no stale old number)
 - SMS code received and accepted; logcat:
-  `[AuthRepository] OTP verified via relay: uid=phone_8801775290702`
+  `[AuthRepository] OTP verified via relay: uid=phone_8801712345678`
 - No `PigeonUserDetails` exception in logcat
-- Profile setup → Home; settings shows `Test User · +8801775290702`
+- Profile setup → Home; settings shows `Test User · +8801712345678`
 - Force-stop + relaunch keeps the session (no re-login)
 - `flutter analyze` — 0 errors, 0 warnings, 135 pre-existing info
 - `flutter test` — 189/189 passed
 
 Notes:
 
-- The phone now holds the test account (`+8801775290702`). Switch back with
+- The phone now holds the test account (`+8801712345678`). Switch back with
   Settings → Log out → own number.
 - `0 min` on the new account is expected: the 14-day 20-minute trial is
   device-scoped and this phone already used it.

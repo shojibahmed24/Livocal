@@ -99,11 +99,9 @@ function avatar(profile) {
 }
 
 function langSelect(lang) {
-  return `<select class="lang-select" aria-label="Language"
-    onchange="location.href=this.value">${buyerLangOptions(lang).replace(
-      /<option value="([a-z]{2})"/g,
-      '<option value="?lang=$1"'
-    )}</select>`;
+  return `<select class="lang-select" aria-label="Language" data-lang-select>${buyerLangOptions(
+    lang
+  ).replace(/<option value="([a-z]{2})"/g, '<option value="?lang=$1"')}</select>`;
 }
 
 function layout({ title, buyer, csrf, active = '', body, message = '', lang = 'en' }) {
@@ -160,6 +158,7 @@ function layout({ title, buyer, csrf, active = '', body, message = '', lang = 'e
   ${body}
 </main>
 <footer class="footer">Livocal · ${esc(t(lang, 'profile'))} · <a href="/">Home</a></footer>
+<script src="/buyer-assets/buyer.js?v=${ASSET_VERSION}" defer></script>
 </body>
 </html>`;
 }
@@ -221,12 +220,7 @@ export function renderBuyerLogin({
   ${body}
   <p class="hint">${esc(t(lang, 'loginHint'))}</p>
 </main>
-<script>
-  try {
-    var tz = document.getElementById('buyerTimezone');
-    if (tz) tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-  } catch (e) {}
-</script>
+<script src="/buyer-assets/buyer.js?v=${ASSET_VERSION}" defer></script>
 </body>
 </html>`;
 }

@@ -1,6 +1,21 @@
+/* Self-hosted brand fonts (no third-party font requests). */
+@font-face {
+  font-family: 'Sora';
+  src: url('/site/fonts/sora-latin.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans Bengali';
+  src: url('/site/fonts/noto-bengali.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* ============================================================
-       Livocal Admin Control Room — Professional Design System
-       Dark fintech theme · glassmorphism · micro-animations
+       Livocal Admin design system
        ============================================================ */
     :root {
       --bg: #060a13;
@@ -27,8 +42,8 @@
       --text-bright: #ffffff;
       --text-muted: #8b98ad;
       --text-faint: #5b6b82;
-      --font-sans: 'Inter', 'Noto Sans Bengali', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --font-mono: 'JetBrains Mono', 'Noto Sans Bengali', ui-monospace, monospace;
+      --font-sans: 'Sora', 'Noto Sans Bengali', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: 'Noto Sans Bengali', ui-monospace, monospace;
       --radius-sm: 8px;
       --radius-md: 12px;
       --radius-lg: 18px;
@@ -1709,7 +1724,7 @@
        Professional polish layer — typography, tables, states, pills
        ================================================================ */
     :root {
-      --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      --font-ui: 'Sora', 'Noto Sans Bengali', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
       --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
       --ring: 0 0 0 3px rgba(34, 211, 238, 0.28);
     }

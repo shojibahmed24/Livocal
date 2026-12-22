@@ -1,4 +1,3 @@
-import { scriptJson } from './safe_json.js';
 
 function esc(value) {
   return String(value ?? '')
@@ -86,8 +85,8 @@ export function renderAdminSecurity({
                  secret is stored in Render as <code>ADMIN_TOTP_SECRET</code>.</p>
                ${qrDataUrl ? `<img class="qr" src="${qrDataUrl}" alt="TOTP QR code">` : ''}
                <div class="secret">
-                 <code id="secretText">${esc(secretMasked)}</code>
-                 <button class="btn" type="button" onclick="toggleSecret()">Show</button>
+                 <code id="secretText" data-mask="${esc(secretMasked)}" data-secret="${esc(secret)}">${esc(secretMasked)}</code>
+                 <button class="btn" type="button" data-toggle-secret>Show</button>
                </div>
                <p class="muted" style="margin-top:10px">If you lose the phone, use a recovery code.
                  If both are lost, rotate <code>ADMIN_TOTP_SECRET</code> in Render (this logs out
@@ -121,23 +120,7 @@ export function renderAdminSecurity({
       </section>
     </div>
   </main>
-  <script>
-    var secret = ${scriptJson(otpauthUri ? (otpauthUri.match(/secret=([^&]+)/) || [])[1] || '' : '')};
-    function toggleSecret() {
-      var el = document.getElementById('secretText');
-      var btn = event.target;
-      if (!el) return;
-      if (el.dataset.shown === '1') {
-        el.textContent = '••••••••••••••••';
-        el.dataset.shown = '0';
-        btn.textContent = 'Show';
-      } else {
-        el.textContent = secret || 'unavailable';
-        el.dataset.shown = '1';
-        btn.textContent = 'Hide';
-      }
-    }
-  </script>
+  <script src="/admin/admin-pages.js" defer></script>
 </body>
 </html>`;
 }
