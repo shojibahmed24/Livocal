@@ -189,6 +189,7 @@ import {
 } from './services/billing/play.js';
 import { verifyPlayPurchase } from './services/billing/verify.js';
 import { finalizeCallBilling } from './services/billing/reconcile_call.js';
+import { minutesDueForSession } from './services/billing/metering.js';
 import {
   normalizeProviderId,
   providerMinuteCostUsd,
@@ -12331,33 +12332,78 @@ let activeSessionsCount = 0;
 // Preserves billing cadence and prevents double-billing across WebSocket reconnects
 const callBillingSessions = new Map();
 // Callees can finish Gemini setup before the caller's async billing session is
-// registered. Hold their socket until the caller's persistent session exists.
+// registered. Hold their socket + translation start callback until the caller's
+// persistent session exists.
 const pendingCalleeSockets = new Map();
 // A callee that is already linked to a live session. Kept separately so a
 // caller reconnect can re-adopt the still-connected callee.
 const linkedCalleeSockets = new Map();
 
+function closeAssociatedCalleeSockets(key, reason = 'caller_session_ended') {
+  const pending = pendingCalleeSockets.get(key);
+  pendingCalleeSockets.delete(key);
+  const linked = linkedCalleeSockets.get(key);
+  linkedCalleeSockets.delete(key);
+  const sockets = new Set();
+  if (pending) sockets.add(pending.ws || pending);
+  if (linked) sockets.add(linked);
+  for (const ws of sockets) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) continue;
+    try {
+      ws.send(JSON.stringify({ type: 'call_ended', reason }));
+    } catch (_) {}
+    try {
+      ws.close(1000, 'Call ended');
+    } catch (_) {}
+  }
+}
+
 function finalizeBillingSession(key) {
   if (!key) return;
   clearCallProviderPin(key);
   void clearSharedCallProviderPin(firestoreDb, key);
-  pendingCalleeSockets.delete(key);
-  const linked = linkedCalleeSockets.get(key);
-  if (!linked || linked.readyState !== WebSocket.OPEN) {
-    linkedCalleeSockets.delete(key);
-  }
+  closeAssociatedCalleeSockets(key);
   const session = callBillingSessions.get(key);
-  if (session) {
-    if (session.disconnectTimer) {
-      clearTimeout(session.disconnectTimer);
-      session.disconnectTimer = null;
-    }
-    if (session.meteringInterval) {
-      clearInterval(session.meteringInterval);
-      session.meteringInterval = null;
-    }
-    callBillingSessions.delete(key);
-    console.log(`[Billing] Session finalized and cleaned up for: ${key}`);
+  if (!session || session.finalized) return;
+  session.finalized = true;
+  session.finalizedAtMs = Date.now();
+  if (session.disconnectTimer) {
+    clearTimeout(session.disconnectTimer);
+    session.disconnectTimer = null;
+  }
+  if (session.meteringInterval) {
+    clearInterval(session.meteringInterval);
+    session.meteringInterval = null;
+  }
+  callBillingSessions.delete(key);
+  console.log(`[Billing] Session finalized and cleaned up for: ${key}`);
+
+  // Reconcile from server truth on every finalization path, queued behind any
+  // in-flight metering transaction so a close near a tick cannot double-charge.
+  if (firestoreDb && session.callId && session.callerUid) {
+    const prior = Promise.resolve(session.billingInFlight).catch(() => {});
+    prior
+      .then(() =>
+        finalizeCallBilling({
+          firestore: firestoreDb,
+          callId: session.callId,
+          callerUid: session.callerUid,
+          nowMs: Date.now(),
+        })
+      )
+      .then((result) => {
+        if (result && result.status !== 200) {
+          console.warn(
+            `[Billing] Finalize reconciliation for ${key} returned ${result.status}`
+          );
+        }
+      })
+      .catch((reconcileErr) => {
+        console.error(
+          `[Billing] Finalize reconciliation failed for ${key}:`,
+          reconcileErr.message
+        );
+      });
   }
 }
 
@@ -12568,7 +12614,8 @@ wss.on('connection', (clientWs, req) => {
           }
         }
       }
-      if (pendingCalleeSockets.get(sessionKey) === clientWs) {
+      if (pendingCalleeSockets.get(sessionKey) === clientWs ||
+          pendingCalleeSockets.get(sessionKey)?.ws === clientWs) {
         pendingCalleeSockets.delete(sessionKey);
       }
       if (linkedCalleeSockets.get(sessionKey) === clientWs) {
@@ -13013,6 +13060,36 @@ wss.on('connection', (clientWs, req) => {
           }
         }
 
+        if (isCallee) {
+          const liveBillingSession = sessionKey
+            ? callBillingSessions.get(sessionKey)
+            : null;
+          if (!liveBillingSession || liveBillingSession.finalized) {
+            pendingCalleeSockets.set(sessionKey, {
+              ws: clientWs,
+              start: () => {
+                if (isClosing || isTranslationReady || translationSession) return;
+                void initTranslationSession();
+              },
+            });
+            if (clientWs.readyState === WebSocket.OPEN) {
+              clientWs.send(
+                JSON.stringify({
+                  type: 'status',
+                  state: 'waiting_caller_billing',
+                  message: 'Waiting for caller billing session...',
+                })
+              );
+            }
+            console.log(
+              `[${clientId}] Callee ${authenticatedUid} waiting for caller billing session ${sessionKey}.`
+            );
+            return;
+          }
+          linkedCalleeSockets.set(sessionKey, clientWs);
+          liveBillingSession.calleeWs = clientWs;
+        }
+
         await initTranslationSession();
         return;
       }
@@ -13168,6 +13245,7 @@ wss.on('connection', (clientWs, req) => {
     } else {
       // INITIAL CALL CONNECTION PATH:
       // Immediately deduct minute 1 upfront for CALLER only (Standard Telecom model: 0s-59s billed on connect)
+      const sessionStartedAtMs = Date.now();
       (async () => {
         let persistentSession = null;
         try {
@@ -13238,10 +13316,27 @@ wss.on('connection', (clientWs, req) => {
 
             return {
               success: true,
+              deducted: 1,
               exhausted: remainingMinutes <= 0,
               remainingMinutes,
             };
           });
+
+          if (!deductionResult || deductionResult.success !== true) {
+            if (clientWs.readyState === WebSocket.OPEN) {
+              clientWs.send(
+                JSON.stringify({
+                  type: 'error',
+                  code: 'INSUFFICIENT_BALANCE',
+                  message: 'Your translation minute balance is 0. Please recharge to use live translation.',
+                })
+              );
+              clientWs.close(4402, 'INSUFFICIENT_BALANCE');
+            }
+            closeAssociatedCalleeSockets(sessionKey);
+            cleanup();
+            return;
+          }
 
           billedMinutes = 1;
           console.log(`[${clientId}] [SaaS Relay Metering] Upfront minute 1 deducted from caller ${authenticatedUid}. Remaining: ${deductionResult.remainingMinutes}`);
@@ -13257,27 +13352,39 @@ wss.on('connection', (clientWs, req) => {
             remainingMinutes: deductionResult.remainingMinutes,
             isCallee: false,
             createdAt: Date.now(),
+            startedAtMs: sessionStartedAtMs,
+            finalized: false,
+            billingInFlight: null,
             rates: billingRates,
             disconnectTimer: null,
             meteringInterval: null,
           };
 
-          // Server-Side 60s Minute Metering Interval anchored to callId
-          persistentSession.meteringInterval = setInterval(async () => {
-            try {
-              if (!persistentSession.clientWs ||
-                  persistentSession.clientWs.readyState !== WebSocket.OPEN) {
-                console.log(
-                  `[${persistentSession.sessionKey}] Skipping metering: caller socket not connected`
-                );
+          // Server-Side time-anchored minute metering interval anchored to callId
+          persistentSession.meteringInterval = setInterval(() => {
+            const run = (async () => {
+              const session = callBillingSessions.get(sessionKey);
+              if (!session || session !== persistentSession || session.finalized) {
                 return;
               }
-              const walletDocRef = firestoreDb.collection('users').doc(authenticatedUid).collection('wallet').doc('current');
-              const rates = persistentSession.rates || billingRatesFromPacks(await getBillingPacks(), activeTranslationProviderId || 'gemini');
+              const dueMinutes = minutesDueForSession(session, Date.now());
+              if (dueMinutes <= 0) return;
+
+              const walletDocRef = firestoreDb
+                .collection('users')
+                .doc(session.callerUid)
+                .collection('wallet')
+                .doc('current');
+              const rates =
+                session.rates ||
+                billingRatesFromPacks(
+                  await getBillingPacks(),
+                  activeTranslationProviderId || 'gemini'
+                );
               const result = await firestoreDb.runTransaction(async (t) => {
                 const snap = await t.get(walletDocRef);
                 if (!snap.exists) {
-                  return { success: false, exhausted: true, remainingMinutes: 0 };
+                  return { success: false, deducted: 0, exhausted: true, remainingMinutes: 0 };
                 }
                 const data = snap.data() || {};
                 const now = new Date();
@@ -13285,21 +13392,26 @@ wss.on('connection', (clientWs, req) => {
                 const usableTrial = trialActive ? (data.trialMinutes || 0) : 0;
                 const usableBalance = data.balanceMinutes || 0;
                 const totalEffective = usableTrial + usableBalance;
-
                 if (totalEffective <= 0) {
-                  return { success: false, exhausted: true, remainingMinutes: 0 };
+                  return { success: false, deducted: 0, exhausted: true, remainingMinutes: 0 };
                 }
 
+                const toDeduct = Math.min(dueMinutes, totalEffective);
                 let newTrial = data.trialMinutes || 0;
                 let newBalance = data.balanceMinutes || 0;
+                let leftToDeduct = toDeduct;
                 if (trialActive && newTrial > 0) {
-                  newTrial -= 1;
-                } else if (newBalance > 0) {
-                  newBalance -= 1;
+                  const fromTrial = Math.min(newTrial, leftToDeduct);
+                  newTrial -= fromTrial;
+                  leftToDeduct -= fromTrial;
                 }
-
-                const newTotalUsed = (data.totalMinutesUsed || 0) + 1;
+                if (leftToDeduct > 0 && newBalance > 0) {
+                  const fromBalance = Math.min(newBalance, leftToDeduct);
+                  newBalance -= fromBalance;
+                  leftToDeduct -= fromBalance;
+                }
                 const remainingMinutes = (trialActive ? newTrial : 0) + newBalance;
+                const newTotalUsed = (data.totalMinutesUsed || 0) + toDeduct;
 
                 t.update(walletDocRef, {
                   trialMinutes: newTrial,
@@ -13308,7 +13420,6 @@ wss.on('connection', (clientWs, req) => {
                   updatedAt: now.toISOString(),
                 });
 
-                const billingRef = firestoreDb.collection('call_billing_records').doc();
                 const translationProvider = normalizeProviderId(
                   rates.translationProvider || activeTranslationProviderId || 'gemini'
                 );
@@ -13328,43 +13439,76 @@ wss.on('connection', (clientWs, req) => {
                 const costBdt = providerCostUsd * usdToBdt;
                 const netProfitBdt = retailBdt - costBdt;
 
-                t.set(billingRef, {
-                  recordId: billingRef.id,
-                  callId: persistentSession.callId || `ws_live_${authenticatedUid.substring(0, 6)}_${Date.now()}`,
-                  callerId: authenticatedUid,
-                  isTranslatedCall: true,
-                  durationSeconds: 60,
-                  minuteIndex: persistentSession.billedMinutes + 1,
-                  translationProvider,
-                  providerCostUsd,
-                  geminiCostUsd: providerCostUsd,
-                  retailBdt,
-                  retailBdtPerMinute: retailBdt,
-                  retailUsdtPerMinute: rates.usdtPerMinute,
-                  exchangeRate: usdToBdt,
-                  costBdt,
-                  netProfitBdt,
-                  remainingMinutesAfter: remainingMinutes,
-                  timestamp: now.toISOString(),
-                });
+                for (let i = 0; i < toDeduct; i += 1) {
+                  const billingRef = firestoreDb.collection('call_billing_records').doc();
+                  t.set(billingRef, {
+                    recordId: billingRef.id,
+                    callId: session.callId || `ws_live_${session.callerUid.substring(0, 6)}_${Date.now()}`,
+                    callerId: session.callerUid,
+                    isTranslatedCall: true,
+                    durationSeconds: 60,
+                    minuteIndex: session.billedMinutes + i + 1,
+                    translationProvider,
+                    providerCostUsd,
+                    geminiCostUsd: providerCostUsd,
+                    retailBdt,
+                    retailBdtPerMinute: retailBdt,
+                    retailUsdtPerMinute: rates.usdtPerMinute,
+                    exchangeRate: usdToBdt,
+                    costBdt,
+                    netProfitBdt,
+                    remainingMinutesAfter: remainingMinutes,
+                    timestamp: now.toISOString(),
+                  });
+                }
 
                 return {
                   success: true,
-                  exhausted: remainingMinutes <= 0,
+                  deducted: toDeduct,
+                  exhausted: remainingMinutes <= 0 || toDeduct < dueMinutes,
                   remainingMinutes,
                 };
               });
 
-              persistentSession.billedMinutes += 1;
-              persistentSession.remainingMinutes = result.remainingMinutes;
-              persistentSession.consecutiveFailures = 0;
-              console.log(`[${persistentSession.sessionKey}] [SaaS Relay Metering] Deducted 1 min from caller ${authenticatedUid} (minute ${persistentSession.billedMinutes}). Remaining: ${result.remainingMinutes}`);
+              if (session.finalized || callBillingSessions.get(sessionKey) !== session) {
+                return;
+              }
+              if (!result || result.success !== true || result.deducted <= 0) {
+                console.warn(`[${session.sessionKey}] Minute quota exhausted for caller ${session.callerUid}. Terminating session.`);
+                if (session.clientWs && session.clientWs.readyState === WebSocket.OPEN) {
+                  session.clientWs.send(
+                    JSON.stringify({
+                      type: 'error',
+                      code: 'MINUTES_EXHAUSTED',
+                      message: 'Translation minutes exhausted. Session ended.',
+                    })
+                  );
+                  session.clientWs.close(4402, 'MINUTES_EXHAUSTED');
+                }
+                if (session.calleeWs && session.calleeWs.readyState === WebSocket.OPEN) {
+                  session.calleeWs.send(
+                    JSON.stringify({
+                      type: 'error',
+                      code: 'MINUTES_EXHAUSTED',
+                      message: 'Caller translation minutes exhausted. Session ended.',
+                    })
+                  );
+                  session.calleeWs.close(4402, 'MINUTES_EXHAUSTED');
+                }
+                finalizeBillingSession(session.sessionKey);
+                return;
+              }
 
-              if (persistentSession.clientWs && persistentSession.clientWs.readyState === WebSocket.OPEN) {
-                persistentSession.clientWs.send(
+              session.billedMinutes += result.deducted;
+              session.remainingMinutes = result.remainingMinutes;
+              session.consecutiveFailures = 0;
+              console.log(`[${session.sessionKey}] [SaaS Relay Metering] Deducted ${result.deducted} min from caller ${session.callerUid} (minute ${session.billedMinutes}). Remaining: ${result.remainingMinutes}`);
+
+              if (session.clientWs && session.clientWs.readyState === WebSocket.OPEN) {
+                session.clientWs.send(
                   JSON.stringify({
                     type: 'billing_update',
-                    billedMinutes: persistentSession.billedMinutes,
+                    billedMinutes: session.billedMinutes,
                     remainingMinutes: result.remainingMinutes,
                     lowBalanceWarning: result.remainingMinutes <= 2,
                     role: 'caller',
@@ -13373,62 +13517,80 @@ wss.on('connection', (clientWs, req) => {
               }
 
               if (result.exhausted) {
-                console.warn(`[${persistentSession.sessionKey}] Minute quota exhausted for caller ${authenticatedUid}. Terminating session.`);
-                if (persistentSession.clientWs && persistentSession.clientWs.readyState === WebSocket.OPEN) {
-                  persistentSession.clientWs.send(
+                console.warn(`[${session.sessionKey}] Minute quota exhausted for caller ${session.callerUid}. Terminating session.`);
+                if (session.clientWs && session.clientWs.readyState === WebSocket.OPEN) {
+                  session.clientWs.send(
                     JSON.stringify({
                       type: 'error',
                       code: 'MINUTES_EXHAUSTED',
                       message: 'Translation minutes exhausted. Session ended.',
                     })
                   );
-                  persistentSession.clientWs.close(4402, 'MINUTES_EXHAUSTED');
+                  session.clientWs.close(4402, 'MINUTES_EXHAUSTED');
                 }
-                if (persistentSession.calleeWs && persistentSession.calleeWs.readyState === WebSocket.OPEN) {
-                  persistentSession.calleeWs.send(
+                if (session.calleeWs && session.calleeWs.readyState === WebSocket.OPEN) {
+                  session.calleeWs.send(
                     JSON.stringify({
                       type: 'error',
                       code: 'MINUTES_EXHAUSTED',
                       message: 'Caller translation minutes exhausted. Session ended.',
                     })
                   );
-                  persistentSession.calleeWs.close(4402, 'MINUTES_EXHAUSTED');
+                  session.calleeWs.close(4402, 'MINUTES_EXHAUSTED');
+                }
+                finalizeBillingSession(session.sessionKey);
+              }
+            })();
+            persistentSession.billingInFlight = run;
+            run
+              .catch((periodicErr) => {
+                if (persistentSession.finalized) return;
+                console.error(`[${persistentSession.sessionKey}] Periodic minute deduction error (strict 1-strike fail-closed):`, periodicErr.message);
+                if (persistentSession.clientWs && persistentSession.clientWs.readyState === WebSocket.OPEN) {
+                  persistentSession.clientWs.send(
+                    JSON.stringify({
+                      type: 'error',
+                      code: 'METERING_ERROR',
+                      message: 'Billing verification failed. Session ended.',
+                    })
+                  );
+                  persistentSession.clientWs.close(4402, 'METERING_ERROR');
+                }
+                if (persistentSession.calleeWs && persistentSession.calleeWs.readyState === WebSocket.OPEN) {
+                  persistentSession.calleeWs.send(
+                    JSON.stringify({
+                      type: 'error',
+                      code: 'METERING_ERROR',
+                      message: 'Caller billing verification failed. Session ended.',
+                    })
+                  );
+                  persistentSession.calleeWs.close(4402, 'METERING_ERROR');
                 }
                 finalizeBillingSession(persistentSession.sessionKey);
-              }
-            } catch (periodicErr) {
-              console.error(`[${persistentSession.sessionKey}] Periodic minute deduction error (strict 1-strike fail-closed):`, periodicErr.message);
-              if (persistentSession.clientWs && persistentSession.clientWs.readyState === WebSocket.OPEN) {
-                persistentSession.clientWs.send(
-                  JSON.stringify({
-                    type: 'error',
-                    code: 'METERING_ERROR',
-                    message: 'Billing verification failed. Session ended.',
-                  })
-                );
-                persistentSession.clientWs.close(4402, 'METERING_ERROR');
-              }
-              if (persistentSession.calleeWs && persistentSession.calleeWs.readyState === WebSocket.OPEN) {
-                persistentSession.calleeWs.send(
-                  JSON.stringify({
-                    type: 'error',
-                    code: 'METERING_ERROR',
-                    message: 'Caller billing verification failed. Session ended.',
-                  })
-                );
-                persistentSession.calleeWs.close(4402, 'METERING_ERROR');
-              }
-              finalizeBillingSession(persistentSession.sessionKey);
-            }
+              })
+              .finally(() => {
+                if (persistentSession.billingInFlight === run) {
+                  persistentSession.billingInFlight = null;
+                }
+              });
           }, 60000);
 
           callBillingSessions.set(sessionKey, persistentSession);
-          const pendingCallee = pendingCalleeSockets.get(sessionKey);
+          const pending = pendingCalleeSockets.get(sessionKey);
+          pendingCalleeSockets.delete(sessionKey);
+          const pendingCallee = pending?.ws || pending;
           if (pendingCallee && pendingCallee.readyState === WebSocket.OPEN) {
             persistentSession.calleeWs = pendingCallee;
+            linkedCalleeSockets.set(sessionKey, pendingCallee);
             console.log(`[${clientId}] Linked waiting callee to billing session ${sessionKey}`);
+            if (pending && typeof pending.start === 'function') {
+              try {
+                pending.start();
+              } catch (startErr) {
+                console.warn(`[${clientId}] Failed to start waiting callee translation:`, startErr.message);
+              }
+            }
           }
-          pendingCalleeSockets.delete(sessionKey);
           const linkedCallee = linkedCalleeSockets.get(sessionKey);
           if (linkedCallee && linkedCallee.readyState === WebSocket.OPEN) {
             persistentSession.calleeWs = linkedCallee;
@@ -13508,14 +13670,25 @@ wss.on('connection', (clientWs, req) => {
       })();
     }
   } else if (isCallee) {
-    linkedCalleeSockets.set(sessionKey, clientWs);
-    if (existingBillingSession) {
-      existingBillingSession.calleeWs = clientWs;
-      console.log(`[${clientId}] [SaaS Relay Metering] Callee ${authenticatedUid} linked to active call session ${sessionKey}.`);
-    } else {
-      pendingCalleeSockets.set(sessionKey, clientWs);
-      console.log(`[${clientId}] Callee ${authenticatedUid} waiting for caller billing session ${sessionKey}.`);
+    const liveBillingSession = sessionKey
+      ? callBillingSessions.get(sessionKey)
+      : null;
+    if (!liveBillingSession || liveBillingSession.finalized) {
+      console.warn(
+        `[${clientId}] Callee ${authenticatedUid} upstream became ready without a live caller billing session for ${sessionKey}; ending translation.`
+      );
+      if (clientWs.readyState === WebSocket.OPEN) {
+        try {
+          clientWs.send(JSON.stringify({ type: 'call_ended', reason: 'caller_session_ended' }));
+          clientWs.close(1000, 'Call ended');
+        } catch (_) {}
+      }
+      cleanup(1000);
+      return;
     }
+    linkedCalleeSockets.set(sessionKey, clientWs);
+    liveBillingSession.calleeWs = clientWs;
+    console.log(`[${clientId}] [SaaS Relay Metering] Callee ${authenticatedUid} linked to active call session ${sessionKey}.`);
   }
 
   clientWs.send(

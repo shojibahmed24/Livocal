@@ -11,6 +11,7 @@
     "test:buyer": "node scripts/test_buyer_portal.js",
     "test:reschedule": "node scripts/test_buyer_reschedule.js",
     "test:play": "node scripts/test_play_billing.js",
+    "test:billing": "node scripts/test_billing_hardening.js",
     "test:csv": "node scripts/test_csv_export.js",
     "test:pricing": "node scripts/test_pricing_page.js",
     "test:packs": "node scripts/test_minute_packs.js",
