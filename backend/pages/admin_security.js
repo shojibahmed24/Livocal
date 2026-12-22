@@ -1,3 +1,5 @@
+import { scriptJson } from './safe_json.js';
+
 function esc(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -120,7 +122,7 @@ export function renderAdminSecurity({
     </div>
   </main>
   <script>
-    var secret = ${JSON.stringify(otpauthUri ? (otpauthUri.match(/secret=([^&]+)/) || [])[1] || '' : '')};
+    var secret = ${scriptJson(otpauthUri ? (otpauthUri.match(/secret=([^&]+)/) || [])[1] || '' : '')};
     function toggleSecret() {
       var el = document.getElementById('secretText');
       var btn = event.target;

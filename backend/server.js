@@ -13,6 +13,7 @@ import { renderDeleteAccountPage } from './pages/legal_page.js';
 import { renderLanding } from './pages/landing_page.js';
 import { renderErrorPage } from './pages/error_pages.js';
 import { renderPricingPage } from './pages/pricing_page.js';
+import { safeBuyerNext } from './services/http/safe_redirect.js';
 import { buildExport } from './services/admin/export.js';
 import { reverseRecharge, ReverseError } from './services/billing/reverse.js';
 import {
@@ -730,11 +731,22 @@ function logAdminAuthEvent(req, event, result) {
 }
 
 function loginCsrf(req, res) {
-  const existing = readCookie(req, ADMIN_CSRF_COOKIE);
-  if (existing) return existing;
-  const token = createCsrfToken();
+  const token = readCookie(req, ADMIN_CSRF_COOKIE) || createCsrfToken();
   setCsrfCookie(req, res, token);
   return token;
+}
+
+function requireAdminCsrf(req, res) {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+    return true;
+  }
+  const submitted = req.headers['x-csrf-token'] || req.body?.csrf;
+  if (verifyCsrf(req, submitted)) return true;
+  res.status(403).json({
+    error: 'csrf_failed',
+    message: 'CSRF token missing or invalid.',
+  });
+  return false;
 }
 
 function sendAdminLoginPage(req, res, { status = 200, error = '' } = {}) {
@@ -800,7 +812,16 @@ function adminUiAuth(req, res, next) {
   const secret = process.env.ADMIN_SECRET;
   if (!secret) return res.status(404).end();
 
-  if (currentAdminSession(req)) return next();
+  if (currentAdminSession(req)) {
+    const path = String(req.originalUrl || '').split('?')[0];
+    if (
+      req.method === 'GET' &&
+      (path === '/admin' || path === '/admin/' || path === '/admin/index.html')
+    ) {
+      loginCsrf(req, res);
+    }
+    return next();
+  }
 
   const accept = String(req.headers.accept || '');
   if (adminLoginBlocked(req)) {
@@ -909,6 +930,7 @@ app.post(
 );
 
 app.post('/admin/logout', (req, res) => {
+  if (currentAdminSession(req) && !requireAdminCsrf(req, res)) return;
   clearAdminSessionCookie(req, res);
   const accept = String(req.headers.accept || '');
   if (accept.includes('text/html')) return res.redirect(303, '/admin/login');
@@ -1328,6 +1350,7 @@ function setPublicCsp(res) {
       "connect-src 'self'",
       "object-src 'none'",
       "base-uri 'self'",
+      "form-action 'self'",
       "frame-ancestors 'self'",
     ].join('; ')
   );
@@ -1347,6 +1370,7 @@ function setNonceCsp(res) {
       "connect-src 'self' ws: wss:",
       "object-src 'none'",
       "base-uri 'self'",
+      "form-action 'self'",
       "frame-ancestors 'self'",
     ].join('; ')
   );
@@ -3827,11 +3851,13 @@ app.get('/book/:slug', async (req, res) => {
     const days = await computeBookingDays(host.uid);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
+    setNonceCsp(res);
     return res.send(
       renderBookingPage({
         profile: host.profile,
         days,
         username: host.slug,
+        nonce: res.locals.cspNonce,
       })
     );
   } catch (err) {
@@ -4174,19 +4200,6 @@ const buyerRescheduleLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'RATE_LIMIT', message: 'Too many reschedule requests. Try again later.' },
 });
-
-function safeBuyerNext(value) {
-  const next = String(value || '');
-  if (
-    next.startsWith('/') &&
-    !next.startsWith('//') &&
-    !next.startsWith('/api') &&
-    !next.startsWith('/admin')
-  ) {
-    return next;
-  }
-  return '/buyer';
-}
 
 function resolveBuyerLanguage(req, res, profile = null) {
   const queryLang = String(req.query.lang || '').toLowerCase().slice(0, 2);
@@ -5232,6 +5245,9 @@ app.post('/buyer/profile', requireBuyerPage, async (req, res) => {
   if (!displayName) {
     return res.status(400).send('Display name is required');
   }
+  if (/[<>]/.test(displayName)) {
+    return res.status(400).send('Display name contains unsupported characters');
+  }
   if (email && !isEmail(email)) {
     return res.status(400).send('Enter a valid email address');
   }
@@ -5260,7 +5276,8 @@ app.post('/buyer/profile', requireBuyerPage, async (req, res) => {
 app.get('/i/:token', async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-  setPublicCsp(res);
+  setNonceCsp(res);
+  const nonce = res.locals.cspNonce || '';
   const token = String(req.params.token || '').trim();
   if (!/^[a-z0-9]{16,40}$/.test(token)) return res.status(404).send('Not found');
   try {
@@ -5297,7 +5314,7 @@ app.get('/i/:token', async (req, res) => {
     );
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.setHeader('Cache-Control', 'private, no-store');
     return res.send(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5369,10 +5386,15 @@ app.get('/i/:token', async (req, res) => {
   ${inv.notes ? `<div class="notes"><strong>Notes:</strong> ${esc(inv.notes)}</div>` : ''}
 
   <div class="actions">
-    <button class="btn" onclick="window.print()">Print / Save PDF</button>
+    <button class="btn" type="button" data-print>Print / Save PDF</button>
   </div>
   <footer>Powered by Livocal · live voice translation for freelancers</footer>
 </div>
+<script nonce="${esc(nonce)}">
+  document.querySelectorAll('[data-print]').forEach(function (button) {
+    button.addEventListener('click', function () { window.print(); });
+  });
+</script>
 </body>
 </html>`);
   } catch (err) {
@@ -5385,7 +5407,8 @@ app.get('/i/:token', async (req, res) => {
 app.get('/pr/:token', async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-  setPublicCsp(res);
+  setNonceCsp(res);
+  const nonce = res.locals.cspNonce || '';
   const token = String(req.params.token || '').trim();
   if (!/^[a-z0-9]{16,40}$/.test(token)) return res.status(404).send('Not found');
   try {
@@ -5404,7 +5427,7 @@ app.get('/pr/:token', async (req, res) => {
         : '';
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.setHeader('Cache-Control', 'private, no-store');
     return res.send(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5431,7 +5454,7 @@ app.get('/pr/:token', async (req, res) => {
 </head>
 <body>
 <div class="sheet">
-  <div class="actions"><button class="btn" onclick="window.print()">Print / Save PDF</button></div>
+  <div class="actions"><button class="btn" type="button" data-print>Print / Save PDF</button></div>
   <div class="top">
     <div>
       <h1>${esc(p.headline || 'Proposal')}</h1>
@@ -5445,6 +5468,11 @@ app.get('/pr/:token', async (req, res) => {
   ${section('Terms', p.terms)}
   <footer>Powered by Livocal · live voice translation for freelancers</footer>
 </div>
+<script nonce="${esc(nonce)}">
+  document.querySelectorAll('[data-print]').forEach(function (button) {
+    button.addEventListener('click', function () { window.print(); });
+  });
+</script>
 </body>
 </html>`);
   } catch (err) {
@@ -7211,6 +7239,7 @@ const authenticateAdmin = async (req, res, next) => {
   const sessionCookie = readCookie(req, ADMIN_SESSION_COOKIE);
   if (sessionCookie && verifyAdminSession(sessionCookie)) {
     clearAdminLoginFailures(req);
+    if (!requireAdminCsrf(req, res)) return;
     logAdminAction(req);
     return next();
   }
@@ -7269,7 +7298,10 @@ const authenticateAdmin = async (req, res, next) => {
 // claim) Authentication Middleware.
 const authenticateUserOrAdmin = async (req, res, next) => {
   const sessionCookie = readCookie(req, ADMIN_SESSION_COOKIE);
-  if (sessionCookie && verifyAdminSession(sessionCookie)) return next();
+  if (sessionCookie && verifyAdminSession(sessionCookie)) {
+    if (!requireAdminCsrf(req, res)) return;
+    return next();
+  }
 
   const providedSecret = req.headers['x-admin-secret'];
   if (providedSecret && safeCompareSecrets(providedSecret, effectiveAdminSecret)) {

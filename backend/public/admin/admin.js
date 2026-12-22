@@ -46,6 +46,22 @@ let activeWalletsList = [];
       return sessionStorage.getItem('livocal_admin_secret') || '';
     }
 
+    function getAdminCsrf() {
+      try {
+        var match = document.cookie.match(/(?:^|;\s*)livocal_admin_csrf=([^;]*)/);
+        return match ? decodeURIComponent(match[1]) : '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function withAdminCsrf(headers) {
+      var out = Object.assign({}, headers || {});
+      var csrf = getAdminCsrf();
+      if (csrf) out['x-csrf-token'] = csrf;
+      return out;
+    }
+
     function saveAdminSecret() {
       const val = document.getElementById('adminSecretInput').value.trim();
       if (val) {
@@ -78,7 +94,7 @@ let activeWalletsList = [];
       sessionStorage.removeItem('livocal_admin_secret');
       localStorage.removeItem('livocal_admin_secret');
       // Drop the HttpOnly session cookie as well.
-      fetch('/admin/logout', { method: 'POST' })
+      fetch('/admin/logout', { method: 'POST', headers: withAdminCsrf({}) })
         .catch(() => {})
         .finally(() => {
           window.location.href = '/admin/login';
@@ -903,10 +919,10 @@ let activeWalletsList = [];
       try {
         const res = await fetch('/api/admin/p2p-payment/action', {
           method: 'POST',
-          headers: {
+          headers: withAdminCsrf({
             'Content-Type': 'application/json',
             'x-admin-secret': secret,
-          },
+          }),
           body: JSON.stringify({
             paymentId,
             action,
@@ -936,7 +952,7 @@ let activeWalletsList = [];
       try {
         const res = await fetch('/api/admin/verify-onchain', {
           method: 'POST',
-          headers,
+          headers: withAdminCsrf(headers),
           body: JSON.stringify({ paymentMethod, trxId, expectedAmount }),
         });
 
@@ -972,10 +988,10 @@ let activeWalletsList = [];
       try {
         const res = await fetch('/api/admin/payment-request/action', {
           method: 'POST',
-          headers: {
+          headers: withAdminCsrf({
             'Content-Type': 'application/json',
             'x-admin-secret': secret,
-          },
+          }),
           body: JSON.stringify({
             requestId,
             action,
@@ -1113,10 +1129,10 @@ let activeWalletsList = [];
 
         const res = await fetch('/api/admin/wallet/topup', {
           method: 'POST',
-          headers: {
+          headers: withAdminCsrf({
             'Content-Type': 'application/json',
             'x-admin-secret': secret,
-          },
+          }),
           body: JSON.stringify({
             phone,
             minutes,
@@ -1186,10 +1202,10 @@ let activeWalletsList = [];
           '/api/admin/recharges/' + encodeURIComponent(pendingReverse.id) + '/reverse',
           {
             method: 'POST',
-            headers: Object.assign(
+            headers: withAdminCsrf(Object.assign(
               { 'Content-Type': 'application/json' },
               secret ? { 'x-admin-secret': secret } : {}
-            ),
+            )),
             body: JSON.stringify({ reason }),
           }
         );
@@ -1245,10 +1261,10 @@ let activeWalletsList = [];
       try {
         const res = await fetch('/api/admin/deposit-gateways', {
           method: 'POST',
-          headers: {
+          headers: withAdminCsrf({
             'Content-Type': 'application/json',
             'x-admin-secret': secret,
-          },
+          }),
           body: JSON.stringify(payload),
         });
 
@@ -1285,10 +1301,10 @@ let activeWalletsList = [];
         const secret = getAdminSecret();
         const res = await fetch('/api/admin/migrate-user-payment-pii', {
           method: 'POST',
-          headers: {
+          headers: withAdminCsrf({
             'Content-Type': 'application/json',
             'x-admin-secret': secret,
-          },
+          }),
         });
 
         const data = await res.json();
@@ -1318,10 +1334,10 @@ let activeWalletsList = [];
         const secret = getAdminSecret();
         const res = await fetch('/api/admin/purge-expired-messages', {
           method: 'POST',
-          headers: {
+          headers: withAdminCsrf({
             'Content-Type': 'application/json',
             'x-admin-secret': secret,
-          },
+          }),
         });
 
         const data = await res.json();
@@ -1775,7 +1791,7 @@ let activeWalletsList = [];
 
         function adminHeaders() {
           var secret = (typeof getAdminSecret === 'function') ? getAdminSecret() : '';
-          return secret ? { 'x-admin-secret': secret } : {};
+          return withAdminCsrf(secret ? { 'x-admin-secret': secret } : {});
         }
 
         async function adminGet(path) {
@@ -2046,7 +2062,7 @@ let activeWalletsList = [];
           try {
             var res = await fetch('/api/admin/reports/' + encodeURIComponent(id) + '/action', {
               method: 'POST',
-              headers: Object.assign({ 'Content-Type': 'application/json' }, adminHeaders()),
+              headers: withAdminCsrf(Object.assign({ 'Content-Type': 'application/json' }, adminHeaders())),
               body: JSON.stringify({ status: status }),
             });
             if (!res.ok) throw new Error('HTTP ' + res.status);

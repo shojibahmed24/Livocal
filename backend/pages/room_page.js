@@ -2,6 +2,8 @@
 
 /** Browser voice room (host + guest) for F7.1 — no translation. */
 
+import { scriptJson } from './safe_json.js';
+
 function esc(value) {
   return String(value == null ? '' : value)
     .replace(/&/g, '&amp;')
@@ -273,11 +275,11 @@ export function renderRoomPage({
   </main>
 </div>
 <script nonce="${esc(nonce)}">
-  var ROLE = ${JSON.stringify(role)};
-  var ROOM = ${JSON.stringify(roomId)};
-  var TOKEN = ${JSON.stringify(token)};
-  var peerName = ${JSON.stringify(peerName || '')};
-  var T = ${JSON.stringify(strings)};
+  var ROLE = ${scriptJson(role)};
+  var ROOM = ${scriptJson(roomId)};
+  var TOKEN = ${scriptJson(token)};
+  var peerName = ${scriptJson(peerName || '')};
+  var T = ${scriptJson(strings)};
   var ws = null, pc = null, localStream = null, started = false;
   var signalQueue = Promise.resolve();
   var statusEl = document.getElementById('status');

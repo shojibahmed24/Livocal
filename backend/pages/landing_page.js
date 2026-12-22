@@ -1,6 +1,7 @@
 'use strict';
 
 import COPY, { LANGUAGES, RTL_LANGUAGES, pathFor } from './i18n/index.js';
+import { scriptJson } from './safe_json.js';
 
 import fs from 'fs';
 import path from 'path';
@@ -362,7 +363,7 @@ ${language === 'bn' ? '<link rel="preload" href="/site/fonts/noto-bengali.woff2"
 <link rel="manifest" href="/manifest.webmanifest?v=${ASSET_VERSION}">
 <style>:root{--bg:#04070D;--surface:#0B1422;--surface-2:#0F1B2D;--text:#F2F6FB;--muted:#8FA0B6;--accent:#00D4C8;--accent-ink:#03110F;--accent-2:#5B6CF9;--border:rgba(255,255,255,.08);--radius:18px;--ease:cubic-bezier(.2,.8,.2,1)}*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Bengali',sans-serif;line-height:1.6;overflow-x:hidden}a{color:inherit}</style>
 <link rel="stylesheet" href="/site/landing.css?v=${ASSET_VERSION}">
-<script type="application/ld+json" nonce="${esc(nonce)}">${JSON.stringify(jsonLd)}</script>
+<script type="application/ld+json" nonce="${esc(nonce)}">${scriptJson(jsonLd)}</script>
 </head>
 <body data-lang="${language}">
 <div class="progress" id="progress" aria-hidden="true"></div>
@@ -643,13 +644,13 @@ ${videoSection}
   <div class="footer__mark" aria-hidden="true">Livocal</div>
 </footer>
 
-<script nonce="${esc(nonce)}">window.__LV_COPY=${JSON.stringify({
+<script nonce="${esc(nonce)}">window.__LV_COPY=${scriptJson({
     finalSuccess: c.final.success,
     finalError: c.final.error,
     finalBusy: c.final.busy,
     finalBtn: c.final.btn,
     finalBtnBusy: c.final.sending,
-  })};window.__LV_LANG=${JSON.stringify(language)};window.__LV_SIM=${JSON.stringify(
+  })};window.__LV_LANG=${scriptJson(language)};window.__LV_SIM=${scriptJson(
     exchanges
   )};</script>
 <script src="/site/landing.js?v=${ASSET_VERSION}" defer></script>

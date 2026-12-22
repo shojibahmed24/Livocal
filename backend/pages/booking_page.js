@@ -2,6 +2,8 @@
 
 /** Public booking page (server-rendered, guest-local times via JS). */
 
+import { scriptJson } from './safe_json.js';
+
 function esc(value) {
   return String(value == null ? '' : value)
     .replace(/&/g, '&amp;')
@@ -16,7 +18,7 @@ function initial(name) {
   return trimmed ? Array.from(trimmed)[0].toUpperCase() : 'L';
 }
 
-export function renderBookingPage({ profile, days, username }) {
+export function renderBookingPage({ profile, days, username, nonce = '' }) {
   const p = profile || {};
   const name = p.displayName || 'Freelancer';
   const ratingCount = Number(p.ratingCount || 0);
@@ -66,7 +68,7 @@ export function renderBookingPage({ profile, days, username }) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Book a call — ${esc(name)}</title>
 <meta name="description" content="Book a call with ${esc(name)}.">
-<script>
+<script nonce="${esc(nonce)}">
   try {
     var saved = localStorage.getItem('livocal-theme');
     if (saved === 'light' || saved === 'dark') document.documentElement.setAttribute('data-theme', saved);
@@ -182,10 +184,10 @@ export function renderBookingPage({ profile, days, username }) {
 
   <footer>Powered by Livocal · live voice translation for freelancers</footer>
 </div>
-<script>
-  var SLUG = ${JSON.stringify(username)};
-  var HOST_NAME = ${JSON.stringify(name)};
-  var BOOK_URL = ${JSON.stringify(bookingUrl)};
+<script nonce="${esc(nonce)}">
+  var SLUG = ${scriptJson(username)};
+  var HOST_NAME = ${scriptJson(name)};
+  var BOOK_URL = ${scriptJson(bookingUrl)};
 
   document.getElementById('themeToggle').addEventListener('click', function () {
     var root = document.documentElement;

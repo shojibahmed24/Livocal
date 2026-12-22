@@ -1,5 +1,7 @@
 'use strict';
 
+import { scriptJson } from './safe_json.js';
+
 /**
  * Public freelancer portfolio page (server-rendered).
  * No client framework; theme toggle is the only JS.
@@ -482,7 +484,7 @@ export function renderProfilePage({
 <meta name="twitter:image" content="${esc(
     p.coverUrl || p.avatarUrl || `${origin || ''}/static/og-image.png`
   )}">
-<script type="application/ld+json" nonce="${esc(nonce)}">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
+<script type="application/ld+json" nonce="${esc(nonce)}">${scriptJson(jsonLd)}</script>
 <script nonce="${esc(nonce)}">
   try {
     var saved = localStorage.getItem('livocal-theme');
@@ -608,7 +610,7 @@ export function renderProfilePage({
     try { localStorage.setItem('livocal-theme', next); } catch (e) {}
   });
   document.getElementById('shareBtn').addEventListener('click', async function () {
-    var data = { title: ${JSON.stringify(name).replace(/</g, '\\u003c')}, text: ${JSON.stringify(headline).replace(/</g, '\\u003c')}, url: location.href };
+    var data = { title: ${scriptJson(name)}, text: ${scriptJson(headline)}, url: location.href };
     try {
       if (navigator.share) { await navigator.share(data); return; }
       await navigator.clipboard.writeText(location.href);

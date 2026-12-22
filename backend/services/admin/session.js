@@ -91,11 +91,11 @@ export function createCsrfToken() {
 }
 
 export function setCsrfCookie(req, res, token) {
-  // Double-submit cookie: readable by the login page, verified against the
-  // hidden form field. It is not used for authentication.
+  // Double-submit cookie: readable by admin pages, verified against the
+  // hidden form field or x-csrf-token header on /api/admin requests.
   res.setHeader(
     'Set-Cookie',
-    `${ADMIN_CSRF_COOKIE}=${token}; Path=/admin; SameSite=Strict; Max-Age=3600${cookieSecure(req) ? '; Secure' : ''}`
+    `${ADMIN_CSRF_COOKIE}=${token}; Path=/; SameSite=Strict; Max-Age=${sessionTtlSeconds()}${cookieSecure(req) ? '; Secure' : ''}`
   );
 }
 
