@@ -13,27 +13,12 @@ const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const OTP_MAX_SENDS_PER_HOUR = 5;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_COLLECTION = 'otp_codes';
+const OTP_QUOTA_COLLECTION = 'otp_quota';
 const OTP_DAILY_GLOBAL_LIMIT = Math.max(
   100,
   Number(process.env.OTP_DAILY_GLOBAL_LIMIT || 1000)
 );
-let otpDailyUsage = { day: '', count: 0 };
 let lastBdErrorCode = '';
-
-function consumeGlobalQuota() {
-  const day = new Date().toISOString().slice(0, 10);
-  if (otpDailyUsage.day !== day) {
-    otpDailyUsage = { day, count: 0 };
-  }
-  if (otpDailyUsage.count >= OTP_DAILY_GLOBAL_LIMIT) {
-    throw otpError(
-      'OTP_DAILY_LIMIT',
-      429,
-      'Daily verification limit reached. Try again tomorrow.'
-    );
-  }
-  otpDailyUsage.count += 1;
-}
 
 const OTP_SECRET_ENV = process.env.OTP_SECRET?.trim() || '';
 // Ephemeral fallback keeps the API usable before the owner sets OTP_SECRET;
@@ -117,7 +102,12 @@ async function deliver(provider, phone, text) {
   return sendTwilioSms(phone, text);
 }
 
-export async function sendOtp({ firestore, phone: rawPhone }) {
+export async function sendOtp({
+  firestore,
+  phone: rawPhone,
+  now = Date.now(),
+  deliver: deliverFn = deliver,
+}) {
   if (!firestore) {
     throw otpError('OTP_UNAVAILABLE', 503, 'OTP service is unavailable');
   }
@@ -141,16 +131,19 @@ export async function sendOtp({ firestore, phone: rawPhone }) {
     );
   }
 
-  consumeGlobalQuota();
-
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   const codeHash = hashCode(phone, code);
   const docId = phoneDocId(phone);
   const ref = firestore.collection(OTP_COLLECTION).doc(docId);
-  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const quotaRef = firestore.collection(OTP_QUOTA_COLLECTION).doc(day);
 
+  // Validate cooldown/hourly limits and reserve a durable daily quota slot in
+  // one transaction, before sending any SMS. A failed delivery rolls the quota
+  // slot back so provider outages do not silently exhaust the global budget.
   await firestore.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
+    const quotaSnap = await tx.get(quotaRef);
     const data = snap.exists ? snap.data() || {} : null;
     const lastSentAt = data?.lastSentAt?.toMillis?.() || 0;
     if (lastSentAt && now - lastSentAt < OTP_RESEND_COOLDOWN_MS) {
@@ -178,6 +171,26 @@ export async function sendOtp({ firestore, phone: rawPhone }) {
       );
     }
 
+    const quotaData = quotaSnap.exists ? quotaSnap.data() || {} : {};
+    const usedToday = Math.max(0, Number(quotaData.count || 0));
+    if (usedToday >= OTP_DAILY_GLOBAL_LIMIT) {
+      throw otpError(
+        'OTP_DAILY_LIMIT',
+        429,
+        'Daily verification limit reached. Try again tomorrow.'
+      );
+    }
+
+    tx.set(
+      quotaRef,
+      {
+        day,
+        count: usedToday + 1,
+        expiresAt: Timestamp.fromMillis(now + 48 * 60 * 60 * 1000),
+        updatedAt: Timestamp.fromMillis(now),
+      },
+      { merge: true }
+    );
     tx.set(
       ref,
       {
@@ -199,18 +212,35 @@ export async function sendOtp({ firestore, phone: rawPhone }) {
 
   const text = `Livocal verification code: ${code}. Valid 5 minutes. Never share it.`;
   try {
-    await deliver(provider, phone, text);
+    await deliverFn(provider, phone, text);
     if (provider === 'smsbd') lastBdErrorCode = '';
   } catch (err) {
     if (provider === 'smsbd') {
       lastBdErrorCode = String(err.providerCode || 'unknown');
     }
-    // Do not leave a code behind when the provider rejected the message.
+    // Do not leave a code or reserved quota slot behind when the provider
+    // rejected the message.
     try {
-      const snap = await ref.get();
-      if (snap.exists && snap.data()?.codeHash === codeHash) {
-        await ref.delete();
-      }
+      await firestore.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (snap.exists && snap.data()?.codeHash === codeHash) {
+          tx.delete(ref);
+        }
+        const quotaSnap = await tx.get(quotaRef);
+        if (quotaSnap.exists) {
+          const used = Math.max(0, Number(quotaSnap.data()?.count || 0));
+          if (used > 0) {
+            tx.set(
+              quotaRef,
+              {
+                count: used - 1,
+                updatedAt: Timestamp.fromMillis(now),
+              },
+              { merge: true }
+            );
+          }
+        }
+      });
     } catch (_) {}
     throw otpError(
       'OTP_SEND_FAILED',

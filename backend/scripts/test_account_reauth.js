@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { verifyAccountReauth } from '../services/password/reauth.js';
+import { verifyAccountReauth, verifyAuthFreshness } from '../services/password/reauth.js';
 
 const base = {
   uid: 'uid-1',
@@ -62,15 +62,37 @@ assert.equal(result.ok, false);
 assert.equal(result.status, 403);
 assert.equal(result.error, 'SET_PASSWORD_REQUIRED');
 
+// High-risk account actions require a recent auth_time and reject missing/stale tokens.
+const nowSec = Math.floor(Date.now() / 1000);
+assert.equal(verifyAuthFreshness({ auth_time: nowSec }).ok, true);
+assert.equal(verifyAuthFreshness({ auth_time: nowSec - 60 * 60 }).ok, false);
+assert.equal(verifyAuthFreshness({ auth_time: nowSec - 60 * 60 }).error, 'REAUTH_REQUIRED');
+assert.equal(verifyAuthFreshness({}).ok, false);
+assert.equal(verifyAuthFreshness({ auth_time: nowSec + 600 }).ok, false);
+
 const serverSource = fs.readFileSync(
   new URL('../server.js', import.meta.url),
   'utf8'
 );
-for (const route of ["'/api/account/change-number'", "'/api/account/delete'"]) {
+for (const route of [
+  "'/api/account/change-number'",
+  "'/api/account/delete'",
+  "'/api/account/2fa/setup'",
+  "'/api/account/2fa/enable'",
+  "'/api/auth/password/set'",
+]) {
   const start = serverSource.lastIndexOf(route);
   assert.ok(start > 0, `${route} must exist`);
   const body = serverSource.slice(start, start + 2600);
-  assert.match(body, /requireAccountReauth/);
+  if (route.includes('change-number') || route.includes('delete')) {
+    assert.match(body, /requireAccountReauth/);
+  } else {
+    assert.match(body, /requireFreshAuth/);
+  }
 }
+assert.ok(
+  serverSource.includes('revokeRefreshTokens(uid)'),
+  'sensitive credential changes revoke refresh tokens'
+);
 
 console.log('Account re-authentication checks: PASS');

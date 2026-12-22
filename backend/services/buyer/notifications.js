@@ -21,7 +21,9 @@ export async function createBuyerNotification(
         .limit(1)
         .get();
       if (!existing.empty) return null;
-    } catch (_) {}
+    } catch (err) {
+      console.error('[BuyerNotifications] dedupe lookup failed:', err?.message || err);
+    }
   }
   const ref = firestore.collection(COLLECTION).doc();
   await ref.set({

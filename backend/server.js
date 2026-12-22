@@ -91,7 +91,7 @@ import {
   PASSWORD_RESETS_COLLECTION,
   issuePasswordResetProof,
 } from './services/password/reset.js';
-import { verifyAccountReauth } from './services/password/reauth.js';
+import { verifyAccountReauth, verifyAuthFreshness } from './services/password/reauth.js';
 import {
   ADMIN_CSRF_COOKIE,
   ADMIN_SESSION_CONFIGURED,
@@ -231,6 +231,7 @@ import {
   startFirestoreExport,
   waitForFirestoreExport,
 } from './services/firestore_backup.js';
+import { backupSkipReason } from './services/backup_guard.js';
 import { OFFICIAL_PACKS, minutesPerUsdFromPacks, normalizePacks, validatePacksInput } from './services/billing/packs.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -681,10 +682,15 @@ const ADMIN_TOTP_ACCOUNT =
 // Buyer web portal. Disable with BUYER_PORTAL_ENABLED=false during rollout.
 const BUYER_PORTAL_ENABLED = process.env.BUYER_PORTAL_ENABLED !== 'false';
 
-if (ADMIN_TOTP_ENABLED && !base32Decode(ADMIN_TOTP_SECRET)) {
-  console.error(
-    '[AdminTOTP] ADMIN_TOTP_SECRET is not valid base32; admin login will fail until it is fixed.'
-  );
+const ADMIN_TOTP_CONFIG_VALID =
+  !ADMIN_TOTP_ENABLED || Boolean(base32Decode(ADMIN_TOTP_SECRET));
+if (!ADMIN_TOTP_CONFIG_VALID) {
+  const message =
+    '[AdminTOTP] ADMIN_TOTP_SECRET is not valid base32; refusing to start with broken admin 2FA.';
+  console.error(message);
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(message);
+  }
 }
 
 // Five failed attempts from one IP in 15 minutes block further tries for
@@ -1433,6 +1439,32 @@ app.use(cors({
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false, limit: '64kb' }));
 
+// Reject prototype-pollution style keys and malformed parser input before any
+// route can walk request data. JSON `__proto__`, `constructor` and `prototype`
+// keys are only ever sent by hostile clients, never by the app.
+const FORBIDDEN_INPUT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function hasForbiddenInputKey(value, depth = 0) {
+  if (!value || typeof value !== 'object' || depth > 12) return false;
+  if (Array.isArray(value)) {
+    return value.some((item) => hasForbiddenInputKey(item, depth + 1));
+  }
+  for (const key of Object.keys(value)) {
+    if (FORBIDDEN_INPUT_KEYS.has(key)) return true;
+    if (hasForbiddenInputKey(value[key], depth + 1)) return true;
+  }
+  return false;
+}
+app.use((req, res, next) => {
+  if (
+    hasForbiddenInputKey(req.body) ||
+    hasForbiddenInputKey(req.query) ||
+    hasForbiddenInputKey(req.params)
+  ) {
+    return res.status(400).json({ error: 'invalid_input' });
+  }
+  return next();
+});
+
 // Input Validation Schemas with Zod
 const CallNotifySchema = z.object({
   targetUserId: z.string().min(1, 'targetUserId is required').max(128),
@@ -1638,6 +1670,44 @@ const paymentSettingsLimiter = makeUserLimiter({
   message: 'Too many payment-detail requests. Please slow down.',
 });
 
+const feedbackLimiter = makeUserLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: 'Too many support messages. Please wait before sending more.',
+});
+
+const accountExportLimiter = makeUserLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: 'Too many data export requests. Please try again later.',
+});
+
+const accountSecurityLimiter = makeUserLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  message: 'Too many account security changes. Please try again later.',
+});
+
+const buyerWriteLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  keyGenerator: (req) => req.buyerProfile?.uid || requestClientIp(req),
+  validate: { keyGeneratorIpFallback: false },
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please slow down.' },
+});
+
+const buyerSupportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  keyGenerator: (req) => req.buyerProfile?.uid || requestClientIp(req),
+  validate: { keyGeneratorIpFallback: false },
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many support messages. Please try again later.' },
+});
+
 // OTP endpoints are public (the app is not signed in yet), so limit by IP.
 const otpSendLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
@@ -1689,11 +1759,23 @@ async function authenticateRequest(req, res, next) {
 // Health & Status endpoint (Sanitized)
 
 let supabaseBucketCache = { at: 0, value: 'unknown', detail: '' };
+let supabaseBucketReady = false;
 let supabaseBucketPromise = null;
+let supabaseBucketFailedAt = 0;
+let supabaseBucketRetryAfterMs = 15000;
 let supabaseCreateDetail = '';
 
 async function ensureSupabaseBucket() {
   if (!SUPABASE_READY) return false;
+  if (supabaseBucketReady) return true;
+  const now = Date.now();
+  if (
+    !supabaseBucketPromise &&
+    supabaseBucketFailedAt &&
+    now - supabaseBucketFailedAt < supabaseBucketRetryAfterMs
+  ) {
+    return false;
+  }
   if (!supabaseBucketPromise) {
     supabaseBucketPromise = (async () => {
       try {
@@ -1706,7 +1788,12 @@ async function ensureSupabaseBucket() {
             signal: AbortSignal.timeout(5000),
           }
         );
-        if (check.ok) return true;
+        if (check.ok) {
+          supabaseBucketReady = true;
+          supabaseBucketFailedAt = 0;
+          supabaseBucketRetryAfterMs = 15000;
+          return true;
+        }
         const create = await fetch(`${SUPABASE_URL}/storage/v1/bucket`, {
           method: 'POST',
           headers: {
@@ -1728,12 +1815,27 @@ async function ensureSupabaseBucket() {
             create.status,
             detail.slice(0, 200)
           );
+          supabaseBucketFailedAt = Date.now();
+          supabaseBucketRetryAfterMs = Math.min(
+            5 * 60 * 1000,
+            supabaseBucketRetryAfterMs * 2
+          );
           return false;
         }
+        supabaseBucketReady = true;
+        supabaseBucketFailedAt = 0;
+        supabaseBucketRetryAfterMs = 15000;
         return true;
       } catch (err) {
         console.error('[Supabase] ensure bucket:', err.message);
+        supabaseBucketFailedAt = Date.now();
+        supabaseBucketRetryAfterMs = Math.min(
+          5 * 60 * 1000,
+          supabaseBucketRetryAfterMs * 2
+        );
         return false;
+      } finally {
+        supabaseBucketPromise = null;
       }
     })();
   }
@@ -1835,7 +1937,18 @@ async function buildHealthDetail() {
 
 // Public liveness probe: no provider names, models or configuration flags.
 app.get('/health', (req, res) => {
-  res.json({
+  const ready = Boolean(firebaseApp) && ADMIN_TOTP_CONFIG_VALID;
+  if (!ready) {
+    res.status(503);
+    return res.json({
+      status: 'error',
+      service: 'Livocal Live Relay Gateway',
+      uptime: Math.round(process.uptime()),
+      commit: process.env.RENDER_GIT_COMMIT?.slice(0, 8) || null,
+      timestamp: new Date().toISOString(),
+    });
+  }
+  return res.json({
     status: 'ok',
     service: 'Livocal Live Relay Gateway',
     uptime: Math.round(process.uptime()),
@@ -1981,6 +2094,16 @@ function passwordDoc(uid) {
  * High-risk account actions must prove possession of a password or TOTP code,
  * not just a Firebase session. Legacy OTP-only accounts are tagged and allowed.
  */
+function requireFreshAuth(req, res, next) {
+  const freshness = verifyAuthFreshness(req.user);
+  if (!freshness.ok) {
+    return res
+      .status(freshness.status || 401)
+      .json({ error: freshness.error || 'REAUTH_REQUIRED' });
+  }
+  return next();
+}
+
 async function requireAccountReauth(uid, body) {
   const snap = await passwordDoc(uid).get();
   const passwordData = snap.exists ? snap.data() : null;
@@ -2040,6 +2163,7 @@ app.post(
   '/api/auth/password/set',
   passwordSetLimiter,
   authenticateRequest,
+  requireFreshAuth,
   async (req, res) => {
     const uid = req.user?.uid;
     if (!uid) return res.status(401).json({ error: 'Unauthorized' });
@@ -2107,6 +2231,9 @@ app.post(
           { merge: true }
         );
       }
+      try {
+        await authService.revokeRefreshTokens(uid);
+      } catch (_) {}
       return res.json({ ok: true });
     } catch (err) {
       console.error('[Password] set failed:', err.message);
@@ -2605,6 +2732,35 @@ const ProposalShareSchema = z.object({
 });
 
 const profileViewThrottle = new Map();
+const PROFILE_VIEW_THROTTLE_MAX = 5000;
+const profilePageLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  keyGenerator: requestClientIp,
+  validate: { keyGeneratorIpFallback: false },
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests, please try again later.' },
+});
+
+function shouldCountProfileView(ip, nowMs = Date.now()) {
+  if (!ip) return false;
+  const seen = profileViewThrottle.get(ip) || 0;
+  if (nowMs - seen <= 10 * 60 * 1000) return false;
+  profileViewThrottle.set(ip, nowMs);
+  if (profileViewThrottle.size > PROFILE_VIEW_THROTTLE_MAX) {
+    const cutoff = nowMs - 10 * 60 * 1000;
+    for (const [key, at] of profileViewThrottle) {
+      if (at <= cutoff) profileViewThrottle.delete(key);
+    }
+    while (profileViewThrottle.size > PROFILE_VIEW_THROTTLE_MAX) {
+      const oldest = profileViewThrottle.keys().next().value;
+      if (oldest === undefined) break;
+      profileViewThrottle.delete(oldest);
+    }
+  }
+  return true;
+}
 
 function shareToken() {
   return crypto.randomBytes(16).toString('hex');
@@ -2715,6 +2871,19 @@ app.post(
 
         const profileRef = firestoreDb.collection('profiles').doc(uid);
         const profileSnap = await transaction.get(profileRef);
+        const oldSlug = String(
+          profileSnap.data()?.slug || profileSnap.data()?.username || ''
+        )
+          .trim()
+          .toLowerCase();
+        let oldClaimRef = null;
+        if (oldSlug && oldSlug !== username) {
+          oldClaimRef = firestoreDb.collection('profiles_slug').doc(oldSlug);
+          const oldClaimSnap = await transaction.get(oldClaimRef);
+          if (oldClaimSnap.exists && oldClaimSnap.data()?.uid !== uid) {
+            oldClaimRef = null;
+          }
+        }
         const now = new Date().toISOString();
 
         transaction.set(
@@ -2722,6 +2891,7 @@ app.post(
           { uid, updatedAt: now },
           { merge: true }
         );
+        if (oldClaimRef) transaction.delete(oldClaimRef);
         if (profileSnap.exists) {
           transaction.update(profileRef, {
             username,
@@ -2799,7 +2969,7 @@ app.get('/api/public/profile/:slug', async (req, res) => {
   }
 });
 
-app.get('/cv/:slug', async (req, res) => {
+app.get('/cv/:slug', profilePageLimiter, async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   try {
     const host = await loadHostBySlug(req.params.slug);
@@ -3218,7 +3388,7 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
   ]);
 });
 
-app.get('/app/:slug', async (req, res) => {
+app.get('/app/:slug', profilePageLimiter, async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   try {
     const host = await loadHostBySlug(req.params.slug);
@@ -3569,7 +3739,7 @@ app.get('/p/:slug', (req, res) => {
   const slug = String(req.params.slug || '').trim();
   return res.redirect(301, `/u/${encodeURIComponent(slug)}`);
 });
-app.get('/u/:slug', async (req, res) => {
+app.get('/u/:slug', profilePageLimiter, async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   const slug = String(req.params.slug || '').trim().toLowerCase();
   if (!/^[a-z0-9-]{3,32}$/.test(slug)) return res.status(404).send('Not found');
@@ -3588,11 +3758,8 @@ app.get('/u/:slug', async (req, res) => {
 
     // Anonymous, throttled page-view counter (no cookies).
     try {
-      const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
-      const nowMs = Date.now();
-      const seen = profileViewThrottle.get(ip) || 0;
-      if (!ip || nowMs - seen > 10 * 60 * 1000) {
-        if (ip) profileViewThrottle.set(ip, nowMs);
+      const ip = requestClientIp(req);
+      if (shouldCountProfileView(ip)) {
         await firestoreDb
           .collection('profiles')
           .doc(uid)
@@ -3898,7 +4065,7 @@ app.get('/api/public/availability/:slug', async (req, res) => {
   }
 });
 
-app.get('/book/:slug', async (req, res) => {
+app.get('/book/:slug', profilePageLimiter, async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   try {
     const host = await loadHostBySlug(req.params.slug);
@@ -4004,20 +4171,6 @@ app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
     const startAt = slotConfig.startAt;
     const endAt = slotConfig.endAt;
 
-    const existingSnap = await firestoreDb
-      .collection('bookings')
-      .where('hostUid', '==', host.uid)
-      .get();
-    const conflict = existingSnap.docs
-      .map((doc) => doc.data())
-      .filter((row) => row.status !== 'cancelled')
-      .some(
-        (row) =>
-          Date.parse(row.startAt) < endAt.getTime() &&
-          Date.parse(row.endAt) > startAt.getTime()
-      );
-    if (conflict) return res.status(409).json({ error: 'slot_taken' });
-
     const buyer = await resolveBuyer(req, firestoreDb);
     const buyerProfile = buyer?.profile || null;
     const guestPhone = normalizeBuyerPhone(guestContact);
@@ -4025,25 +4178,51 @@ app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
       buyerProfile?.phoneHash ||
       (guestPhone ? hashPhone(guestPhone) : '');
 
-    const created = await firestoreDb.collection('bookings').add({
-      hostUid: host.uid,
-      guestName,
-      guestContact,
-      guestEmail: isEmail(guestContact) ? guestContact.toLowerCase() : '',
-      locale: String(body.locale || 'en').toLowerCase().slice(0, 2),
-      note,
-      startAt: startAt.toISOString(),
-      endAt: endAt.toISOString(),
-      status: 'pending',
-      buyerUid: buyerProfile?.uid || buyerProfile?.id || buyer?.uid || '',
-      buyerName: buyerProfile?.displayName || guestName,
-      buyerPhoneHash,
-      hostName: host.profile.displayName || 'Freelancer',
-      hostSlug: host.slug || '',
-      source: buyerProfile ? 'web' : 'guest',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+    // Conflict check and write happen in one Firestore transaction so two
+    // simultaneous requests for the same slot cannot both succeed.
+    const bookingRef = firestoreDb.collection('bookings').doc();
+    const nowIso = new Date().toISOString();
+    let slotTaken = false;
+    await firestoreDb.runTransaction(async (tx) => {
+      const existingSnap = await tx.get(
+        firestoreDb
+          .collection('bookings')
+          .where('hostUid', '==', host.uid)
+      );
+      const conflict = existingSnap.docs
+        .map((doc) => doc.data())
+        .filter((row) => row.status !== 'cancelled')
+        .some(
+          (row) =>
+            Date.parse(row.startAt) < endAt.getTime() &&
+            Date.parse(row.endAt) > startAt.getTime()
+        );
+      if (conflict) {
+        slotTaken = true;
+        return;
+      }
+      tx.set(bookingRef, {
+        hostUid: host.uid,
+        guestName,
+        guestContact,
+        guestEmail: isEmail(guestContact) ? guestContact.toLowerCase() : '',
+        locale: String(body.locale || 'en').toLowerCase().slice(0, 2),
+        note,
+        startAt: startAt.toISOString(),
+        endAt: endAt.toISOString(),
+        status: 'pending',
+        buyerUid: buyerProfile?.uid || buyerProfile?.id || buyer?.uid || '',
+        buyerName: buyerProfile?.displayName || guestName,
+        buyerPhoneHash,
+        hostName: host.profile.displayName || 'Freelancer',
+        hostSlug: host.slug || '',
+        source: buyerProfile ? 'web' : 'guest',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
     });
+    if (slotTaken) return res.status(409).json({ error: 'slot_taken' });
+    const created = { id: bookingRef.id };
 
     try {
       if (messagingService) {
@@ -4251,6 +4430,8 @@ const buyerLoginVerifyLimiter = rateLimit({
 const buyerRescheduleLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 30,
+  keyGenerator: (req) => req.buyerProfile?.uid || requestClientIp(req),
+  validate: { keyGeneratorIpFallback: false },
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'RATE_LIMIT', message: 'Too many reschedule requests. Try again later.' },
@@ -4804,7 +4985,7 @@ app.get('/buyer/saved', requireBuyerPage, async (req, res) => {
   }
 });
 
-app.post('/buyer/saved', requireBuyerPage, async (req, res) => {
+app.post('/buyer/saved', requireBuyerPage, buyerWriteLimiter, async (req, res) => {
   if (!verifyBuyerCsrf(req, req.body?.csrf)) {
     return res.status(400).send('Session expired');
   }
@@ -4861,7 +5042,7 @@ app.get('/buyer/bookings', requireBuyerPage, async (req, res) => {
   }
 });
 
-app.post('/buyer/bookings/claim', requireBuyerPage, async (req, res) => {
+app.post('/buyer/bookings/claim', requireBuyerPage, buyerWriteLimiter, async (req, res) => {
   if (!verifyBuyerCsrf(req, req.body?.csrf)) {
     return res.status(400).send('Session expired');
   }
@@ -4912,7 +5093,7 @@ app.get('/buyer/bookings/:id', requireBuyerPage, async (req, res) => {
   }
 });
 
-app.post('/buyer/bookings/:id/cancel', requireBuyerPage, async (req, res) => {
+app.post('/buyer/bookings/:id/cancel', requireBuyerPage, buyerWriteLimiter, async (req, res) => {
   if (!verifyBuyerCsrf(req, req.body?.csrf)) {
     return res.status(400).send('Session expired');
   }
@@ -4995,80 +5176,104 @@ app.post(
       const ref = firestoreDb
         .collection('bookings')
         .doc(String(req.params.id));
-      const snap = await ref.get();
-      if (!snap.exists) return res.status(404).send('Not found');
-      const booking = { id: snap.id, ...(snap.data() || {}) };
-      if (booking.buyerUid !== req.buyerProfile.uid) {
-        return res.status(404).send('Not found');
-      }
-
       const timezone = safeTimeZone(req.buyerProfile.timezone);
       const start = zonedWallTimeToUtc(
         req.body?.newDate,
         req.body?.newTime,
         timezone
       );
-      const originalStart =
-        booking.startAt?.toMillis?.() ?? new Date(booking.startAt).getTime();
-      const originalEnd =
-        booking.endAt?.toMillis?.() ?? new Date(booking.endAt).getTime();
-      const duration =
-        Math.max(0, originalEnd - originalStart) || 60 * 60 * 1000;
-      const end = start ? new Date(start.getTime() + duration) : null;
+      const nowIso = new Date().toISOString();
+      let outcome = { status: 'not_found' };
 
-      let conflicts = [];
-      if (booking.hostUid) {
-        const conflictSnap = await firestoreDb
-          .collection('bookings')
-          .where('hostUid', '==', booking.hostUid)
-          .get();
-        conflicts = conflictSnap.docs.map((doc) => ({
-          id: doc.id,
-          ...(doc.data() || {}),
-        }));
-      }
+      // Re-read booking and host conflicts inside one transaction so a
+      // reschedule request cannot race another request/booking into the slot.
+      await firestoreDb.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) {
+          outcome = { status: 'not_found' };
+          return;
+        }
+        const booking = { id: snap.id, ...(snap.data() || {}) };
+        if (booking.buyerUid !== req.buyerProfile.uid) {
+          outcome = { status: 'not_found' };
+          return;
+        }
+        const originalStart =
+          booking.startAt?.toMillis?.() ?? new Date(booking.startAt).getTime();
+        const originalEnd =
+          booking.endAt?.toMillis?.() ?? new Date(booking.endAt).getTime();
+        const duration =
+          Math.max(0, originalEnd - originalStart) || 60 * 60 * 1000;
+        const end = start ? new Date(start.getTime() + duration) : null;
 
-      const check = validateReschedule({
-        booking,
-        requestedStartAt: start,
-        requestedEndAt: end,
-        conflicts,
+        let conflicts = [];
+        if (booking.hostUid) {
+          const conflictSnap = await tx.get(
+            firestoreDb
+              .collection('bookings')
+              .where('hostUid', '==', booking.hostUid)
+          );
+          conflicts = conflictSnap.docs.map((doc) => ({
+            id: doc.id,
+            ...(doc.data() || {}),
+          }));
+        }
+
+        const check = validateReschedule({
+          booking,
+          requestedStartAt: start,
+          requestedEndAt: end,
+          conflicts,
+        });
+        if (!check.ok) {
+          outcome = { status: 'invalid', reason: check.reason };
+          return;
+        }
+
+        tx.set(
+          ref,
+          {
+            rescheduleStatus: 'pending',
+            requestedStartAt: start.toISOString(),
+            requestedEndAt: end.toISOString(),
+            rescheduleNote: String(req.body?.note || '').trim().slice(0, 300),
+            rescheduleRequestedAt: nowIso,
+            rescheduleRequestedBy: 'buyer',
+            updatedAt: nowIso,
+          },
+          { merge: true }
+        );
+        outcome = {
+          status: 'ok',
+          bookingId: booking.id,
+          hostUid: booking.hostUid || '',
+        };
       });
-      if (!check.ok) {
+
+      if (outcome.status === 'not_found') return res.status(404).send('Not found');
+      if (outcome.status === 'invalid') {
         return res.redirect(
           303,
           `/buyer/bookings/${encodeURIComponent(
-            booking.id
-          )}?error=${buyerRescheduleErrorKey(check.reason)}`
+            req.params.id
+          )}?error=${buyerRescheduleErrorKey(outcome.reason)}`
         );
       }
-
-      const nowIso = new Date().toISOString();
-      await ref.set(
-        {
-          rescheduleStatus: 'pending',
-          requestedStartAt: start.toISOString(),
-          requestedEndAt: end.toISOString(),
-          rescheduleNote: String(req.body?.note || '').trim().slice(0, 300),
-          rescheduleRequestedAt: nowIso,
-          rescheduleRequestedBy: 'buyer',
-          updatedAt: nowIso,
-        },
-        { merge: true }
-      );
+      const bookingId = outcome.bookingId;
+      const hostUid = outcome.hostUid;
 
       // Alert the host even when the app is backgrounded; the bookings screen
       // also live-refreshes through Firestore when it is open.
       try {
-        if (messagingService && booking.hostUid) {
-          await sendPushToUser(booking.hostUid, {
+        if (messagingService && hostUid) {
+          await sendPushToUser(hostUid, {
             notification: {
               title: 'New reschedule request',
               body: 'A buyer requested a new time for a booking.',
             },
             data: {
               type: 'RESCHEDULE_REQUEST',
-              bookingId: booking.id,
+              bookingId,
             },
             android: { priority: 'high' },
           });
@@ -5079,7 +5284,7 @@ app.post(
 
       return res.redirect(
         303,
-        `/buyer/bookings/${encodeURIComponent(booking.id)}?rescheduled=1`
+        `/buyer/bookings/${encodeURIComponent(bookingId)}?rescheduled=1`
       );
     } catch (err) {
       console.error('[Buyer] reschedule error:', err.message);
@@ -5178,7 +5383,7 @@ app.get('/buyer/support', requireBuyerPage, async (req, res) => {
   }
 });
 
-app.post('/buyer/support', requireBuyerPage, async (req, res) => {
+app.post('/buyer/support', requireBuyerPage, buyerSupportLimiter, async (req, res) => {
   if (!verifyBuyerCsrf(req, req.body?.csrf)) {
     return res.status(400).send('Session expired');
   }
@@ -5239,7 +5444,7 @@ app.get('/buyer/support/:id', requireBuyerPage, async (req, res) => {
   }
 });
 
-app.post('/buyer/support/:id/messages', requireBuyerPage, async (req, res) => {
+app.post('/buyer/support/:id/messages', requireBuyerPage, buyerSupportLimiter, async (req, res) => {
   if (!verifyBuyerCsrf(req, req.body?.csrf)) {
     return res.status(400).send('Session expired');
   }
@@ -5281,7 +5486,7 @@ app.get('/buyer/profile', requireBuyerPage, async (req, res) => {
   );
 });
 
-app.post('/buyer/profile', requireBuyerPage, async (req, res) => {
+app.post('/buyer/profile', requireBuyerPage, buyerWriteLimiter, async (req, res) => {
   if (!verifyBuyerCsrf(req, req.body?.csrf)) {
     return res.status(400).send('Session expired');
   }
@@ -5701,15 +5906,12 @@ app.post('/api/ops/backup', apiLimiter, async (req, res) => {
   try {
     const statusSnap = await statusRef.get();
     const status = statusSnap.exists ? statusSnap.data() || {} : {};
-    const startedMs = Date.parse(status.startedAt || '') || 0;
-    if (
-      status.status === 'running' ||
-      (startedMs && Date.now() - startedMs < 20 * 60 * 60 * 1000)
-    ) {
+    const skipReason = backupSkipReason(status, Date.now());
+    if (skipReason) {
       return res.json({
         ok: true,
         skipped: true,
-        reason: status.status === 'running' ? 'already_running' : 'recent_backup',
+        reason: skipReason,
         last: {
           status: status.status || '',
           startedAt: status.startedAt || '',
@@ -6338,7 +6540,7 @@ app.get('/api/account/2fa/status', authenticateRequest, async (req, res) => {
   }
 });
 
-app.post('/api/account/2fa/setup', apiLimiter, authenticateRequest, async (req, res) => {
+app.post('/api/account/2fa/setup', apiLimiter, authenticateRequest, accountSecurityLimiter, requireFreshAuth, async (req, res) => {
   const uid = req.user?.uid;
   if (!uid) return res.status(401).json({ error: 'Unauthorized' });
   if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
@@ -6368,7 +6570,7 @@ app.post('/api/account/2fa/setup', apiLimiter, authenticateRequest, async (req, 
   }
 });
 
-app.post('/api/account/2fa/enable', apiLimiter, authenticateRequest, async (req, res) => {
+app.post('/api/account/2fa/enable', apiLimiter, authenticateRequest, accountSecurityLimiter, requireFreshAuth, async (req, res) => {
   const uid = req.user?.uid;
   if (!uid) return res.status(401).json({ error: 'Unauthorized' });
   if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
@@ -6402,7 +6604,7 @@ app.post('/api/account/2fa/enable', apiLimiter, authenticateRequest, async (req,
   }
 });
 
-app.post('/api/account/2fa/disable', apiLimiter, authenticateRequest, async (req, res) => {
+app.post('/api/account/2fa/disable', apiLimiter, authenticateRequest, accountSecurityLimiter, async (req, res) => {
   const uid = req.user?.uid;
   if (!uid) return res.status(401).json({ error: 'Unauthorized' });
   if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
@@ -6512,65 +6714,225 @@ function jsonSafe(value, depth = 0) {
   return value;
 }
 
-app.get('/api/account/export', apiLimiter, authenticateRequest, async (req, res) => {
+app.get('/api/account/export', apiLimiter, authenticateRequest, accountExportLimiter, async (req, res) => {
   const uid = req.user?.uid;
   if (!uid) return res.status(401).json({ error: 'Unauthorized' });
   if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
   try {
-    const userRef = firestoreDb.collection('users').doc(uid);
-    const [userSnap, profileSnap, walletSnap, chatsSnap, statusesSnap] =
-      await Promise.all([
-        userRef.get(),
-        firestoreDb.collection('profiles').doc(uid).get(),
-        userRef.collection('wallet').doc('current').get(),
-        firestoreDb.collection('chats').doc(uid).collection('messages').limit(5000).get(),
-        firestoreDb.collection('statuses').where('userId', '==', uid).limit(500).get(),
-      ]);
+    const MAX_EXPORT_ROWS = 1000;
+    const MAX_EXPORT_CHAT_ROWS = 5000;
+    const MAX_EXPORT_THREADS = 50;
+    const MAX_EXPORT_THREAD_MESSAGES = 500;
+    const manifest = {};
 
-    const byField = async (collection, field, limit = 1000) => {
+    const record = (name, count, truncated = false) => {
+      manifest[name] = { count, truncated: Boolean(truncated) };
+    };
+    const docRow = (doc) => ({ id: doc.id, ...(doc.data() || {}) });
+    const fetchByField = async (collection, field, limit = MAX_EXPORT_ROWS) => {
       const snap = await firestoreDb
         .collection(collection)
         .where(field, '==', uid)
-        .limit(limit)
+        .limit(limit + 1)
         .get();
-      return snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+      const truncated = snap.size > limit;
+      const rows = snap.docs.slice(0, limit).map(docRow);
+      return { rows, truncated };
+    };
+    const fetchMerged = async (collection, fields, limit = MAX_EXPORT_ROWS) => {
+      const results = await Promise.all(
+        fields.map((field) => fetchByField(collection, field, limit))
+      );
+      const merged = new Map();
+      for (const result of results) {
+        result.rows.forEach((row) => merged.set(row.id, row));
+      }
+      const truncated = results.some((r) => r.truncated);
+      record(collection, merged.size, truncated);
+      return [...merged.values()];
     };
 
-    const [callsAsCaller, callsAsCallee, bookingsAsHost, bookingsAsBuyer] =
-      await Promise.all([
-        byField('calls', 'callerId', 1000),
-        byField('calls', 'calleeId', 1000),
-        byField('bookings', 'hostUid', 1000),
-        byField('bookings', 'buyerUid', 1000),
-      ]);
-    const [reviewsWritten, reviewsAbout, feedback] = await Promise.all([
-      byField('reviews', 'raterUid', 1000),
-      byField('reviews', 'targetUid', 1000),
-      byField('feedback', 'userId', 500),
+    const userRef = firestoreDb.collection('users').doc(uid);
+    const buyerRef = firestoreDb.collection('buyers').doc(uid);
+    const [
+      userSnap,
+      profileSnap,
+      buyerSnap,
+      walletSnap,
+      paymentSettingsSnap,
+    ] = await Promise.all([
+      userRef.get(),
+      firestoreDb.collection('profiles').doc(uid).get(),
+      buyerRef.get(),
+      userRef.collection('wallet').doc('current').get(),
+      userRef.collection('wallet').doc('payment_settings').get(),
     ]);
 
-    const calls = new Map();
-    [...callsAsCaller, ...callsAsCallee].forEach((row) => calls.set(row.id, row));
-    const bookings = new Map();
-    [...bookingsAsHost, ...bookingsAsBuyer].forEach((row) => bookings.set(row.id, row));
-    const reviews = new Map();
-    [...reviewsWritten, ...reviewsAbout].forEach((row) => reviews.set(row.id, row));
+    const chatSnap = await firestoreDb
+      .collection('chats')
+      .doc(uid)
+      .collection('messages')
+      .limit(MAX_EXPORT_CHAT_ROWS + 1)
+      .get();
+    const chatsTruncated = chatSnap.size > MAX_EXPORT_CHAT_ROWS;
+    const chats = chatSnap.docs.slice(0, MAX_EXPORT_CHAT_ROWS).map(docRow);
+    record('chats', chats.length, chatsTruncated);
+
+    const statusSnap = await fetchByField('statuses', 'userId');
+    const statuses = statusSnap.rows;
+    record('statuses', statuses.length, statusSnap.truncated);
+
+    const [
+      calls,
+      callSummaries,
+      callBillingRecords,
+      bookings,
+      reviews,
+      feedback,
+      paymentRequests,
+      p2pPayments,
+      p2pTransfers,
+      rechargeTransactions,
+      buyerCalls,
+      buyerNotifications,
+      publicInvoices,
+      publicProposals,
+      phoneIndex,
+      deviceFingerprints,
+    ] = await Promise.all([
+      fetchMerged('calls', ['callerId', 'calleeId']),
+      fetchMerged('call_summaries', ['callerId', 'calleeId']),
+      fetchMerged('call_billing_records', ['callerId', 'calleeId']),
+      fetchMerged('bookings', ['hostUid', 'buyerUid']),
+      fetchMerged('reviews', ['raterUid', 'targetUid']),
+      fetchByField('feedback', 'userId').then(({ rows, truncated }) => {
+        record('feedback', rows.length, truncated);
+        return rows;
+      }),
+      fetchByField('payment_requests', 'userId').then(({ rows, truncated }) => {
+        record('payment_requests', rows.length, truncated);
+        return rows;
+      }),
+      fetchMerged('p2p_payments', ['senderId', 'recipientId']),
+      fetchMerged('p2p_transfers', ['fromUserId', 'toUserId']),
+      fetchByField('recharge_transactions', 'userId').then(({ rows, truncated }) => {
+        record('recharge_transactions', rows.length, truncated);
+        return rows;
+      }),
+      fetchMerged('buyer_calls', ['buyerUid', 'hostUid']),
+      fetchByField('buyer_notifications', 'buyerUid').then(({ rows, truncated }) => {
+        record('buyer_notifications', rows.length, truncated);
+        return rows;
+      }),
+      fetchByField('public_invoices', 'ownerUid').then(({ rows, truncated }) => {
+        record('public_invoices', rows.length, truncated);
+        return rows;
+      }),
+      fetchByField('public_proposals', 'ownerUid').then(({ rows, truncated }) => {
+        record('public_proposals', rows.length, truncated);
+        return rows;
+      }),
+      fetchByField('phone_index', 'uid', 10).then(({ rows, truncated }) => {
+        record('phone_index', rows.length, truncated);
+        return rows;
+      }),
+      fetchByField('device_fingerprints', 'firstUid', 50).then(({ rows, truncated }) => {
+        record('device_fingerprints', rows.length, truncated);
+        return rows;
+      }),
+    ]);
+
+    let savedFreelancers = [];
+    let savedTruncated = false;
+    try {
+      const savedSnap = await buyerRef
+        .collection('saved_freelancers')
+        .limit(MAX_EXPORT_ROWS + 1)
+        .get();
+      savedTruncated = savedSnap.size > MAX_EXPORT_ROWS;
+      savedFreelancers = savedSnap.docs.slice(0, MAX_EXPORT_ROWS).map(docRow);
+    } catch (savedErr) {
+      console.warn('[AccountExport] saved freelancers skipped:', savedErr.message);
+    }
+    record('saved_freelancers', savedFreelancers.length, savedTruncated);
+
+    let supportThreads = [];
+    let supportTruncated = false;
+    try {
+      const threadSnap = await firestoreDb
+        .collection('support_threads')
+        .where('buyerUid', '==', uid)
+        .limit(MAX_EXPORT_THREADS + 1)
+        .get();
+      supportTruncated = threadSnap.size > MAX_EXPORT_THREADS;
+      supportThreads = await Promise.all(
+        threadSnap.docs.slice(0, MAX_EXPORT_THREADS).map(async (doc) => {
+          const msgSnap = await doc.ref
+            .collection('messages')
+            .limit(MAX_EXPORT_THREAD_MESSAGES + 1)
+            .get();
+          if (msgSnap.size > MAX_EXPORT_THREAD_MESSAGES) {
+            supportTruncated = true;
+          }
+          return {
+            ...docRow(doc),
+            messages: msgSnap.docs
+              .slice(0, MAX_EXPORT_THREAD_MESSAGES)
+              .map(docRow),
+          };
+        })
+      );
+    } catch (threadErr) {
+      console.warn('[AccountExport] support threads skipped:', threadErr.message);
+    }
+    record('support_threads', supportThreads.length, supportTruncated);
 
     const payload = {
       exportedAt: new Date().toISOString(),
       uid,
       account: userSnap.exists ? userSnap.data() : null,
       wallet: walletSnap.exists ? walletSnap.data() : null,
+      paymentSettings: paymentSettingsSnap.exists
+        ? paymentSettingsSnap.data()
+        : null,
       publicProfile: profileSnap.exists ? profileSnap.data() : null,
-      chats: chatsSnap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) })),
-      statuses: statusesSnap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) })),
-      calls: [...calls.values()],
-      bookings: [...bookings.values()],
-      reviews: [...reviews.values()],
+      buyerProfile: buyerSnap.exists ? buyerSnap.data() : null,
+      chats,
+      statuses,
+      calls,
+      callSummaries,
+      callBillingRecords,
+      bookings,
+      reviews,
       feedback,
+      paymentRequests,
+      p2pPayments,
+      p2pTransfers,
+      rechargeTransactions,
+      buyerCalls,
+      buyerNotifications,
+      savedFreelancers,
+      publicInvoices,
+      publicProposals,
+      supportThreads,
+      phoneIndex,
+      deviceFingerprints,
+      manifest: {
+        generatedAt: new Date().toISOString(),
+        caps: {
+          perCollection: MAX_EXPORT_ROWS,
+          chatMessages: MAX_EXPORT_CHAT_ROWS,
+          supportThreads: MAX_EXPORT_THREADS,
+          supportThreadMessages: MAX_EXPORT_THREAD_MESSAGES,
+        },
+        mediaFiles: 'not_inlined_urls_only',
+        collections: manifest,
+        truncated: Object.values(manifest).some((entry) => entry.truncated),
+      },
     };
 
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader(
       'Content-Disposition',
       'attachment; filename="livocal-account-export.json"'
@@ -6591,6 +6953,7 @@ app.post(
   '/api/account/change-number',
   apiLimiter,
   authenticateRequest,
+  accountSecurityLimiter,
   async (req, res) => {
     const uid = req.user?.uid;
     if (!uid) return res.status(401).json({ error: 'Unauthorized' });
@@ -6628,6 +6991,9 @@ app.post(
       if (oldPhone && oldPhone !== newPhone) {
         await deletePhoneIndex({ firestore: firestoreDb, phone: oldPhone });
       }
+      try {
+        await authService.revokeRefreshTokens(uid);
+      } catch (_) {}
       return res.json({ ok: true, phone: newPhone });
     } catch (err) {
       if (err?.code === 'auth/phone-number-already-exists') {
@@ -6648,6 +7014,7 @@ app.post(
   '/api/feedback',
   apiLimiter,
   authenticateRequest,
+  feedbackLimiter,
   validateBody(FeedbackSchema),
   async (req, res) => {
     if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
@@ -6666,18 +7033,27 @@ app.post(
       });
 
       const support = process.env.SUPPORT_EMAIL?.trim() || 'support@livocal.app';
-      const safe = message
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+      const escapeHtml = (value) =>
+        String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      const safe = escapeHtml(message);
+      const safePlatform = escapeHtml(String(req.body.platform || '').slice(0, 24));
+      const safeVersion = escapeHtml(String(req.body.appVersion || '').slice(0, 40));
+      const safeUid = escapeHtml(uid);
+      const safePhone = req.user.phone_number
+        ? ` (${escapeHtml(req.user.phone_number)})`
+        : '';
       void sendEmailOnce({
         firestore: firestoreDb,
         dedupeKey: `feedback_${ref.id}`,
         to: support,
         subject: 'New Livocal support message',
-        html: `<p><strong>From:</strong> ${uid} ${req.user.phone_number ? `(${req.user.phone_number})` : ''}</p>
-               <p><strong>App:</strong> ${String(req.body.platform || '')} ${String(req.body.appVersion || '')}</p>
+        html: `<p><strong>From:</strong> ${safeUid}${safePhone}</p>
+               <p><strong>App:</strong> ${safePlatform} ${safeVersion}</p>
                <p>${safe.replace(/\n/g, '<br>')}</p>
                <p><a href="https://livocal.app/admin/support">Open the admin inbox</a></p>`,
         text: `From: ${uid}\n${message}\n\nhttps://livocal.app/admin/support`,
@@ -7510,7 +7886,11 @@ app.post('/api/wallet/recharge', authenticateAdmin, async (req, res) => {
         }
       }
     } catch (dupErr) {
-      console.warn('[Wallet Recharge] Keyless duplicate check warning:', dupErr.message);
+      console.error(
+        '[Wallet Recharge] Keyless duplicate check failed (verify composite index):',
+        dupErr.code || '',
+        dupErr.message
+      );
     }
   }
 
@@ -7678,6 +8058,25 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
       return Number.isFinite(ms) ? ms : 0;
     };
 
+    const MAX_METRIC_ROWS = 5000;
+    const fetchRecentRows = async (collectionName, orderField) => {
+      const collection = firestoreDb.collection(collectionName);
+      let snap;
+      try {
+        snap = await collection
+          .orderBy(orderField, 'desc')
+          .limit(MAX_METRIC_ROWS + 1)
+          .get();
+      } catch (_) {
+        snap = await collection.limit(MAX_METRIC_ROWS + 1).get();
+      }
+      const truncated = snap.size > MAX_METRIC_ROWS;
+      const rows = snap.docs
+        .slice(0, MAX_METRIC_ROWS)
+        .map((doc) => doc.data() || {});
+      return { rows, truncated };
+    };
+
     // 1. Aggregate call billing records with the active pack/exchange rates
     let billingPacks = null;
     try {
@@ -7686,11 +8085,8 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
       billingPacks = null;
     }
     const rates = billingRatesFromPacks(billingPacks, 'gemini');
-    const billingSnap = await firestoreDb.collection('call_billing_records').limit(5000).get();
-    const billingRows = [];
-    billingSnap.forEach((doc) => {
-      billingRows.push(doc.data() || {});
-    });
+    const billingData = await fetchRecentRows('call_billing_records', 'createdAt');
+    const billingRows = billingData.rows;
     const {
       totalBilledMinutes,
       totalRetailBdt,
@@ -7706,12 +8102,11 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
     const netProfitBdt = totalRetailBdt - totalProviderCostBdt;
 
     // 2. Aggregate recharge transactions
-    const rechargesSnap = await firestoreDb.collection('recharge_transactions').limit(5000).get();
+    const rechargeData = await fetchRecentRows('recharge_transactions', 'createdAt');
     let totalRechargeRevenueBdt = 0;
     let totalPaidMinutesPurchased = 0;
 
-    rechargesSnap.forEach((doc) => {
-      const data = doc.data();
+    rechargeData.rows.forEach((data) => {
       if (data.status === 'refunded' || data.refundStatus === 'refunded') return;
       const ts = toMillis(data.createdAt || data.timestamp);
       if (cutoff && ts && ts < cutoff) return;
@@ -7735,8 +8130,14 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
     });
 
     // 3. User count
-    const usersSnap = await firestoreDb.collection('users').limit(1000).get();
-    const totalUsers = usersSnap.size;
+    let totalUsers = 0;
+    try {
+      const usersCount = await firestoreDb.collection('users').count().get();
+      totalUsers = usersCount.data().count || 0;
+    } catch (_) {
+      const usersSnap = await firestoreDb.collection('users').limit(1001).get();
+      totalUsers = Math.min(usersSnap.size, 1000);
+    }
 
     // Combined revenue and gross profit (call margin + recharge sales).
     const totalRevenueBdt = totalRetailBdt + totalRechargeRevenueBdt;
@@ -7790,6 +8191,12 @@ app.get('/api/admin/metrics', authenticateAdmin, async (req, res) => {
         rangeDays: days,
         activeRatePerMinuteBdt: rates.bdtPerMinute,
         geminiCostPerMinuteUsd: providerMinuteCostUsd('gemini'),
+        ledgerRowsScanned: billingData.rows.length,
+        rechargeRowsScanned: rechargeData.rows.length,
+        truncated: {
+          billing: billingData.truncated,
+          recharges: rechargeData.truncated,
+        },
       },
       updatedAt: new Date().toISOString(),
     });
@@ -8058,7 +8465,11 @@ app.post('/api/wallet/p2p-transfer', authenticateRequest, async (req, res) => {
         }
       }
     } catch (dupErr) {
-      console.warn('[P2P Transfer] Duplicate check warning:', dupErr.message);
+      console.error(
+        '[P2P Transfer] Duplicate check failed (verify composite index):',
+        dupErr.code || '',
+        dupErr.message
+      );
     }
 
     const senderRef = firestoreDb.collection('users').doc(fromUserId).collection('wallet').doc('current');
@@ -9457,7 +9868,11 @@ app.post('/api/admin/wallet/topup', authenticateAdmin, async (req, res) => {
           }
         }
       } catch (dupErr) {
-        console.warn('[Admin Topup] Duplicate check warning:', dupErr.message);
+        console.error(
+          '[Admin Topup] Duplicate check failed (verify composite index):',
+          dupErr.code || '',
+          dupErr.message
+        );
       }
     }
 
@@ -11844,6 +12259,7 @@ app.post(
   '/api/account/delete',
   apiLimiter,
   authenticateRequest,
+  accountSecurityLimiter,
   async (req, res) => {
     const uid = req.user?.uid;
     if (!uid) {
@@ -12047,17 +12463,29 @@ app.post(
       errors.push('statuses');
     }
 
-    // 3b. Public freelancer profile and its slug claim.
+    // 3b. Public freelancer profile and every slug claim it may own (including
+    // stale claims whose profile document was already deleted).
     try {
       const profileRef = firestoreDb.collection('profiles').doc(uid);
       const profileSnap = await profileRef.get();
-      const slug = String(profileSnap.data()?.slug || '').trim();
+      const slug = String(profileSnap.data()?.slug || '').trim().toLowerCase();
       if (profileSnap.exists) {
         await profileRef.delete();
         deleted.profiles++;
       }
       if (slug) {
-        await firestoreDb.collection('profiles_slug').doc(slug).delete();
+        const claimRef = firestoreDb.collection('profiles_slug').doc(slug);
+        const claimSnap = await claimRef.get();
+        if (!claimSnap.exists || claimSnap.data()?.uid === uid) {
+          await claimRef.delete();
+        }
+      }
+      const staleClaims = await firestoreDb
+        .collection('profiles_slug')
+        .where('uid', '==', uid)
+        .get();
+      for (const claim of staleClaims.docs) {
+        await claim.ref.delete();
       }
     } catch (err) {
       console.error(
@@ -12281,11 +12709,39 @@ app.use((req, res) => {
 });
 
 // Final Express error boundary: log, alert the owner webhook, return a safe 500.
+// Client body-parser failures (malformed JSON, oversized body, bad charset) are
+// 4xx responses, never 500s and never paged to the owner webhook.
 app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const rawStatus = Number(err?.status || err?.statusCode || 500);
+  const status =
+    Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599
+      ? rawStatus
+      : 500;
+  res.setHeader('Cache-Control', 'no-store');
+  if (status >= 400 && status < 500) {
+    const code =
+      err?.type === 'entity.too.large'
+        ? 'payload_too_large'
+        : err?.type === 'entity.parse.failed' || err instanceof SyntaxError
+          ? 'invalid_json'
+          : 'bad_request';
+    if (String(req.headers.accept || '').includes('text/html')) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res
+        .status(status)
+        .send(
+          renderErrorPage({
+            status,
+            title: 'Bad request',
+            message: 'The request could not be processed.',
+          })
+        );
+    }
+    return res.status(status).json({ error: code });
+  }
   console.error('[Express] unhandled error:', err?.message || err);
   reportError({ source: 'express', error: err, request: req });
-  if (res.headersSent) return next(err);
-  res.setHeader('Cache-Control', 'no-store');
   if (String(req.headers.accept || '').includes('text/html')) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res
@@ -14413,6 +14869,27 @@ async function runTranslationProbe() {
     console.warn('[TranslationProbe] failed:', message);
     translationProbe = { provider: null, state: 'error', at: now() };
     return translationProbe;
+  }
+}
+
+const startupErrors = [];
+if (!firebaseApp) {
+  startupErrors.push(
+    'Firebase Admin is not initialized: set FIREBASE_SERVICE_ACCOUNT or serviceAccountKey.json'
+  );
+}
+if (!ADMIN_TOTP_CONFIG_VALID) {
+  startupErrors.push('ADMIN_TOTP_SECRET is not valid base32');
+}
+if (startupErrors.length > 0) {
+  for (const message of startupErrors) {
+    console.error(`[Startup] FAIL-CLOSED: ${message}`);
+  }
+  if (
+    process.env.NODE_ENV !== 'test' &&
+    process.env.ALLOW_UNCONFIGURED_STARTUP !== 'true'
+  ) {
+    process.exit(1);
   }
 }
 
