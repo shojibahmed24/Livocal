@@ -76,6 +76,8 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="livocal.app" android:pathPrefix="/u" />
                 <data android:scheme="https" android:host="www.livocal.app" android:pathPrefix="/u" />
+                <data android:scheme="https" android:host="livocal.app" android:pathPrefix="/add" />
+                <data android:scheme="https" android:host="www.livocal.app" android:pathPrefix="/add" />
             </intent-filter></activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

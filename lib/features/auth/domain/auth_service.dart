@@ -16,6 +16,7 @@ import 'package:livocal/features/auth/views/welcome.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/repositories/firebase_firestore.dart';
+import 'package:livocal/shared/repositories/push_notifications.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 import 'package:livocal/shared/services/image_upload_service.dart';
 import 'package:livocal/shared/services/app_check_service.dart';
@@ -219,6 +220,12 @@ class AuthController {
       await FirebaseFirestore.instance.clearPersistence();
     } catch (e) {
       debugPrint('Logout Firestore cache clear error: $e');
+    }
+
+    try {
+      await ref.read(pushNotificationsRepoProvider).dispose();
+    } catch (e) {
+      debugPrint('Logout push listener dispose error: $e');
     }
 
     try {

@@ -2185,6 +2185,14 @@ class CallController extends StateNotifier<CallControllerState> {
         elapsedSeconds: 0,
         clearError: true,
         clearLastEndedCall: true,
+        translationEnabled: true,
+        audioMode: CallAudioMode.translatedOnly,
+        isMuted: false,
+        isSpeakerphoneOn: true,
+        isBidirectionalSingleDevice: false,
+        isTranslationExhausted: false,
+        webrtcState: WebRtcCallState.idle,
+        transcripts: const [],
       );
       _isEndingCall = false;
       _hasNavigatedToActiveCall = false;
@@ -2321,6 +2329,16 @@ class CallController extends StateNotifier<CallControllerState> {
         networkQuality: CallNetworkQuality.good,
         isLowDataModeAutoEnabled: false,
         lastEndedCall: lastEndedRecord,
+        clearError: true,
+        translationEnabled: true,
+        audioMode: CallAudioMode.translatedOnly,
+        isMuted: false,
+        isSpeakerphoneOn: true,
+        isBidirectionalSingleDevice: false,
+        isTranslationExhausted: false,
+        isBrowserRoom: false,
+        webrtcState: WebRtcCallState.idle,
+        transcripts: const [],
       );
     } finally {
       _isEndingCall = false;

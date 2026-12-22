@@ -33,11 +33,13 @@ class AppConfig {
           .get(Uri.parse('$primaryRelayUrl/health'))
           .timeout(const Duration(seconds: 6));
       _baseUrl =
-          response.statusCode == 200 ? primaryRelayUrl : fallbackRelayUrl;
+          response.statusCode == 200 ? primaryRelayUrl : primaryRelayUrl;
     } on TimeoutException {
       // Likely a sleeping free instance – keep the custom domain.
     } catch (_) {
-      _baseUrl = fallbackRelayUrl;
+      // Fail closed to the pinned primary domain; never silently downgrade to
+      // an unpinned fallback host.
+      _baseUrl = primaryRelayUrl;
     } finally {
       if (client == null) httpClient.close();
     }

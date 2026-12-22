@@ -45,6 +45,10 @@ import 'package:livocal/theme/theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (kReleaseMode) {
+    // Never leak transcripts, tokens, URLs or error bodies to release logs.
+    debugPrint = (String? message, {int? wrapWidth}) {};
+  }
 
   await PinnedTls.init();
   HttpOverrides.global = PinnedHttpOverrides();

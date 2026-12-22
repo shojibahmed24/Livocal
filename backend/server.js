@@ -3535,6 +3535,36 @@ app.get('/join/:token', async (req, res) => {
   );
 });
 
+app.get('/add/:contact', (req, res) => {
+  const digits = String(req.params.contact || '').replace(/\D/g, '');
+  if (!/^[0-9]{6,15}$/.test(digits)) return res.status(404).send('Not found');
+  setPublicCsp(res);
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.type('html').send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Open in Livocal</title>
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#04070d;color:#f2f6fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Bengali',sans-serif}
+  .card{max-width:420px;margin:20px;padding:28px;border-radius:20px;background:#0b1422;border:1px solid rgba(255,255,255,.08);text-align:center}
+  h1{font-size:22px;margin:0 0 8px}
+  p{color:#8fa0b6;font-size:14px;line-height:1.5}
+  a.btn{display:inline-block;margin-top:12px;padding:13px 20px;border-radius:12px;background:#34d399;color:#04120c;font-weight:800;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Connect on Livocal</h1>
+  <p>Open the Livocal app to start a chat with this contact.</p>
+  <a class="btn" href="livocal://chat?phone=${digits}">Open in Livocal</a>
+</div>
+</body>
+</html>`);
+});
+
 app.get('/p/:slug', (req, res) => {
   const slug = String(req.params.slug || '').trim();
   return res.redirect(301, `/u/${encodeURIComponent(slug)}`);

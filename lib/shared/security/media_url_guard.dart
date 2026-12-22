@@ -10,7 +10,6 @@ class MediaUrlGuard {
     final origins = <String>{};
     for (final raw in <String>[
       AppConfig.primaryRelayUrl,
-      AppConfig.fallbackRelayUrl,
       AppConfig.relayHttpBaseUrl,
     ]) {
       try {
@@ -73,6 +72,20 @@ class MediaUrlGuard {
       }
     }
     return segments.first == 'chat' || segments.first == 'status';
+  }
+
+  // Tokenised room/join links and the public add-contact fallback page.
+  static bool isTrustedRoomUrl(String? raw) {
+    final uri = parseHttpsUrl(raw);
+    if (uri == null || !isTrustedRelayOrigin(uri)) return false;
+    if (uri.hasQuery && uri.queryParameters['t'] != null) {
+      // tokenised room/join links are expected
+    } else if (uri.hasQuery) {
+      return false;
+    }
+    final segments = uri.pathSegments;
+    if (segments.length < 2) return false;
+    return segments.first == 'room' || segments.first == 'join';
   }
 
   /// Media download URLs must be https and belong to a known storage host or

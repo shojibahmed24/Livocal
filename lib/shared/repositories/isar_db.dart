@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide User;
@@ -23,6 +24,7 @@ import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/repositories/firebase_firestore.dart';
 import 'package:livocal/shared/utils/abc.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
+import 'package:livocal/shared/utils/storage_paths.dart';
 import 'package:livocal/features/settings/services/block_service.dart';
 import 'package:livocal/shared/repositories/push_notifications.dart';
 
@@ -273,16 +275,35 @@ class IsarDb {
     });
   }
 
+  static Future<void> _deleteLocalAttachment(
+    EmbeddedAttachment? attachment,
+  ) async {
+    final fileName = attachment?.fileName ?? '';
+    if (fileName.isEmpty) return;
+    try {
+      final file = File(DeviceStorage.getMediaFilePath(fileName));
+      if (await file.exists()) await file.delete();
+    } catch (e) {
+      debugPrint('[IsarDb] local attachment delete failed: $e');
+    }
+  }
+
   static Future<void> deleteMessage(String messageId) async {
+    final localMsg = await isar.storedMessages
+        .filter()
+        .messageIdEqualTo(messageId)
+        .findFirst();
     await isar.writeTxn(() async {
       await isar.storedMessages
           .filter()
           .messageIdEqualTo(messageId)
           .deleteAll();
     });
+    await _deleteLocalAttachment(localMsg?.attachment);
   }
 
   static Future<void> deleteMessageForEveryone(String messageId) async {
+    String? fileName;
     await isar.writeTxn(() async {
       StoredMessage? msg = await isar.storedMessages
           .filter()
@@ -291,10 +312,17 @@ class IsarDb {
           .findFirst();
 
       if (msg == null) return;
+      fileName = msg.attachment?.fileName;
       msg.content = '🚫 This message was deleted';
       msg.attachment = null;
       await isar.storedMessages.put(msg);
     });
+    if (fileName != null && fileName!.isNotEmpty) {
+      try {
+        final file = File(DeviceStorage.getMediaFilePath(fileName!));
+        if (await file.exists()) await file.delete();
+      } catch (_) {}
+    }
   }
 
   static Future<void> deleteMessageForEveryoneOnFirestore(
@@ -392,6 +420,7 @@ class IsarDb {
               await isar.writeTxn(() async {
                 await isar.storedMessages.delete(localMsg.id);
               });
+              await _deleteLocalAttachment(localMsg.attachment);
             }
           }
         }
@@ -421,15 +450,18 @@ class IsarDb {
           ? await query.chatIdEqualTo(forChatId).findAll()
           : await query.findAll();
 
-      final toDelete = expired
+      final toDeleteRows = expired
           .where((m) => !starredIds.contains(m.messageId))
-          .map((m) => m.id)
           .toList();
+      final toDelete = toDeleteRows.map((m) => m.id).toList();
 
       if (toDelete.isNotEmpty) {
         await isar.writeTxn(() async {
           await isar.storedMessages.deleteAll(toDelete);
         });
+        for (final message in toDeleteRows) {
+          await _deleteLocalAttachment(message.attachment);
+        }
         debugPrint(
             '[IsarDb] Purged ${toDelete.length} disappearing messages from Isar (setting: $setting, chat: $forChatId)');
       }

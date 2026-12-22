@@ -1,7 +1,7 @@
-import 'dart:math';
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/ui/livocal_app_bar.dart';
@@ -17,20 +17,23 @@ class QrCodeScreen extends ConsumerWidget {
 
   const QrCodeScreen({super.key, required this.user});
 
+  String get _inviteLink {
+    final digits = user.phone
+        .getFormattedNumber()
+        .replaceAll(RegExp(r'[^0-9]'), '');
+    return 'https://livocal.app/add/$digits';
+  }
+
   void _shareQrCode(BuildContext context, WidgetRef ref) {
     HapticFeedback.lightImpact();
-    final link =
-        'https://livocal.app/add/${user.phone.getFormattedNumber().replaceAll(RegExp(r'\s+'), '')}';
     Share.share(
-      AppStrings.trParams(ref, 'shareQrInviteText', {'link': link}),
+      AppStrings.trParams(ref, 'shareQrInviteText', {'link': _inviteLink}),
     );
   }
 
   void _copyLink(BuildContext context, WidgetRef ref) {
     HapticFeedback.lightImpact();
-    final link =
-        'https://livocal.app/add/${user.phone.getFormattedNumber().replaceAll(RegExp(r'\s+'), '')}';
-    Clipboard.setData(ClipboardData(text: link));
+    Clipboard.setData(ClipboardData(text: _inviteLink));
     showSnackBar(
       context: context,
       content: AppStrings.tr(ref, 'inviteLinkCopied'),
@@ -127,11 +130,11 @@ class QrCodeScreen extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(AppRadius.radiusLg),
                         border: Border.all(color: Colors.black12, width: 1),
                       ),
-                      child: CustomPaint(
-                        size: const Size(200, 200),
-                        painter: _QrCodePainter(
-                          seedData: '${user.id}_${user.phone.rawNumber}',
-                        ),
+                      child: QrImageView(
+                        data: _inviteLink,
+                        version: QrVersions.auto,
+                        size: 200,
+                        backgroundColor: Colors.white,
                       ),
                     ),
                     const SizedBox(height: 20),
@@ -208,115 +211,3 @@ class QrCodeScreen extends ConsumerWidget {
   }
 }
 
-class _QrCodePainter extends CustomPainter {
-  final String seedData;
-
-  const _QrCodePainter({required this.seedData});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFF0A0F1E)
-      ..style = PaintingStyle.fill;
-
-    const int modules = 25;
-    final double moduleSize = size.width / modules;
-
-    // Corner Finder Patterns
-    void drawFinder(double left, double top) {
-      canvas.drawRect(
-        Rect.fromLTWH(left, top, moduleSize * 7, moduleSize * 7),
-        paint,
-      );
-      final whitePaint = Paint()..color = Colors.white;
-      canvas.drawRect(
-        Rect.fromLTWH(
-          left + moduleSize,
-          top + moduleSize,
-          moduleSize * 5,
-          moduleSize * 5,
-        ),
-        whitePaint,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(
-          left + (moduleSize * 2),
-          top + (moduleSize * 2),
-          moduleSize * 3,
-          moduleSize * 3,
-        ),
-        paint,
-      );
-    }
-
-    drawFinder(0, 0);
-    drawFinder(size.width - (moduleSize * 7), 0);
-    drawFinder(0, size.height - (moduleSize * 7));
-
-    // Alignment pattern
-    void drawAlignment(double left, double top) {
-      canvas.drawRect(
-        Rect.fromLTWH(left, top, moduleSize * 5, moduleSize * 5),
-        paint,
-      );
-      final whitePaint = Paint()..color = Colors.white;
-      canvas.drawRect(
-        Rect.fromLTWH(
-          left + moduleSize,
-          top + moduleSize,
-          moduleSize * 3,
-          moduleSize * 3,
-        ),
-        whitePaint,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(
-          left + (moduleSize * 2),
-          top + (moduleSize * 2),
-          moduleSize,
-          moduleSize,
-        ),
-        paint,
-      );
-    }
-
-    drawAlignment(
-        size.width - (moduleSize * 8), size.height - (moduleSize * 8));
-
-    // Data modules derived from seedData hash
-    final rand = Random(seedData.hashCode);
-    for (int r = 0; r < modules; r++) {
-      for (int c = 0; c < modules; c++) {
-        // Skip finder areas
-        if (r < 8 && c < 8) continue;
-        if (r < 8 && c >= modules - 8) continue;
-        if (r >= modules - 8 && c < 8) continue;
-        if (r >= modules - 9 && c >= modules - 9) continue;
-
-        // Timing patterns
-        if (r == 6 || c == 6) {
-          if ((r + c) % 2 == 0) {
-            canvas.drawRect(
-              Rect.fromLTWH(
-                  c * moduleSize, r * moduleSize, moduleSize, moduleSize),
-              paint,
-            );
-          }
-          continue;
-        }
-
-        if (rand.nextBool()) {
-          canvas.drawRect(
-            Rect.fromLTWH(
-                c * moduleSize, r * moduleSize, moduleSize, moduleSize),
-            paint,
-          );
-        }
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _QrCodePainter oldDelegate) =>
-      oldDelegate.seedData != seedData;
-}

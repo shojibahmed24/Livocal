@@ -43,11 +43,20 @@ class FirebaseAuthRepository implements AuthenticationRepository {
   }) : client = client ?? http.Client();
 
   /// E.164-ish normalizer; the relay normalizes again before sending.
+  /// Only local Bangladeshi formats are upgraded to +880; foreign national
+  /// numbers are not silently rewritten to Bangladesh's dial code.
   String _normalizePhone(String raw) {
-    var digits = raw.replaceAll(RegExp(r'\D'), '');
-    if (digits.startsWith('00')) digits = digits.substring(2);
-    if (digits.length == 11 && digits.startsWith('0')) {
-      digits = '880${digits.substring(1)}';
+    final text = raw.trim();
+    var digits = text.replaceAll(RegExp(r'\D'), '');
+    if (text.startsWith('+')) return '+$digits';
+    if (digits.startsWith('00')) {
+      return '+${digits.substring(2)}';
+    }
+    if (RegExp(r'^01[3-9]\d{8}$').hasMatch(digits)) {
+      return '+880${digits.substring(1)}';
+    }
+    if (RegExp(r'^1[3-9]\d{8}$').hasMatch(digits)) {
+      return '+880$digits';
     }
     return '+$digits';
   }

@@ -33,6 +33,19 @@ class PushNotificationsRepo {
   PushNotificationsRepo(this.instance, this.ref);
 
   Future<void> Function(Map<String, dynamic> data)? _onRoomIncomingCall;
+  StreamSubscription<RemoteMessage>? _onMessageOpenedSub;
+  StreamSubscription<RemoteMessage>? _onMessageSub;
+  StreamSubscription<String>? _onTokenRefreshSub;
+
+  /// Removes FCM listeners so a logout/login cycle cannot stack handlers.
+  Future<void> dispose() async {
+    await _onMessageOpenedSub?.cancel();
+    _onMessageOpenedSub = null;
+    await _onMessageSub?.cancel();
+    _onMessageSub = null;
+    await _onTokenRefreshSub?.cancel();
+    _onTokenRefreshSub = null;
+  }
 
   /// Shows the OS notification prompt (Android 13+ / iOS).
   Future<void> requestPermissionNow() async {
@@ -61,9 +74,11 @@ class PushNotificationsRepo {
       await requestPermissionNow();
     }
 
+    await dispose();
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-    FirebaseMessaging.onMessageOpenedApp.listen(onMessageOpenedApp);
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+    _onMessageOpenedSub =
+        FirebaseMessaging.onMessageOpenedApp.listen(onMessageOpenedApp);
+    _onMessageSub = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       debugPrint(
           '[PushNotificationsRepo] Foreground notification received: ${message.data}');
       if (message.data['type'] == 'ROOM_INCOMING_CALL') {
@@ -96,7 +111,8 @@ class PushNotificationsRepo {
         RingtoneManager().playMessageNotificationTone(contactId: contactId);
       }
     });
-    instance.onTokenRefresh.listen((token) => handleTokenRefresh(token, ref));
+    _onTokenRefreshSub =
+        instance.onTokenRefresh.listen((token) => handleTokenRefresh(token, ref));
 
     try {
       final initialToken = await instance.getToken();

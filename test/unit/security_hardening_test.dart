@@ -149,4 +149,51 @@ void main() {
     expect(backend.contains("where('sha256', 'in', chunk)"), isTrue);
     expect(backend.contains('/^sha256:([a-f0-9]{64})\$/i'), isTrue);
   });
+
+  test('release logging, cache clear, FCM listeners and call state are safe', () {
+    final mainDart = File('lib/main.dart').readAsStringSync();
+    expect(mainDart.contains('if (kReleaseMode)'), isTrue);
+    expect(mainDart.contains('debugPrint ='), isTrue);
+    final storage = File(
+      'lib/features/settings/views/storage_settings_screen.dart',
+    ).readAsStringSync();
+    expect(storage.contains("Directory('\${docsDir.path}/media')"), isTrue);
+    final push = File('lib/shared/repositories/push_notifications.dart')
+        .readAsStringSync();
+    expect(push.contains('Future<void> dispose() async'), isTrue);
+    expect(push.contains('_onTokenRefreshSub?.cancel()'), isTrue);
+    final room = File('lib/features/calls/services/room_call_client.dart')
+        .readAsStringSync();
+    expect(room.contains('int _generation = 0;'), isTrue);
+    expect(room.contains('generation != _generation'), isTrue);
+    final call = File('lib/features/calls/controllers/call_controller.dart')
+        .readAsStringSync();
+    expect(call.contains('isTranslationExhausted: false'), isTrue);
+    final authRepo = File(
+      'lib/features/auth/data/repositories/auth_repository.dart',
+    ).readAsStringSync();
+    expect(authRepo.contains(r"RegExp(r'^01[3-9]\d{8}$')"), isTrue);
+  });
+
+  test('QR uses a real encoder and add-contact links resolve', () {
+    final qr = File('lib/features/settings/views/qr_code_screen.dart')
+        .readAsStringSync();
+    expect(qr.contains('QrImageView'), isTrue);
+    expect(qr.contains('_QrCodePainter'), isFalse);
+    expect(qr.contains('Random('), isFalse);
+    expect(qr.contains('livocal.app/add/'), isTrue);
+    final backend = File('backend/server.js').readAsStringSync();
+    expect(backend.contains("app.get('/add/:contact'"), isTrue);
+    expect(backend.contains('livocal://chat?phone='), isTrue);
+    final deepLink =
+        File('lib/features/freelancer/services/deep_link_service.dart')
+            .readAsStringSync();
+    expect(deepLink.contains('PhoneNormalizer.hashKey'), isTrue);
+    expect(deepLink.contains("pathSegments.first == 'add'"), isTrue);
+    final guest =
+        File('lib/features/freelancer/views/guest_call_screen.dart')
+            .readAsStringSync();
+    expect(guest.contains('isTrustedRoomUrl'), isTrue);
+    expect(guest.contains('NavigationDecision.prevent'), isTrue);
+  });
 }

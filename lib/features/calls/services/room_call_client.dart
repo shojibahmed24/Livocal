@@ -26,6 +26,7 @@ class RoomCallClient {
   bool _closed = false;
   bool _muted = false;
   bool _speakerOn = true;
+  int _generation = 0;
   final List<RTCIceCandidate> _pendingCandidates = [];
   Future<void> _signalQueue = Future<void>.value();
 
@@ -35,12 +36,15 @@ class RoomCallClient {
   bool get isSpeakerOn => _speakerOn;
 
   Future<void> start({required String hostToken}) async {
+    final generation = ++_generation;
     _closed = false;
     _signalQueue = Future<void>.value();
     _pendingCandidates.clear();
     _setStatus(RoomCallStatus.connecting);
+    bool stale() => _closed || generation != _generation;
     try {
       await _configureVoiceSession();
+      if (stale()) return;
       try {
         Helper.setSpeakerphoneOn(true);
       } catch (e) {
@@ -51,8 +55,9 @@ class RoomCallClient {
       if (!mic.isGranted) {
         throw Exception('microphone_permission_denied');
       }
+      if (stale()) return;
 
-      _local = await navigator.mediaDevices.getUserMedia({
+      final local = await navigator.mediaDevices.getUserMedia({
         'audio': {
           'echoCancellation': true,
           'noiseSuppression': true,
@@ -61,13 +66,32 @@ class RoomCallClient {
         },
         'video': false,
       });
+      if (stale()) {
+        for (final track in local.getTracks()) {
+          await track.stop();
+        }
+        await local.dispose();
+        return;
+      }
+      _local = local;
 
-      _pc = await createPeerConnection(await _iceConfiguration());
+      final pc = await createPeerConnection(await _iceConfiguration());
+      if (stale()) {
+        await pc.close();
+        await pc.dispose();
+        return;
+      }
+      _pc = pc;
       for (final track in _local!.getTracks()) {
         await _pc!.addTrack(track, _local!);
+        if (stale()) {
+          await _cleanup();
+          return;
+        }
       }
 
       _pc!.onIceCandidate = (candidate) {
+        if (stale()) return;
         _send({
           'type': 'ice',
           'candidate': {
@@ -78,11 +102,12 @@ class RoomCallClient {
         });
       };
       _pc!.onTrack = (event) {
-        if (event.streams.isNotEmpty) {
+        if (!stale() && event.streams.isNotEmpty) {
           _setStatus(RoomCallStatus.connected);
         }
       };
       _pc!.onConnectionState = (state) {
+        if (stale()) return;
         if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
           _setStatus(RoomCallStatus.connected);
         } else if (state ==
@@ -91,8 +116,9 @@ class RoomCallClient {
         }
       };
 
-      await _connectSocket(hostToken);
+      await _connectSocket(hostToken, generation);
     } catch (e, st) {
+      if (stale()) return;
       debugPrint('[RoomCallClient] start failed: $e\n$st');
       await _cleanup();
       _setStatus(RoomCallStatus.failed);
@@ -154,19 +180,25 @@ class RoomCallClient {
     };
   }
 
-  Future<void> _connectSocket(String hostToken) async {
+  Future<void> _connectSocket(String hostToken, int generation) async {
     final uri = Uri.parse(AppConfig.relayWsBaseUrl).replace(
       path: '/ws/room',
       queryParameters: {'token': hostToken},
     );
     final socket = await WebSocket.connect(uri.toString());
+    if (_closed || generation != _generation) {
+      await socket.close();
+      return;
+    }
     _ws = socket;
     _setStatus(RoomCallStatus.waiting);
 
     socket.listen(
       (data) {
+        if (_closed || generation != _generation) return;
         _signalQueue = _signalQueue.then((_) async {
           try {
+            if (_closed || generation != _generation) return;
             await _handleMessage(data);
           } catch (e, st) {
             debugPrint('[RoomCallClient] signal handling error: $e\n$st');
@@ -174,16 +206,21 @@ class RoomCallClient {
         });
       },
       onDone: () {
-        if (!_closed) _setStatus(RoomCallStatus.ended);
+        if (!_closed && generation == _generation) {
+          _setStatus(RoomCallStatus.ended);
+        }
       },
       onError: (Object error) {
         debugPrint('[RoomCallClient] socket error: $error');
-        if (!_closed) _setStatus(RoomCallStatus.failed);
+        if (!_closed && generation == _generation) {
+          _setStatus(RoomCallStatus.failed);
+        }
       },
     );
   }
 
   Future<void> _handleMessage(dynamic data) async {
+    if (_closed) return;
     final pc = _pc;
     if (pc == null) return;
     late final Map<String, dynamic> message;
@@ -299,6 +336,7 @@ class RoomCallClient {
   Future<void> end() async {
     if (_closed) return;
     _closed = true;
+    _generation++;
     await _cleanup();
     _setStatus(RoomCallStatus.ended);
   }
@@ -338,6 +376,8 @@ class RoomCallClient {
   }
 
   Future<void> dispose() async {
+    _closed = true;
+    _generation++;
     await _cleanup();
     await _statusController.close();
   }

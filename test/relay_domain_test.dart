@@ -29,21 +29,21 @@ void main() {
       expect(AppConfig.usingCustomDomain, isTrue);
     });
 
-    test('unhealthy domain falls back to the render host', () async {
+    test('unhealthy domain stays on the pinned primary host', () async {
       await AppConfig.resolveRelay(
         client: MockClient((_) async => http.Response('not found', 404)),
       );
 
-      expect(AppConfig.relayHttpBaseUrl, AppConfig.fallbackRelayUrl);
-      expect(AppConfig.relayWsBaseUrl, 'wss://livocal-relay.onrender.com');
-      expect(AppConfig.usingCustomDomain, isFalse);
+      expect(AppConfig.relayHttpBaseUrl, AppConfig.primaryRelayUrl);
+      expect(AppConfig.relayWsBaseUrl, 'wss://livocal.app');
+      expect(AppConfig.usingCustomDomain, isTrue);
     });
 
-    test('dns failure falls back to the render host', () async {
+    test('dns failure stays on the pinned primary host', () async {
       await AppConfig.resolveRelay(
         client: MockClient((_) async => throw http.ClientException('dns')),
       );
-      expect(AppConfig.relayHttpBaseUrl, AppConfig.fallbackRelayUrl);
+      expect(AppConfig.relayHttpBaseUrl, AppConfig.primaryRelayUrl);
     });
 
     test('cold start timeout keeps the custom domain', () async {

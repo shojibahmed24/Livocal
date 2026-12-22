@@ -9,6 +9,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'package:livocal/shared/constants/app_config.dart';
+import 'package:livocal/shared/security/media_url_guard.dart';
 
 /// In-app host for the browser guest room.
 ///
@@ -97,15 +98,30 @@ class _GuestCallScreenState extends State<GuestCallScreen> {
         guestUrl = (map['guestUrl'] ?? '').toString();
       }
       if (hostUrl.isEmpty) throw Exception('no host url');
+      if (!MediaUrlGuard.isTrustedRoomUrl(hostUrl)) {
+        throw Exception('untrusted_room_url');
+      }
 
       final controller = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setBackgroundColor(const Color(0xFF04070D));
+        ..setBackgroundColor(const Color(0xFF04070D))
+        ..setNavigationDelegate(
+          NavigationDelegate(
+            onNavigationRequest: (request) {
+              return MediaUrlGuard.isTrustedRoomUrl(request.url)
+                  ? NavigationDecision.navigate
+                  : NavigationDecision.prevent;
+            },
+          ),
+        );
 
       if (controller.platform is AndroidWebViewController) {
         await (controller.platform as AndroidWebViewController)
             .setOnPlatformPermissionRequest((request) async {
-          request.grant();
+          // Only the validated room page can request microphone permission.
+          if (MediaUrlGuard.isTrustedRoomUrl(hostUrl)) {
+            request.grant();
+          }
         });
       }
       await controller.loadRequest(Uri.parse(hostUrl));

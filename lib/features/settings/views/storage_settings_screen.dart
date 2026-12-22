@@ -114,9 +114,12 @@ class _StorageSettingsScreenState extends ConsumerState<StorageSettingsScreen> {
   Future<void> _clearCache() async {
     try {
       final tempDir = await getTemporaryDirectory();
+      final docsDir = await getApplicationDocumentsDirectory();
+      final mediaDir = Directory('${docsDir.path}/media');
       int freed = 0;
-      if (await tempDir.exists()) {
-        final entities = tempDir.listSync(recursive: true, followLinks: false);
+      for (final dir in [tempDir, mediaDir]) {
+        if (!await dir.exists()) continue;
+        final entities = dir.listSync(recursive: true, followLinks: false);
         for (final entity in entities) {
           if (entity is File) {
             try {
@@ -124,7 +127,7 @@ class _StorageSettingsScreenState extends ConsumerState<StorageSettingsScreen> {
               entity.deleteSync();
               freed += len;
             } catch (e) {
-              debugPrint('[StorageSettings] Temp file deletion error: $e');
+              debugPrint('[StorageSettings] Cache file deletion error: $e');
             }
           }
         }
@@ -145,7 +148,7 @@ class _StorageSettingsScreenState extends ConsumerState<StorageSettingsScreen> {
       if (mounted) {
         showSnackBar(
           context: context,
-          content: '${AppStrings.tr(ref, 'failedToClearCache')}: $e',
+          content: AppStrings.tr(ref, 'failedToClearCache'),
           type: SnacBarType.error,
         );
       }

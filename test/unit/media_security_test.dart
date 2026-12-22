@@ -79,6 +79,31 @@ void main() {
         isFalse,
       );
     });
+
+    test('room WebView only allows trusted relay room/join pages', () {
+      expect(
+        MediaUrlGuard.isTrustedRoomUrl(
+          'https://livocal.app/room/demo?t=signed',
+        ),
+        isTrue,
+      );
+      expect(
+        MediaUrlGuard.isTrustedRoomUrl(
+          'https://livocal.app/join/signed-token',
+        ),
+        isTrue,
+      );
+      for (final bad in [
+        'https://evil.example/room/demo?t=x',
+        'https://livocal.app.evil.example/room/demo?t=x',
+        'https://livocal.app/room/demo?next=https://evil.example',
+        'http://livocal.app/room/demo?t=x',
+        'https://livocal.app/admin',
+        'javascript:alert(1)',
+      ]) {
+        expect(MediaUrlGuard.isTrustedRoomUrl(bad), isFalse, reason: bad);
+      }
+    });
   });
 
   group('DeviceStorage.sanitizeMediaFileName', () {
