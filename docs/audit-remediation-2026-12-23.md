@@ -1,0 +1,54 @@
+# Full Audit Remediation Status — 2026-12-23
+
+Branch: `fix/full-audit-remediation` (not pushed, not merged, not deployed).
+
+## Code fixes landed on this branch
+
+| Area | Audit items | Commits |
+| --- | --- | --- |
+| Web hardening | C3/W1/W2, W3–W7, W9–W23, B22/B23/B25/B27 | `828be1f`, `a5df20c` |
+| Billing integrity | C2/B1, B9, B22 | `3265c46`, `1788705` |
+| Auth/data/media | C1/A1, H2–H10, R1–R24, B11–B21/B24/B28 | `e6ce027`, `d4de48b`, `1788705` |
+| Flutter P0 | H11–H17/A2–A8 | `88a4fa4` |
+| Flutter P1/P2 | A10–A25, call races/CallKit, QR, WebView, cache, FCM, localization | `c8efa86`, `9667a0d` |
+| Supply chain/release | S1–S3, S6, S8, S11–S16, MPL notice | `a80aa70` |
+
+Key changes include CSP/nonce enforcement and externalized JS, server-owned
+media deletion checks, transactional free-trial device/phone binding, strict
+USDT verification, App Check guards and client headers, hardened Firestore and
+Storage rules with TTL indexes, secure room-token storage, app-lock/status
+privacy fixes, disappearing-message purge, App Links/AASA/iOS privacy manifest,
+Node 22/CI audit gates, scrubbed PII fixtures, and release/ops docs aligned with
+the current relay.
+
+## Verification run (local working tree)
+
+- Backend: `node --check server.js` and all non-emulator `scripts/test_*.js`
+  suites pass.
+- Emulator: Firestore rules, call-end, and HTTP billing suites pass against the
+  local emulator (alternate ports used where the default port was occupied).
+- Flutter: `flutter analyze --no-fatal-infos` reports no errors/warnings (only
+  existing info lints), `flutter test` passes 326 tests (1 skipped).
+- Android: `flutter build apk --debug` succeeds (`0.2.1+45`, 2026-12-23); merged
+  manifest has no `AD_ID`/`ACCESS_ADSERVICES_*` permissions.
+- Debug APK copied for device testing to
+  `C:\Users\rajsh\Desktop\Livocal-APKs\Livocal-v45-debug-2026-12-23.apk`.
+
+## Still owner/live-verification work (not claimable as done)
+
+- Rotate/re-enroll admin TOTP if the deleted local QR was ever used; rotate or
+  revoke any stale Azure key outside the repo; review production payment/admin
+  logs and legacy PII cleanup (`phone`, `buyers`, `phone_index`, call summaries).
+- Configure Render/Cloudflare secrets (`APP_CHECK_ENFORCE`, TURN, provider keys,
+  `RULES_DEPLOY_SECRET`, `ANDROID_CERT_SHA256`), verify 429 limits, complete a
+  Firestore backup and restore drill, and confirm live provider probes.
+- Register Play Integrity/App Check release tokens, configure Play signing and
+  App Links release SHA-256, then run two-device smoke tests (including guest
+  browser call, background ring/CallKit, and logcat).
+- GitHub governance: protect `main`, require reviews/checks, pin remaining
+  mutable action tags by SHA, and resolve Dependabot PRs.
+- Dependency migration: major Flutter/Firebase/WebRTC upgrades and iOS/macOS
+  validation are intentionally staged separately from this security pass
+  (`phone_number` was removed; `ios/Podfile.lock` must be regenerated on macOS
+  with `pod install`). Certificate pin renewal before `2027-03-31` remains on
+  the release calendar.
