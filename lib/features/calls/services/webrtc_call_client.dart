@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:http/http.dart' as http;
 import 'gemini_live_translator.dart';
+import 'package:livocal/shared/services/app_check_service.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/utils/network_tracker.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
@@ -121,9 +122,9 @@ class WebRtcCallClient {
       final idToken = await GeminiLiveTranslator.getAuthToken();
       final res = await http.get(
         Uri.parse(AppConfig.iceServersUrl),
-        headers: {
+        headers: await AppCheckService.withAppCheck({
           if (idToken != null) 'Authorization': 'Bearer $idToken',
-        },
+        }),
       ).timeout(const Duration(seconds: 3));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);

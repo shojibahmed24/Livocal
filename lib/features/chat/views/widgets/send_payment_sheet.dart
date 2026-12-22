@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import 'package:livocal/features/calls/services/gemini_live_translator.dart';
 import 'package:livocal/features/calls/views/widgets/minute_recharge_sheet.dart';
 import 'package:livocal/shared/constants/app_config.dart';
+import 'package:livocal/shared/services/app_check_service.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/models/user_wallet.dart';
 import 'package:livocal/shared/repositories/wallet_repository.dart';
@@ -140,9 +141,9 @@ class _SendPaymentSheetContentState
           '${AppConfig.walletRecipientPaymentSettingsUrl}?recipientId=$otherId');
       final res = await http.get(
         url,
-        headers: {
+        headers: await AppCheckService.withAppCheck({
           if (idToken != null) 'Authorization': 'Bearer $idToken',
-        },
+        }),
       ).timeout(const Duration(seconds: 4));
 
       if (res.statusCode == 200) {

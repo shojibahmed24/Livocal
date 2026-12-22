@@ -19,6 +19,7 @@ import '../../features/calls/services/ringtone_manager.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 import 'package:livocal/shared/constants/app_config.dart';
+import 'package:livocal/shared/services/app_check_service.dart';
 import '../../firebase_options.dart';
 
 final pushNotificationsRepoProvider = Provider(
@@ -110,10 +111,10 @@ class PushNotificationsRepo {
   Future<void> sendPushNotification(Message message) async {
     final String url = AppConfig.chatNotifyMessageUrl;
     final idToken = await GeminiLiveTranslator.getAuthToken();
-    final Map<String, String> headers = {
+    final Map<String, String> headers = await AppCheckService.withAppCheck({
       "Content-Type": "application/json",
       if (idToken != null) "Authorization": "Bearer $idToken",
-    };
+    });
 
     String messageContent = message.content;
     if (message.attachment != null) {
@@ -161,10 +162,10 @@ class PushNotificationsRepo {
     try {
       await post(
         Uri.parse(url),
-        headers: {
+        headers: await AppCheckService.withAppCheck({
           'Content-Type': 'application/json',
           if (idToken != null) 'Authorization': 'Bearer $idToken',
-        },
+        }),
         body: jsonEncode({
           'receiverId': receiverId,
           'messageId': messageId,

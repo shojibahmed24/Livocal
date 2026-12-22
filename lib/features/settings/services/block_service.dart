@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
+import 'package:livocal/shared/services/app_check_service.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 
 class BlockedContactInfo {
@@ -154,10 +155,10 @@ class BlockService {
         final matchUrl = AppConfig.matchContactsUrl;
         final response = await http.post(
           Uri.parse(matchUrl),
-          headers: {
+          headers: await AppCheckService.withAppCheck({
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $idToken',
-          },
+          }),
           body: jsonEncode({
             'phoneNumbers': candidates.toList(),
           }),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:livocal/features/calls/services/gemini_live_translator.dart';
 import 'package:livocal/shared/constants/app_config.dart';
+import 'package:livocal/shared/services/app_check_service.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
@@ -125,10 +126,10 @@ class _PaymentSettingsScreenState extends ConsumerState<PaymentSettingsScreen> {
       final res = await http
           .post(
             url,
-            headers: {
+            headers: await AppCheckService.withAppCheck({
               'Content-Type': 'application/json',
               if (idToken != null) 'Authorization': 'Bearer $idToken',
-            },
+            }),
             body: jsonEncode({
               'binancePayId': binancePay,
               'cryptoUsdtTrc20': trc20,

@@ -63,6 +63,13 @@ import {
   deleteSupabasePrefix,
 } from './services/media_cleanup.js';
 import {
+  isMediaOwnedByUid,
+  recordMediaAsset,
+} from './services/media_ownership.js';
+import { purgeAccountRecords } from './services/account_cleanup.js';
+import { canReviewCompletedCall } from './services/review_eligibility.js';
+import { isAppCheckProtectedPath } from './services/app_check_gate.js';
+import {
   cleanupExpiredOtps,
   consumeOtp,
   normalizePhone,
@@ -190,6 +197,12 @@ import {
 import { verifyPlayPurchase } from './services/billing/verify.js';
 import { finalizeCallBilling } from './services/billing/reconcile_call.js';
 import { minutesDueForSession } from './services/billing/metering.js';
+import { ensureWalletWithTrial } from './services/billing/trial.js';
+import {
+  DEFAULT_MIN_BSC_CONFIRMATIONS,
+  verifyBep20UsdtReceipt,
+  verifyTronUsdtTransaction,
+} from './services/billing/onchain.js';
 import {
   normalizeProviderId,
   providerMinuteCostUsd,
@@ -1545,6 +1558,12 @@ const APP_CHECK_PROTECTED_PATHS = new Set([
   '/api/account/2fa/setup',
   '/api/account/2fa/enable',
   '/api/account/2fa/disable',
+  '/api/account/delete',
+  '/api/auth/2fa/verify',
+  '/api/notify/chat-message',
+  '/api/notify/delete-message',
+  '/api/webrtc/ice-servers',
+  '/api/turn-credentials',
 ]);
 
 async function verifyAppCheckToken(rawToken) {
@@ -1561,7 +1580,7 @@ async function verifyAppCheckToken(rawToken) {
 
 app.use(async (req, res, next) => {
   if (!APP_CHECK_ENFORCE) return next();
-  if (!APP_CHECK_PROTECTED_PATHS.has(req.path)) return next();
+  if (!isAppCheckProtectedPath(req.path, APP_CHECK_PROTECTED_PATHS)) return next();
   const result = await verifyAppCheckToken(req.headers['x-firebase-appcheck']);
   if (result.ok) return next();
   console.warn(`[AppCheck] Rejected ${req.method} ${req.path}: ${result.reason}`);
@@ -4371,24 +4390,16 @@ async function listBuyerBookings(uid) {
 }
 
 async function claimBuyerBookings(profile) {
-  if (!profile?.phoneHash && !profile?.email) return 0;
+  // Only OTP-verified phone identity may claim guest bookings. Email is
+  // user-editable contact text and must never authorise booking access.
+  if (!profile?.phoneHash) return 0;
   const docsById = new Map();
-  if (profile.phoneHash) {
-    const snap = await firestoreDb
-      .collection('bookings')
-      .where('buyerPhoneHash', '==', profile.phoneHash)
-      .limit(50)
-      .get();
-    snap.docs.forEach((doc) => docsById.set(doc.id, doc));
-  }
-  if (profile.email) {
-    const snap = await firestoreDb
-      .collection('bookings')
-      .where('guestEmail', '==', String(profile.email).toLowerCase())
-      .limit(50)
-      .get();
-    snap.docs.forEach((doc) => docsById.set(doc.id, doc));
-  }
+  const snap = await firestoreDb
+    .collection('bookings')
+    .where('buyerPhoneHash', '==', profile.phoneHash)
+    .limit(50)
+    .get();
+  snap.docs.forEach((doc) => docsById.set(doc.id, doc));
   const batch = firestoreDb.batch();
   let claimed = 0;
   docsById.forEach((doc) => {
@@ -6667,25 +6678,30 @@ app.post(
         return res.status(404).json({ error: 'Recipient user not found' });
       }
 
-      // Remove the media bytes too. Only the sender's own attachment may be
-      // deleted; a recipient cannot use this route to erase someone else's file.
+      const msgSnap = await firestoreDb
+        .collection('chats')
+        .doc(receiverId)
+        .collection('messages')
+        .doc(messageId)
+        .get();
+      if (!msgSnap.exists) {
+        return res.status(404).json({ error: 'message_not_found' });
+      }
+      const msg = msgSnap.data() || {};
+      const senderId = String(msg.senderId || '');
+      if (!senderId || senderId !== String(callerUid)) {
+        return res.status(403).json({ error: 'forbidden' });
+      }
       try {
-        const msgSnap = await firestoreDb
-          .collection('chats')
-          .doc(receiverId)
-          .collection('messages')
-          .doc(messageId)
-          .get();
-        const msg = msgSnap.data();
-        const url = String(msg?.attachment?.url || '');
-        const ownedByCaller = String(msg?.senderId || '') === String(callerUid);
-        const privatePath = '/api/files/private/';
-        const allowed =
+        const url = String(msg.attachment?.url || '');
+        if (
           url &&
-          ownedByCaller &&
-          (!url.includes(privatePath) ||
-            url.includes(`${privatePath}chat/${callerUid}/`));
-        if (allowed) {
+          (await isMediaOwnedByUid({
+            firestore: firestoreDb,
+            uid: callerUid,
+            url,
+          }))
+        ) {
           await deleteMediaUrl(url);
         }
       } catch (mediaErr) {
@@ -6772,74 +6788,45 @@ app.get(['/api/webrtc/ice-servers', '/api/turn-credentials'], authenticateReques
 // SaaS Freelancer Wallet & Trial Management
 // ==========================================
 
-// Initializes user wallet with 14-day 20-min trial if device is clean, or returns existing wallet
-app.post('/api/wallet/init-or-get', authenticateRequest, async (req, res) => {
-  const userId = req.user.uid;
-  const { deviceId, phone } = req.body || {};
+const walletInitLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'RATE_LIMIT',
+    message: 'Too many wallet initialization requests. Try again later.',
+  },
+});
 
+// Initializes user wallet atomically with a one-time device/phone trial.
+app.post('/api/wallet/init-or-get', walletInitLimiter, authenticateRequest, async (req, res) => {
+  const userId = req.user?.uid;
+  if (!userId) return res.status(401).json({ error: 'Unauthorized' });
   if (!firestoreDb) {
     return res.status(503).json({ error: 'Firestore database service is currently unavailable' });
   }
 
+  const verifiedPhone = String(req.user?.phone_number || '').trim();
+  const normalizedPhone = verifiedPhone
+    ? normalizeBuyerPhone(verifiedPhone)
+    : '';
+  const phoneKey = normalizedPhone ? hashPhone(normalizedPhone) : '';
+
   try {
-    const walletDocRef = firestoreDb.collection('users').doc(userId).collection('wallet').doc('current');
-    const walletSnap = await walletDocRef.get();
-
-    if (walletSnap.exists) {
-      return res.json({ success: true, wallet: walletSnap.data() });
+    const result = await ensureWalletWithTrial({
+      firestore: firestoreDb,
+      userId,
+      deviceId: req.body?.deviceId,
+      verifiedPhone,
+      phoneKey,
+    });
+    if (result.created) {
+      console.log(
+        `[SaaS Billing] Initialized wallet for uid ${userId}: grantTrial=${Boolean(result.grantTrial)}, trialMinutes=${result.wallet.trialMinutes}`
+      );
     }
-
-    // New wallet required: Check hardware device fingerprint to prevent trial fraud
-    const cleanDeviceId = (deviceId && typeof deviceId === 'string') ? deviceId.trim() : null;
-
-    // Strict Fail-Closed Security (C3): deviceId is strictly required to grant free trial.
-    // If deviceId is omitted, null, empty, or too short, trial is DENIED (grantTrial = false).
-    let grantTrial = false;
-
-    if (!cleanDeviceId || cleanDeviceId.length < 8) {
-      console.warn(`[SaaS Billing] Security Alert: User ${userId} requested wallet init without valid deviceId ("${deviceId}"). Denying trial minutes (fail-closed).`);
-      grantTrial = false;
-    } else {
-      const fingerprintRef = firestoreDb.collection('device_fingerprints').doc(cleanDeviceId);
-      const fingerprintSnap = await fingerprintRef.get();
-
-      if (fingerprintSnap.exists) {
-        // Device has already claimed trial on this or another phone number
-        grantTrial = false;
-        console.log(`[SaaS Billing] Device ${cleanDeviceId} already claimed trial. Denying trial minutes for uid ${userId}.`);
-      } else {
-        // Fresh physical device: Grant trial and persist hardware fingerprint
-        grantTrial = true;
-        await fingerprintRef.set({
-          firstUid: userId,
-          firstPhone: phone || req.user.phone_number || '',
-          trialGrantedAt: new Date().toISOString(),
-          isBlacklisted: false,
-        });
-      }
-    }
-
-    const now = new Date();
-    const trialDays = 14;
-    const trialMinutes = grantTrial ? 20 : 0;
-    const expiresAt = new Date(now.getTime() + (grantTrial ? trialDays * 86400000 : 0));
-
-    const newWallet = {
-      balanceMinutes: 0,
-      trialMinutes,
-      trialActive: grantTrial,
-      trialExpiresAt: expiresAt.toISOString(),
-      totalMinutesUsed: 0,
-      totalMinutesPurchased: 0,
-      currency: 'BDT',
-      createdAt: now.toISOString(),
-      updatedAt: now.toISOString(),
-    };
-
-    await walletDocRef.set(newWallet);
-    console.log(`[SaaS Billing] Initialized wallet for uid ${userId}: grantTrial=${grantTrial}, trialMinutes=${trialMinutes}`);
-
-    return res.json({ success: true, wallet: newWallet });
+    return res.json({ success: true, wallet: result.wallet });
   } catch (err) {
     console.error('[SaaS Billing] Error initializing wallet:', err.message);
     return res.status(500).json({ error: 'Failed to initialize wallet', message: err.message });
@@ -9215,14 +9202,22 @@ app.post('/api/admin/verify-onchain', authenticateAdmin, async (req, res) => {
       if (!expectedDeposit) {
         return res.status(400).json({ verified: false, error: 'Tron (TRC-20) deposit address is not configured on the server.' });
       }
+      const hashHex = cleanHash.replace(/^0x/, '');
+      if (!/^[a-fA-F0-9]{64}$/.test(hashHex)) {
+        return res.status(400).json({ verified: false, error: 'Invalid Tron transaction hash.' });
+      }
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 6000);
-      const url = `https://apilist.tronscanapi.com/api/transaction-info?hash=${cleanHash.replace(/^0x/, '')}`;
-      const response = await fetch(url, { signal: controller.signal });
-      clearTimeout(timeout);
+      const url = `https://apilist.tronscanapi.com/api/transaction-info?hash=${hashHex}`;
+      let response;
+      try {
+        response = await fetch(url, { signal: controller.signal });
+      } finally {
+        clearTimeout(timeout);
+      }
 
       if (!response.ok) {
-        return res.json({ verified: false, error: `Tronscan returned HTTP ${response.status}`, explorerUrl: `https://tronscan.org/#/transaction/${cleanHash}` });
+        return res.json({ verified: false, error: `Tronscan returned HTTP ${response.status}`, explorerUrl: `https://tronscan.org/#/transaction/${hashHex}` });
       }
 
       const data = await response.json();
@@ -9230,53 +9225,17 @@ app.post('/api/admin/verify-onchain', authenticateAdmin, async (req, res) => {
         return res.json({
           verified: false,
           error: 'Transaction not found on Tron blockchain. Either pending confirmation or invalid TxHash.',
-          explorerUrl: `https://tronscan.org/#/transaction/${cleanHash}`,
+          explorerUrl: `https://tronscan.org/#/transaction/${hashHex}`,
         });
       }
 
-      const isSuccess = data.contractRet === 'SUCCESS';
-      const confirmed = !!data.confirmed;
-
-      // Look for TRC20 transfer info
-      let transferFound = false;
-      let transferredAmount = 0;
-      let toRecipient = '';
-      let fromSender = '';
-
-      if (Array.isArray(data.trc20TransferInfo)) {
-        for (const t of data.trc20TransferInfo) {
-          if (t.symbol === 'USDT' || t.to_address === expectedDeposit) {
-            transferFound = true;
-            toRecipient = t.to_address;
-            fromSender = t.from_address;
-            const decimals = Number(t.decimals) || 6;
-            transferredAmount = Number(t.amount_str) / Math.pow(10, decimals);
-            break;
-          }
-        }
-      }
-
-      const recipientMatches = toRecipient.toLowerCase() === expectedDeposit.toLowerCase();
-      const amountMatches = expectedAmount ? Math.abs(transferredAmount - Number(expectedAmount)) < 0.1 : true;
-      const isFullyVerified = isSuccess && recipientMatches && amountMatches;
-
-      return res.json({
-        verified: isFullyVerified,
-        status: isSuccess ? 'SUCCESS' : 'FAILED',
-        confirmed,
-        details: {
-          hash: data.hash,
-          from: fromSender || data.ownerAddress || '-',
-          to: toRecipient || '-',
-          expectedRecipient: expectedDeposit,
-          recipientMatches,
-          amountTransferred: transferredAmount,
-          expectedAmount: expectedAmount || 0,
-          amountMatches,
-          timestamp: data.timestamp ? new Date(data.timestamp).toISOString() : null,
-          explorerUrl: `https://tronscan.org/#/transaction/${data.hash}`,
-        },
-      });
+      return res.json(
+        verifyTronUsdtTransaction({
+          data,
+          expectedDeposit,
+          expectedAmount,
+        })
+      );
     } else if (paymentMethod === 'Crypto_USDT_BEP20') {
       const gateways = await getDepositGateways();
       const expectedDeposit = targetAddress || gateways.bep20Addr;
@@ -9284,24 +9243,40 @@ app.post('/api/admin/verify-onchain', authenticateAdmin, async (req, res) => {
         return res.status(400).json({ verified: false, error: 'BSC (BEP-20) deposit address is not configured on the server.' });
       }
       const hashFormatted = cleanHash.startsWith('0x') ? cleanHash : `0x${cleanHash}`;
+      if (!/^0x[a-fA-F0-9]{64}$/.test(hashFormatted)) {
+        return res.status(400).json({ verified: false, error: 'Invalid BSC transaction hash.' });
+      }
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 6000);
       const rpcUrl = 'https://bsc-dataseed.binance.org';
-      const response = await fetch(rpcUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'eth_getTransactionReceipt',
-          params: [hashFormatted],
-        }),
-        signal: controller.signal,
-      });
-      clearTimeout(timeout);
+      const rpcCall = async (method, params, id) => {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 6000);
+        try {
+          const response = await fetch(rpcUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id,
+              method,
+              params,
+            }),
+            signal: controller.signal,
+          });
+          if (!response.ok) {
+            throw new Error(`BSC RPC returned HTTP ${response.status}`);
+          }
+          return await response.json();
+        } finally {
+          clearTimeout(timeout);
+        }
+      };
 
-      const rpcResult = await response.json();
+      const rpcResult = await rpcCall(
+        'eth_getTransactionReceipt',
+        [hashFormatted],
+        1
+      );
       const receipt = rpcResult?.result;
 
       if (!receipt) {
@@ -9312,66 +9287,27 @@ app.post('/api/admin/verify-onchain', authenticateAdmin, async (req, res) => {
         });
       }
 
-      const isSuccess = receipt.status === '0x1';
-      const cleanExpectedDeposit = expectedDeposit.toLowerCase().replace(/^0x/, '');
-      const paddedRecipient = '0x' + cleanExpectedDeposit.padStart(64, '0');
-      // Standard ERC20/BEP20 Transfer(address,address,uint256) event signature
-      const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
-
-      let transferFound = false;
-      let transferredAmount = 0;
-      let fromAddress = receipt.from;
-      let toAddress = '';
-
-      if (Array.isArray(receipt.logs)) {
-        for (const log of receipt.logs) {
-          if (log.topics && log.topics[0] && log.topics[0].toLowerCase() === TRANSFER_TOPIC) {
-            const logRecipient = (log.topics[2] || '').toLowerCase();
-            if (logRecipient === paddedRecipient.toLowerCase() || logRecipient.endsWith(cleanExpectedDeposit.toLowerCase())) {
-              transferFound = true;
-              toAddress = '0x' + logRecipient.slice(26);
-              if (log.topics[1]) {
-                fromAddress = '0x' + log.topics[1].slice(26);
-              }
-              try {
-                // BSC USDT (BSC-USD) uses 18 decimals
-                const rawVal = BigInt(log.data);
-                transferredAmount = Number(rawVal) / 1e18;
-              } catch (_) {
-                transferredAmount = parseInt(log.data, 16) / 1e18;
-              }
-              break;
-            }
-          }
-        }
-      }
-
-      // Fallback: direct contract or native transaction recipient match
-      if (!transferFound && receipt.to && receipt.to.toLowerCase() === expectedDeposit.toLowerCase()) {
-        transferFound = true;
-        toAddress = receipt.to;
-      }
-
-      const recipientMatches = transferFound && toAddress.toLowerCase() === expectedDeposit.toLowerCase();
-      const amountMatches = expectedAmount ? Math.abs(transferredAmount - Number(expectedAmount)) < 0.1 : true;
-      const isFullyVerified = isSuccess && recipientMatches && amountMatches;
-
-      return res.json({
-        verified: isFullyVerified,
-        status: isSuccess ? 'SUCCESS' : 'REVERTED',
-        details: {
-          hash: receipt.transactionHash,
-          blockNumber: parseInt(receipt.blockNumber, 16),
-          from: fromAddress || receipt.from,
-          to: toAddress || receipt.to || '-',
-          expectedRecipient: expectedDeposit,
-          recipientMatches,
-          amountTransferred: transferredAmount,
-          expectedAmount: expectedAmount || 0,
-          amountMatches,
+      let latestBlockHex = '0x0';
+      try {
+        const blockResult = await rpcCall('eth_blockNumber', [], 2);
+        latestBlockHex = blockResult?.result || '0x0';
+      } catch (blockErr) {
+        return res.json({
+          verified: false,
+          error: 'Could not verify BNB Smart Chain confirmations. Try again shortly.',
           explorerUrl: `https://bscscan.com/tx/${receipt.transactionHash}`,
-        },
-      });
+        });
+      }
+
+      return res.json(
+        verifyBep20UsdtReceipt({
+          receipt,
+          latestBlockNumber: latestBlockHex,
+          expectedDeposit,
+          expectedAmount,
+          minConfirmations: DEFAULT_MIN_BSC_CONFIRMATIONS,
+        })
+      );
     } else {
       return res.status(400).json({ error: 'On-chain verification only applies to Crypto_USDT_TRC20 or Crypto_USDT_BEP20' });
     }
@@ -9823,8 +9759,20 @@ async function purgeExpiredMessagesCore() {
       const purgedIds = [];
       for (const mDoc of msgsSnap.docs) {
         try {
-          const url = String(mDoc.data()?.attachment?.url || '');
-          if (url) await deleteMediaUrl(url);
+          const msgData = mDoc.data() || {};
+          const senderUid = String(msgData.senderId || '');
+          const url = String(msgData.attachment?.url || '');
+          if (
+            url &&
+            senderUid &&
+            (await isMediaOwnedByUid({
+              firestore: firestoreDb,
+              uid: senderUid,
+              url,
+            }))
+          ) {
+            await deleteMediaUrl(url);
+          }
         } catch (mediaErr) {
           console.warn(
             `[DisappearingMessages] media cleanup ${mDoc.id}:`,
@@ -9884,9 +9832,21 @@ async function purgeExpiredStatusesCore() {
       .limit(200)
       .get();
     for (const doc of snap.docs) {
-      const mediaUrl = doc.data()?.mediaUrl;
+      const statusData = doc.data() || {};
+      const ownerUid = String(statusData.userId || '');
+      const mediaUrl = statusData.mediaUrl;
       try {
-        if (mediaUrl) await deleteMediaUrl(mediaUrl);
+        if (
+          mediaUrl &&
+          ownerUid &&
+          (await isMediaOwnedByUid({
+            firestore: firestoreDb,
+            uid: ownerUid,
+            url: mediaUrl,
+          }))
+        ) {
+          await deleteMediaUrl(mediaUrl);
+        }
         await doc.ref.delete();
         deleted++;
       } catch (err) {
@@ -11282,6 +11242,8 @@ app.post(
     limit: '6mb',
   }),
   async (req, res) => {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'unauthorized' });
     if (!CLOUDINARY_READY) {
       return res.status(503).json({ error: 'storage_not_configured' });
     }
@@ -11326,6 +11288,12 @@ app.post(
         );
         return res.status(502).json({ error: 'upload_failed' });
       }
+      await recordMediaAsset({
+        firestore: firestoreDb,
+        uid,
+        url: data.secure_url,
+        kind: folder,
+      });
       return res.json({
         ok: true,
         url: data.secure_url,
@@ -11349,6 +11317,8 @@ app.post(
   uploadQuotaGuard,
   express.raw({ type: () => true, limit: '25mb' }),
   async (req, res) => {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'unauthorized' });
     if (!CLOUDINARY_READY) {
       return res.status(503).json({ error: 'storage_not_configured' });
     }
@@ -11407,6 +11377,12 @@ app.post(
         );
         return res.status(502).json({ error: 'upload_failed' });
       }
+      await recordMediaAsset({
+        firestore: firestoreDb,
+        uid,
+        url: data.secure_url,
+        kind: folder,
+      });
       return res.json({
         ok: true,
         url: data.secure_url,
@@ -11668,11 +11644,12 @@ app.post(
     if (targetUid === uid) return res.status(400).json({ error: 'invalid_target' });
 
     try {
-      const callSnap = await firestoreDb.collection('calls').doc(callId).get();
-      if (!callSnap.exists) return res.status(403).json({ error: 'forbidden' });
-      const call = callSnap.data() || {};
-      const parties = [String(call.callerId || ''), String(call.calleeId || '')];
-      if (!parties.includes(uid) || !parties.includes(targetUid)) {
+      const summarySnap = await firestoreDb
+        .collection('call_summaries')
+        .doc(callId)
+        .get();
+      const summary = summarySnap.exists ? summarySnap.data() || {} : null;
+      if (!canReviewCompletedCall({ summary, reviewerUid: uid, targetUid })) {
         return res.status(403).json({ error: 'forbidden' });
       }
 
@@ -11728,6 +11705,22 @@ app.post(
  * last (point of no return). If any owned-data step fails we keep the Auth
  * user so the client can safely retry.
  */
+async function filterOwnedMediaUrls(uid, urls) {
+  const owned = [];
+  for (const url of urls) {
+    if (
+      await isMediaOwnedByUid({
+        firestore: firestoreDb,
+        uid,
+        url,
+      })
+    ) {
+      owned.push(url);
+    }
+  }
+  return owned;
+}
+
 app.post(
   '/api/account/delete',
   apiLimiter,
@@ -11854,7 +11847,11 @@ app.post(
     }
 
     try {
-      deleted.cloudinaryAssets += await deleteCloudinaryUrls([...mediaUrls]);
+      const ownedCloudinaryUrls = await filterOwnedMediaUrls(uid, [
+        ...mediaUrls,
+      ]);
+      deleted.cloudinaryAssets +=
+        await deleteCloudinaryUrls(ownedCloudinaryUrls);
     } catch (err) {
       console.error(
         `[AccountDelete] Cloudinary cleanup failed for ${uid}:`,
@@ -11889,9 +11886,14 @@ app.post(
     deleted.storageObjects += await deleteStoragePrefix(`avatars/${uid}.`);
     deleted.storageObjects += await deleteStoragePrefix(`statuses/${uid}/`);
     deleted.storageObjects += await deleteStoragePrefix(`attachments/${uid}/`);
+    // Deprecated legacy root objects are named `${uid}.<ext>`.
     deleted.storageObjects += await deleteStoragePrefix('attachments/', (name) => {
-      const parts = name.split('/');
-      return parts.length >= 4 && parts[2] === uid;
+      const rest = name.slice('attachments/'.length);
+      return !rest.includes('/') && rest.startsWith(`${uid}.`);
+    });
+    deleted.storageObjects += await deleteStoragePrefix('statuses/', (name) => {
+      const rest = name.slice('statuses/'.length);
+      return !rest.includes('/') && rest.startsWith(`${uid}.`);
     });
 
     // 2. Calls (includes transcripts and ICE candidate subcollections).
@@ -12102,6 +12104,16 @@ app.post(
       errors.push('users');
     }
 
+    // 6b. Buyer-side records, indexes, summaries, device fingerprints and
+    //     direct PII in retained financial ledgers.
+    const extraCleanup = await purgeAccountRecords({
+      firestore: firestoreDb,
+      uid,
+      fieldDelete: FieldValue.delete,
+    });
+    errors.push(...extraCleanup.errors);
+    Object.assign(deleted, extraCleanup.counts);
+
     // Financial ledgers (call_billing_records, p2p_transfers, p2p_payments)
     // and abuse reports are retained for accounting/legal obligations.
 
@@ -12171,7 +12183,13 @@ app.use((err, req, res, next) => {
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ noServer: true });
+const LIVE_WS_MAX_PAYLOAD = 256 * 1024;
+const ROOM_WS_MAX_PAYLOAD = 64 * 1024;
+const MAX_WS_BUFFERED_BYTES = 1024 * 1024;
+const wss = new WebSocketServer({
+  noServer: true,
+  maxPayload: LIVE_WS_MAX_PAYLOAD,
+});
 
 /**
  * Wakes the freelancer's phone when a browser buyer joins their guest room.
@@ -12211,7 +12229,10 @@ async function sendRoomIncomingCallPush(room) {
 }
 
 // Browser guest-room signaling (F7.1)
-const roomWss = new WebSocketServer({ noServer: true });
+const roomWss = new WebSocketServer({
+  noServer: true,
+  maxPayload: ROOM_WS_MAX_PAYLOAD,
+});
 attachWsUpgradeRouter(server, {
   '/ws/live-call': wss,
   '/ws/room': roomWss,
@@ -13714,6 +13735,10 @@ wss.on('connection', (clientWs, req) => {
       isOpen: (ws) => ws.readyState === WebSocket.OPEN,
     });
     if (!target) return false;
+    if (target.bufferedAmount > MAX_WS_BUFFERED_BYTES) {
+      console.warn(`[${clientId}] Dropping translation frame: peer backpressure too high.`);
+      return false;
+    }
     try {
       target.send(JSON.stringify(payload));
       return true;

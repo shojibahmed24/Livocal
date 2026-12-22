@@ -16,6 +16,7 @@ import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/repositories/firebase_firestore.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 import 'package:livocal/shared/services/image_upload_service.dart';
+import 'package:livocal/shared/services/app_check_service.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/services/profile_privacy.dart';
@@ -239,10 +240,10 @@ class AuthController {
       final response = await http
           .post(
             Uri.parse(AppConfig.accountDeleteUrl),
-            headers: {
+            headers: await AppCheckService.withAppCheck({
               'Content-Type': 'application/json',
               'Authorization': 'Bearer $idToken',
-            },
+            }),
             body: jsonEncode({
               'confirm': 'DELETE',
               if (currentPassword.isNotEmpty)
