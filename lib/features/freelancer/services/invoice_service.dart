@@ -153,7 +153,11 @@ class InvoiceService {
       await FirebaseFirestore.instance
           .collection('public_invoices')
           .doc(invoice.publicToken)
-          .set(body);
+          .set({
+        ...body,
+        'ownerUid': invoice.ownerUid,
+        'createdAt': DateTime.now().toIso8601String(),
+      });
     } catch (e) {
       debugPrint('[InvoiceService] public snapshot failed: $e');
     }

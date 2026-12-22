@@ -2,31 +2,52 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
-    // 1. Profile Avatars (Max 5MB, Image types only, strictly owner-owned)
+    // 1. Profile Avatars (Max 5MB, image types only, strictly owner-owned)
     match /avatars/{fileName} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null
         && fileName.matches(request.auth.uid + '\\.(jpg|jpeg|png|webp)')
         && request.resource.size > 0
         && request.resource.size <= 5 * 1024 * 1024
         && request.resource.contentType.matches('^image/.*');
+      allow update: if false;
+      allow delete: if request.auth != null
+        && fileName.matches(request.auth.uid + '\\.(jpg|jpeg|png|webp)');
     }
 
     match /userAvatars/{userId}/{fileName} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null
         && request.auth.uid == userId
         && request.resource.size > 0
         && request.resource.size <= 5 * 1024 * 1024
         && request.resource.contentType.matches('^image/.*');
+      allow update: if false;
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // 1b. Public CV documents (PDF only, owner-owned, max 10MB)
+    match /documents/{userId}/{fileName} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+      allow update: if false;
+      allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
     // 2. Chat Attachments & Voice Notes
     // Scoped 1-on-1 Chat Attachments: Strictly restricted to Sender and Receiver
     match /attachments/{senderId}/{receiverId}/{fileName} {
-      allow read: if request.auth != null && (
+      allow get: if request.auth != null && (
         request.auth.uid == senderId || request.auth.uid == receiverId
       );
+      allow list: if false;
       allow create: if request.auth != null && request.auth.uid == senderId
         && request.resource.size > 0
         && request.resource.size <= 25 * 1024 * 1024
@@ -44,28 +65,31 @@ service firebase.storage {
         (resource.metadata != null && resource.metadata.senderId == request.auth.uid) ||
         fileName.matches(request.auth.uid + '.*')
       );
-      allow read: if request.auth != null && (
+      allow get: if request.auth != null && (
         (resource.metadata != null && (
           resource.metadata.senderId == request.auth.uid ||
           resource.metadata.receiverId == request.auth.uid
         )) ||
         fileName.matches(request.auth.uid + '.*')
       );
+      allow list: if false;
     }
 
     // 3. Ephemeral Status Images (Max 10MB, strictly owner-owned & recipient authorized)
     match /statuses/{userId}/{fileName} {
       // Author can always read their status image; authorized recipients can read if in customMetadata.allowedUserIds
-      allow read: if request.auth != null && (
+      allow get: if request.auth != null && (
         request.auth.uid == userId ||
         (resource.metadata != null && resource.metadata.allowedUserIds != null && request.auth.uid in resource.metadata.allowedUserIds.split(','))
       );
+      allow list: if false;
       allow create: if request.auth != null
         && request.auth.uid == userId
         && request.resource.size > 0
         && request.resource.size <= 10 * 1024 * 1024
         && request.resource.contentType.matches('^(image|video).*');
-      allow update, delete: if request.auth != null
+      allow update: if false;
+      allow delete: if request.auth != null
         && request.auth.uid == userId;
     }
 
@@ -76,10 +100,11 @@ service firebase.storage {
         (resource.metadata != null && resource.metadata.authorId == request.auth.uid) ||
         fileName.matches(request.auth.uid + '.*')
       );
-      allow read: if request.auth != null && (
+      allow get: if request.auth != null && (
         (resource.metadata != null && resource.metadata.authorId == request.auth.uid) ||
         fileName.matches(request.auth.uid + '.*')
       );
+      allow list: if false;
     }
   }
 }

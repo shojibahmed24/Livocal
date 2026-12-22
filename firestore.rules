@@ -31,6 +31,107 @@ service cloud.firestore {
       return data.keys().hasAny(['action']) && data.action != null;
     }
 
+    function boundedString(value, maxSize) {
+      return value is string && value.size() <= maxSize;
+    }
+
+    function isValidSlug(slug) {
+      return slug is string
+        && slug.size() >= 3
+        && slug.size() <= 32
+        && slug.matches('^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$');
+    }
+
+    function ownsSlug(slug) {
+      return exists(/databases/$(database)/documents/profiles_slug/$(slug))
+        && get(/databases/$(database)/documents/profiles_slug/$(slug)).data.uid == request.auth.uid;
+    }
+
+    function isPrivateChatMediaUrl(url) {
+      return url is string
+        && url.size() <= 2048
+        && url.matches('^https://livocal\\.app/api/files/private/chat/[A-Za-z0-9_+.-]+/[A-Za-z0-9_+.-]+/[A-Za-z0-9._-]+$');
+    }
+
+    function isAllowedMediaUrl(url, kind) {
+      return url is string
+        && url.size() <= 2048
+        && (
+          url.matches('^https://res\\.cloudinary\\.com/.+/livocal/' + kind + '/.+')
+          || url.matches('^https://firebasestorage\\.googleapis\\.com/.+')
+          || (kind == 'chat' && isPrivateChatMediaUrl(url))
+          || (kind == 'status' && url.matches('^https://livocal\\.app/api/files/private/status/[A-Za-z0-9_+.-]+/[A-Za-z0-9._-]+$'))
+        );
+    }
+
+    function validAttachment(att) {
+      return att == null || (
+        att is map
+        && att.keys().hasOnly([
+          'url', 'fileName', 'fileSize', 'fileExtension', 'type',
+          'uploadStatus', 'autoDownload', 'width', 'height', 'samples'
+        ])
+        && 'url' in att && isAllowedMediaUrl(att.url, 'chat')
+        && 'fileName' in att
+        && att.fileName is string
+        && att.fileName.size() > 0
+        && att.fileName.size() <= 180
+        && (!('autoDownload' in att) || att.autoDownload is bool)
+        && (!('fileSize' in att) || att.fileSize == null || att.fileSize is int || att.fileSize is float)
+        && (!('type' in att) || boundedString(att.type, 32))
+        && (!('uploadStatus' in att) || boundedString(att.uploadStatus, 32))
+      );
+    }
+
+    function validReplyTo(reply) {
+      return reply is map
+        && reply.keys().hasOnly([
+          'messageId', 'senderId', 'senderName', 'snippet', 'attachmentType'
+        ])
+        && (!('messageId' in reply) || boundedString(reply.messageId, 128))
+        && (!('senderId' in reply) || boundedString(reply.senderId, 128))
+        && (!('senderName' in reply) || boundedString(reply.senderName, 120))
+        && (!('snippet' in reply) || boundedString(reply.snippet, 300))
+        && (!('attachmentType' in reply) || boundedString(reply.attachmentType, 32));
+    }
+
+    function validMessageCreate(data, messageId, receiverId) {
+      return data.keys().hasOnly([
+        'id', 'content', 'status', 'senderId', 'receiverId', 'timestamp',
+        'expiresAt', 'disappearingDuration', 'replyTo', 'invoiceId',
+        'attachment', 'isDeleted', 'deletedForEveryone'
+      ])
+        && data.id == messageId
+        && data.senderId == request.auth.uid
+        && data.receiverId == receiverId
+        && data.content is string
+        && data.content.size() <= 10000
+        && data.status in ['PENDING', 'SENT', 'DELIVERED', 'SEEN']
+        && data.timestamp is timestamp
+        && (!('expiresAt' in data) || (
+          data.expiresAt is timestamp
+          && data.expiresAt > request.time
+          && data.expiresAt <= request.time + duration.value(2184, 'h')
+        ))
+        && (!('isDeleted' in data) || data.isDeleted == false)
+        && (!('deletedForEveryone' in data) || data.deletedForEveryone == false)
+        && (!('attachment' in data) || validAttachment(data.attachment))
+        && (!('replyTo' in data) || validReplyTo(data.replyTo))
+        && (!('disappearingDuration' in data) || boundedString(data.disappearingDuration, 32))
+        && (!('invoiceId' in data) || boundedString(data.invoiceId, 128));
+    }
+
+    function validSystemMessageCreate(data, receiverId) {
+      return data.keys().hasOnly(['action', 'targetId', 'update', 'senderId'])
+        && data.action == 'STATUS_UPDATE'
+        && data.update in ['SENT', 'DELIVERED', 'SEEN']
+        && data.senderId == request.auth.uid
+        && data.targetId is string
+        && data.targetId.size() > 0
+        && data.targetId.size() <= 128
+        && exists(/databases/$(database)/documents/chats/$(request.auth.uid)/messages/$(data.targetId));
+    }
+
     // 1. User Profiles & Realtime Presence
     // Public booking requests: the relay creates them; only the host may read
     // or change status (guest data is never writable by clients).
@@ -41,7 +142,14 @@ service cloud.firestore {
         && request.resource.data.hostUid == resource.data.hostUid
         && request.resource.data.guestName == resource.data.guestName
         && request.resource.data.guestContact == resource.data.guestContact
-        && request.resource.data.status in ['pending', 'confirmed', 'cancelled'];
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'startAt', 'endAt', 'rescheduleStatus',
+          'rescheduleResolvedAt', 'rescheduleResolvedBy',
+          'requestedStartAt', 'requestedEndAt', 'rescheduleNote', 'updatedAt'
+        ])
+        && request.resource.data.status in ['pending', 'confirmed', 'cancelled']
+        && (!('rescheduleStatus' in request.resource.data)
+          || request.resource.data.rescheduleStatus in ['pending', 'approved', 'declined', 'withdrawn']);
       allow create, delete: if false;
     }
 
@@ -90,11 +198,23 @@ service cloud.firestore {
         (isAuthenticated() && request.auth.uid == uid);
       allow create: if isAuthenticated() && request.auth.uid == uid &&
         !request.resource.data.keys().hasAny(['phone', 'email', 'phoneNumber']) &&
-        !request.resource.data.keys().hasAny(['ratingAvg', 'ratingCount']);
+        !request.resource.data.keys().hasAny(['ratingAvg', 'ratingCount', 'ratingSum', 'viewCount']) &&
+        (!('displayName' in request.resource.data)
+          || (boundedString(request.resource.data.displayName, 80)
+            && !request.resource.data.displayName.matches('.*[<>].*'))) &&
+        (!('slug' in request.resource.data)
+          || (isValidSlug(request.resource.data.slug) && ownsSlug(request.resource.data.slug)));
       allow update: if isAuthenticated() && request.auth.uid == uid &&
         !request.resource.data.keys().hasAny(['phone', 'email', 'phoneNumber']) &&
         !request.resource.data.diff(resource.data)
-          .affectedKeys().hasAny(['ratingAvg', 'ratingCount']);
+          .affectedKeys().hasAny(['ratingAvg', 'ratingCount', 'ratingSum', 'viewCount']) &&
+        (!('displayName' in request.resource.data)
+          || (boundedString(request.resource.data.displayName, 80)
+            && !request.resource.data.displayName.matches('.*[<>].*'))) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['slug'])
+          || (isValidSlug(request.resource.data.slug) && ownsSlug(request.resource.data.slug))
+        );
       allow delete: if isAuthenticated() && request.auth.uid == uid;
     }
 
@@ -102,10 +222,14 @@ service cloud.firestore {
     match /profiles_slug/{slug} {
       allow read: if true;
       allow create: if isAuthenticated() &&
+        isValidSlug(slug) &&
+        request.resource.data.keys().hasOnly(['uid', 'updatedAt']) &&
         request.resource.data.uid == request.auth.uid;
       allow update: if isAuthenticated() &&
+        isValidSlug(slug) &&
         resource.data.uid == request.auth.uid &&
-        request.resource.data.uid == resource.data.uid;
+        request.resource.data.keys().hasOnly(['uid', 'updatedAt']) &&
+        request.resource.data.uid == request.auth.uid;
       allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
     }
 
@@ -114,9 +238,24 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Server-owned media ownership registry and one-time trial claims.
+    match /media_assets/{assetId} {
+      allow read, write: if false;
+    }
+    match /trial_phones/{phoneKey} {
+      allow read, write: if false;
+    }
+
     match /users/{userId} {
-      // Security: Allow get for individual profile inspection by known ID
-      allow get: if isAuthenticated();
+      // Public profile inspection is allowed only when no legacy sensitive
+      // fields remain on the document; the owner can always read their own.
+      allow get: if isAuthenticated() && (
+        request.auth.uid == userId ||
+        !resource.data.keys().hasAny([
+          'phone', 'phoneNumber', 'email', 'binancePayId',
+          'cryptoUsdtTrc20', 'cryptoUsdtBep20', 'bkashNumber', 'nagadNumber'
+        ])
+      );
       // Anti-enumeration defense: Disallow collection listing entirely to prevent userbase crawling & scraping.
       // Targeted phone lookups and contact discovery MUST go through authenticated server endpoints (/api/contacts/match) via Admin SDK.
       allow list: if false;
@@ -144,7 +283,7 @@ service cloud.firestore {
         && !('admin' in request.resource.data)
         && !('role' in request.resource.data);
       allow update: if isAuthenticated() && request.auth.uid == userId && request.resource.data.id == resource.data.id
-        && !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['phone', 'isAdmin', 'admin', 'role']))
+        && !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['phone', 'phoneNumber', 'email', 'isAdmin', 'admin', 'role']))
         && paymentFieldClean('binancePayId')
         && paymentFieldClean('cryptoUsdtTrc20')
         && paymentFieldClean('cryptoUsdtBep20')
@@ -164,6 +303,11 @@ service cloud.firestore {
 
       // Muted Contacts Subcollection (Owner manages per-contact mute preferences)
       match /muted_contacts/{contactId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+
+      // Per-contact notification preferences (owner-only)
+      match /notification_settings/{settingId} {
         allow read, write: if isAuthenticated() && request.auth.uid == userId;
       }
 
@@ -216,12 +360,8 @@ service cloud.firestore {
         allow create: if isAuthenticated()
           && request.resource.data.senderId == request.auth.uid
           && (
-            isSystemMessage(request.resource.data)
-            || (
-              request.resource.data.id == messageId
-              && request.resource.data.content is string
-              && request.resource.data.content.size() <= 10000
-            )
+            validSystemMessageCreate(request.resource.data, receiverId)
+            || validMessageCreate(request.resource.data, messageId, receiverId)
           )
           && !exists(/databases/$(database)/documents/users/$(receiverId)/blocked_users/$(request.auth.uid));
         // Only recipient or sender can read, update (delivery ticks), or delete
@@ -251,14 +391,29 @@ service cloud.firestore {
               && request.resource.data.receiverId == resource.data.receiverId
               && request.resource.data.diff(resource.data)
                    .affectedKeys().hasOnly([
-                     'status', 'deliveredAt', 'readAt', 'expiresAt',
+                     'status', 'deliveredAt', 'readAt',
                      'deletedForEveryone', 'content', 'attachment'
                    ])
+              && (
+                !('status' in request.resource.data)
+                || request.resource.data.status in ['PENDING', 'SENT', 'DELIVERED', 'SEEN']
+              )
+              && (
+                !('deliveredAt' in request.resource.data)
+                || request.resource.data.deliveredAt is timestamp
+                || request.resource.data.deliveredAt is int
+              )
+              && (
+                !('readAt' in request.resource.data)
+                || request.resource.data.readAt is timestamp
+                || request.resource.data.readAt is int
+              )
               && (
                 !('deletedForEveryone' in request.resource.data)
                 || request.resource.data.deletedForEveryone != true
                 || (
-                  request.resource.data.content == '🚫 This message was deleted'
+                  request.auth.uid == resource.data.senderId
+                  && request.resource.data.content == '🚫 This message was deleted'
                   && request.resource.data.attachment == null
                   && (
                     !('deletedForEveryone' in resource.data)
@@ -273,9 +428,10 @@ service cloud.firestore {
               )
               && (
                 !request.resource.data.diff(resource.data)
-                   .affectedKeys().hasAny(['content', 'attachment'])
+                   .affectedKeys().hasAny(['content', 'attachment', 'deletedForEveryone'])
                 || (
-                  request.resource.data.deletedForEveryone == true
+                  request.auth.uid == resource.data.senderId
+                  && request.resource.data.deletedForEveryone == true
                   && request.resource.data.content == '🚫 This message was deleted'
                   && request.resource.data.attachment == null
                   && (
@@ -292,37 +448,46 @@ service cloud.firestore {
     // Shared Per-Chat Settings (Disappearing messages duration, shared timers)
     // Security: Only legitimate participants of this specific chat can read or update chat settings
     match /chat_settings/{chatId} {
-      allow read: if isAuthenticated() && (
-        (resource.data != null && resource.data.participants != null && request.auth.uid in resource.data.participants) ||
-        chatId.matches('^' + request.auth.uid + '_.*') ||
-        chatId.matches('^.*_' + request.auth.uid + '$')
-      );
-      allow create: if isAuthenticated() && (
-        (request.resource.data.participants != null && request.auth.uid in request.resource.data.participants) ||
-        chatId.matches('^' + request.auth.uid + '_.*') ||
-        chatId.matches('^.*_' + request.auth.uid + '$')
-      ) && (
-        request.resource.data.updatedBy == request.auth.uid
-      );
-      allow update: if isAuthenticated() && (
-        (resource.data != null && resource.data.participants != null && request.auth.uid in resource.data.participants) ||
-        chatId.matches('^' + request.auth.uid + '_.*') ||
-        chatId.matches('^.*_' + request.auth.uid + '$')
-      ) && (
-        request.resource.data.updatedBy == request.auth.uid
-      );
+      allow read: if isAuthenticated()
+        && resource.data.participants is list
+        && resource.data.participants.size() == 2
+        && request.auth.uid in resource.data.participants;
+      allow create: if isAuthenticated()
+        && request.resource.data.keys().hasOnly([
+          'chatId', 'participants', 'disappearingDuration', 'updatedBy', 'updatedAt'
+        ])
+        && request.resource.data.chatId == chatId
+        && chatId.matches('^[A-Za-z0-9_+.-]{2,300}$')
+        && request.resource.data.participants is list
+        && request.resource.data.participants.size() == 2
+        && request.auth.uid in request.resource.data.participants
+        && boundedString(request.resource.data.disappearingDuration, 32)
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow update: if isAuthenticated()
+        && resource.data.participants is list
+        && resource.data.participants.size() == 2
+        && request.auth.uid in resource.data.participants
+        && request.resource.data.chatId == resource.data.chatId
+        && request.resource.data.participants == resource.data.participants
+        && boundedString(request.resource.data.disappearingDuration, 32)
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['disappearingDuration', 'updatedBy', 'updatedAt']);
       allow delete: if false;
     }
 
     // 3. Audio / Video Calling & Gemini Live Translations
     match /calls/{callId} {
       // Authenticated caller initiates the call session
-      // Enforcement: Caller cannot initiate call to a recipient who has blocked them
+      // Enforcement: Caller cannot initiate call to a recipient who has blocked them.
+      // Shape validation prevents malformed call docs from crashing listeners.
       allow create: if isAuthenticated()
+        && request.resource.data.callId == callId
         && request.resource.data.callerId == request.auth.uid
         && request.resource.data.calleeId is string
         && request.resource.data.calleeId.size() > 0
         && request.resource.data.calleeId.size() <= 128
+        && request.resource.data.calleeId != request.auth.uid
         && request.resource.data.keys().hasOnly([
           'callId', 'callerId', 'callerName', 'callerAvatar', 'callerPhone',
           'calleeId', 'calleeName', 'calleeAvatar', 'calleePhone',
@@ -331,6 +496,24 @@ service cloud.firestore {
           'offer', 'answer', 'iceRestart', 'answerRestart',
           'calleeNeedsIceRestart'
         ])
+        && request.resource.data.status in [
+          'idle', 'dialing', 'ringing', 'connecting_ai', 'connected',
+          'ended', 'rejected', 'missed', 'busy'
+        ]
+        && request.resource.data.createdAt is int
+        && (!('callerName' in request.resource.data) || boundedString(request.resource.data.callerName, 120))
+        && (!('calleeName' in request.resource.data) || boundedString(request.resource.data.calleeName, 120))
+        && (!('callerAvatar' in request.resource.data) || boundedString(request.resource.data.callerAvatar, 2048))
+        && (!('calleeAvatar' in request.resource.data) || boundedString(request.resource.data.calleeAvatar, 2048))
+        && (!('callerPhone' in request.resource.data) || boundedString(request.resource.data.callerPhone, 32))
+        && (!('calleePhone' in request.resource.data) || boundedString(request.resource.data.calleePhone, 32))
+        && (!('callerLangCode' in request.resource.data) || boundedString(request.resource.data.callerLangCode, 16))
+        && (!('calleeLangCode' in request.resource.data) || boundedString(request.resource.data.calleeLangCode, 16))
+        && (!('translationEnabled' in request.resource.data) || request.resource.data.translationEnabled is bool)
+        && (!('isTranslatedCall' in request.resource.data) || request.resource.data.isTranslatedCall is bool)
+        && (!('connectedAt' in request.resource.data)
+          || request.resource.data.connectedAt == null
+          || request.resource.data.connectedAt is int)
         && !exists(/databases/$(database)/documents/users/$(request.resource.data.calleeId)/blocked_users/$(request.auth.uid));
       // Both participants (caller & verified callee) can observe and update call state
       // Security: Caller & Callee IDs cannot be spoofed or mutated to hijack existing calls
@@ -346,7 +529,27 @@ service cloud.firestore {
             // these fields the call rings but can never connect.
             'offer', 'answer', 'iceRestart', 'answerRestart',
             'calleeNeedsIceRestart'
-          ]);
+          ])
+        && request.resource.data.status in [
+          'idle', 'dialing', 'ringing', 'connecting_ai', 'connected',
+          'ended', 'rejected', 'missed', 'busy'
+        ]
+        && (!('connectedAt' in request.resource.data) || request.resource.data.connectedAt is int)
+        && (!('callerLangCode' in request.resource.data) || boundedString(request.resource.data.callerLangCode, 16))
+        && (!('calleeLangCode' in request.resource.data) || boundedString(request.resource.data.calleeLangCode, 16))
+        && (!('offer' in request.resource.data)
+          || (request.resource.data.offer is map
+            && request.resource.data.offer.keys().hasOnly(['type', 'sdp'])
+            && request.resource.data.offer.type == 'offer'
+            && boundedString(request.resource.data.offer.sdp, 65535)))
+        && (!('answer' in request.resource.data)
+          || (request.resource.data.answer is map
+            && request.resource.data.answer.keys().hasOnly(['type', 'sdp'])
+            && request.resource.data.answer.type == 'answer'
+            && boundedString(request.resource.data.answer.sdp, 65535)))
+        && (!('iceRestart' in request.resource.data) || request.resource.data.iceRestart is int)
+        && (!('answerRestart' in request.resource.data) || request.resource.data.answerRestart is int)
+        && (!('calleeNeedsIceRestart' in request.resource.data) || request.resource.data.calleeNeedsIceRestart is int);
       allow delete: if isCallParty(resource.data);
 
       // AI call summary (written by the relay with the Admin SDK only)
@@ -357,22 +560,70 @@ service cloud.firestore {
 
       // WebRTC ICE Candidates (Caller) - Restricted strictly to call participants
       match /callerCandidates/{candidateId} {
-        allow read, write: if isCallParticipant(callId);
+        allow read, delete: if isCallParticipant(callId);
+        allow create: if isCallParticipant(callId)
+          && request.resource.data.keys().hasOnly(['candidate', 'sdpMid', 'sdpMLineIndex', 'timestamp'])
+          && boundedString(request.resource.data.candidate, 4096)
+          && request.resource.data.candidate.size() > 0
+          && (!('sdpMid' in request.resource.data)
+            || request.resource.data.sdpMid == null
+            || boundedString(request.resource.data.sdpMid, 64))
+          && (!('sdpMLineIndex' in request.resource.data)
+            || request.resource.data.sdpMLineIndex is int)
+          && (!('timestamp' in request.resource.data)
+            || request.resource.data.timestamp is timestamp);
+        allow update: if false;
       }
 
       // WebRTC ICE Candidates (Callee) - Restricted strictly to call participants
       match /calleeCandidates/{candidateId} {
-        allow read, write: if isCallParticipant(callId);
+        allow read, delete: if isCallParticipant(callId);
+        allow create: if isCallParticipant(callId)
+          && request.resource.data.keys().hasOnly(['candidate', 'sdpMid', 'sdpMLineIndex', 'timestamp'])
+          && boundedString(request.resource.data.candidate, 4096)
+          && request.resource.data.candidate.size() > 0
+          && (!('sdpMid' in request.resource.data)
+            || request.resource.data.sdpMid == null
+            || boundedString(request.resource.data.sdpMid, 64))
+          && (!('sdpMLineIndex' in request.resource.data)
+            || request.resource.data.sdpMLineIndex is int)
+          && (!('timestamp' in request.resource.data)
+            || request.resource.data.timestamp is timestamp);
+        allow update: if false;
       }
 
       // Backward compatibility for generic candidates
       match /candidates/{candidateId} {
-        allow read, write: if isCallParticipant(callId);
+        allow read, delete: if isCallParticipant(callId);
+        allow create: if isCallParticipant(callId)
+          && request.resource.data.keys().hasOnly(['candidate', 'sdpMid', 'sdpMLineIndex', 'timestamp'])
+          && boundedString(request.resource.data.candidate, 4096)
+          && request.resource.data.candidate.size() > 0;
+        allow update: if false;
       }
 
       // Real-time live transcriptions (Restricted strictly to call participants)
       match /transcripts/{transcriptId} {
-        allow read, write: if isCallParticipant(callId);
+        allow read, delete: if isCallParticipant(callId);
+        allow create, update: if isCallParticipant(callId)
+          && request.resource.data.keys().hasOnly([
+            'id', 'speakerId', 'speakerName', 'isSelf', 'sourceLangCode',
+            'targetLangCode', 'originalText', 'translatedText', 'timestamp',
+            'isFinal', 'expiresAt'
+          ])
+          && request.resource.data.id == transcriptId
+          && boundedString(request.resource.data.speakerId, 128)
+          && boundedString(request.resource.data.speakerName, 120)
+          && request.resource.data.originalText is string
+          && request.resource.data.originalText.size() <= 8000
+          && request.resource.data.translatedText is string
+          && request.resource.data.translatedText.size() <= 8000
+          && request.resource.data.timestamp is int
+          && request.resource.data.isSelf is bool
+          && request.resource.data.isFinal is bool
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt > request.time
+          && request.resource.data.expiresAt <= request.time + duration.value(24, 'h');
       }
     }
 
@@ -395,12 +646,27 @@ service cloud.firestore {
         (resource.data.allowedUserIds != null && request.auth.uid in resource.data.allowedUserIds)
       ) && resource.data.timestamp > request.time - duration.value(24, 'h');
       allow create: if isAuthenticated()
+        && request.resource.data.keys().hasOnly([
+          'id', 'userId', 'userName', 'userAvatar', 'text', 'mediaUrl',
+          'colorValue', 'timestamp', 'privacy', 'allowedUserIds'
+        ])
+        && request.resource.data.id == statusId
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 700
+        && boundedString(request.resource.data.userName, 120)
+        && boundedString(request.resource.data.userAvatar, 2048)
+        && boundedString(request.resource.data.privacy, 32)
         && request.resource.data.allowedUserIds is list
-        && request.resource.data.allowedUserIds.size() <= 500;
-      allow update, delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+        && request.resource.data.allowedUserIds.size() <= 500
+        && request.resource.data.timestamp is timestamp
+        && request.resource.data.timestamp <= request.time + duration.value(1, 'h')
+        && request.resource.data.timestamp >= request.time - duration.value(24, 'h')
+        && (!('mediaUrl' in request.resource.data)
+          || request.resource.data.mediaUrl == null
+          || isAllowedMediaUrl(request.resource.data.mediaUrl, 'status'));
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
     }
 
     // 6. User Feedback & Support Submissions (written by the relay only)
@@ -477,12 +743,30 @@ service cloud.firestore {
       );
       // Strictly constrain client create: must be pending, non-empty amount, valid currency, capped note
       allow create: if isAuthenticated() &&
+        request.resource.data.keys().hasOnly([
+          'id', 'messageId', 'boundMessageId', 'type', 'currency',
+          'bdtAmount', 'cryptoNetwork', 'recipientAddress', 'methodDisplay',
+          'amount', 'senderId', 'senderPhone', 'recipientId', 'recipientPhone',
+          'recipientName', 'txId', 'note', 'status', 'createdAt'
+        ]) &&
         request.resource.data.senderId == request.auth.uid &&
+        request.resource.data.recipientId is string &&
+        request.resource.data.recipientId.size() > 0 &&
+        request.resource.data.recipientId != request.auth.uid &&
         request.resource.data.status == 'pending' &&
+        request.resource.data.type in ['mfs', 'crypto'] &&
         request.resource.data.amount is string &&
         request.resource.data.amount.size() > 0 &&
+        request.resource.data.amount.size() <= 32 &&
         request.resource.data.currency in ['BDT', 'USDT', 'MINUTES'] &&
-        (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 100));
+        boundedString(request.resource.data.methodDisplay, 64) &&
+        boundedString(request.resource.data.recipientAddress, 128) &&
+        boundedString(request.resource.data.senderPhone, 32) &&
+        boundedString(request.resource.data.recipientPhone, 32) &&
+        boundedString(request.resource.data.recipientName, 120) &&
+        boundedString(request.resource.data.txId, 128) &&
+        (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 100)) &&
+        (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp);
       allow update, delete: if false; // Status changes (verified/flagged) reserved for Admin SDK
     }
 
@@ -491,9 +775,25 @@ service cloud.firestore {
       // Authenticated users can submit reports against abusive contacts.
       // reporterId must strictly match authenticated user's uid.
       allow create: if isAuthenticated() &&
+        request.resource.data.keys().hasOnly([
+          'reportedUserId', 'reportedUserName', 'reportedUserPhone',
+          'reporterId', 'reporterPhone', 'reason', 'recentMessages',
+          'timestamp', 'alsoBlocked', 'status'
+        ]) &&
         request.resource.data.reporterId == request.auth.uid &&
         request.resource.data.reportedUserId is string &&
-        request.resource.data.reason is string;
+        request.resource.data.reportedUserId.size() > 0 &&
+        request.resource.data.reportedUserId.size() <= 128 &&
+        request.resource.data.reportedUserId != request.auth.uid &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() > 0 &&
+        request.resource.data.reason.size() <= 1000 &&
+        (!('reportedUserName' in request.resource.data) || boundedString(request.resource.data.reportedUserName, 120)) &&
+        (!('reportedUserPhone' in request.resource.data) || boundedString(request.resource.data.reportedUserPhone, 32)) &&
+        (!('reporterPhone' in request.resource.data) || boundedString(request.resource.data.reporterPhone, 32)) &&
+        (!('recentMessages' in request.resource.data) || request.resource.data.recentMessages is list) &&
+        (!('recentMessages' in request.resource.data) || request.resource.data.recentMessages.size() <= 10) &&
+        (!('timestamp' in request.resource.data) || request.resource.data.timestamp is timestamp);
       // Reports cannot be read, updated, or deleted by clients — strictly reserved for Admin SDK review
       allow read, update, delete: if false;
     }

@@ -21,6 +21,13 @@ export function phoneIndexKey(phone) {
   return crypto.createHmac('sha256', pepper).update(digits).digest('hex');
 }
 
+/** Client-computable hash for zero-plaintext contact matching. */
+export function phoneSha256(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  return crypto.createHash('sha256').update(digits).digest('hex');
+}
+
 export function phoneIndexEnabled() {
   return Boolean(secret());
 }
@@ -34,6 +41,7 @@ export async function upsertPhoneIndex({ firestore, phone, uid } = {}) {
     await firestore.collection(COLLECTION).doc(key).set(
       {
         uid,
+        sha256: phoneSha256(phone),
         updatedAt: new Date().toISOString(),
       },
       { merge: true }

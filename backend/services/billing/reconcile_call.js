@@ -83,12 +83,10 @@ export async function finalizeCallBilling({
 
   try {
     const summaryRef = firestore.collection('call_summaries').doc(callId);
-    const createdAtMs = parseMs(callData?.createdAt);
+    const translationStartedAtMs = parseMs(callData?.translationStartedAt);
     const connectedAtMs = clampConnectedAtMs({
-      connectedAtMs: parseMs(
-        callData?.translationStartedAt ?? callData?.connectedAt
-      ),
-      createdAtMs,
+      connectedAtMs: translationStartedAtMs,
+      createdAtMs: 0,
       nowMs,
     });
     const durationSeconds =
@@ -99,8 +97,9 @@ export async function finalizeCallBilling({
           )
         : 0;
     const translatedCall =
-      callData?.translationEnabled === true ||
-      callData?.isTranslatedCall === true;
+      Boolean(callData?.translationStartedAt) &&
+      (callData?.translationEnabled === true ||
+        callData?.isTranslatedCall === true);
     const billCallerId = String(callData?.callerId || callerUid);
     const callerOwnsBilling = String(callData?.callerId || '') === callerUid;
 

@@ -69,6 +69,7 @@ import {
 import { purgeAccountRecords } from './services/account_cleanup.js';
 import { canReviewCompletedCall } from './services/review_eligibility.js';
 import { isAppCheckProtectedPath } from './services/app_check_gate.js';
+import { isMuteActive } from './services/mute_status.js';
 import {
   cleanupExpiredOtps,
   consumeOtp,
@@ -218,6 +219,7 @@ import {
   deletePhoneIndex,
   lookupPhoneIndexes,
   phoneIndexKey,
+  phoneSha256,
   upsertPhoneIndex,
 } from './services/phone_index.js';
 import { enableFirestoreTtl } from './services/enable_ttl.js';
@@ -1458,7 +1460,10 @@ const FeedbackSchema = z.object({
 });
 
 const MatchContactsSchema = z.object({
-  phoneNumbers: z.array(z.string().min(1).max(32)).min(1, 'At least 1 phone number required').max(500),
+  phoneNumbers: z
+    .array(z.string().min(1).max(80))
+    .min(1, 'At least 1 phone number required')
+    .max(500),
 });
 
 const TranslateSchema = z.object({
@@ -6004,7 +6009,7 @@ app.post(
           .collection('muted_contacts')
           .doc(callerUid)
           .get();
-        if (muteDoc.exists && muteDoc.data().muted === true) {
+        if (muteDoc.exists && isMuteActive(muteDoc.data())) {
           isMutedByRecipient = true;
         }
       } catch (muteErr) {
@@ -6087,7 +6092,7 @@ app.post(
       return res.status(503).json({ error: 'Firebase Admin not initialized on server' });
     }
 
-    const { receiverId, messageContent, messageId, authorId, highPriority } = req.body;
+    const { receiverId, messageId, authorId } = req.body;
 
     const callerUid = req.user.uid;
     if (authorId && authorId !== callerUid) {
@@ -6108,10 +6113,15 @@ app.post(
       if (!msgDoc.exists) {
         return res.status(403).json({ error: 'Forbidden: No verifiable message found in recipient inbox' });
       }
-      const msgData = msgDoc.data();
+      const msgData = msgDoc.data() || {};
       if (msgData.senderId !== callerUid) {
         return res.status(403).json({ error: 'Forbidden: Sender identity does not match message record' });
       }
+      const verifiedMessageContent = (
+        msgData.attachment
+          ? 'Sent an attachment'
+          : String(msgData.content || 'Sent a message')
+      ).slice(0, 500);
 
       // 1. Authoritative author identification
       let verifiedAuthorName = 'Livocal User';
@@ -6160,7 +6170,7 @@ app.post(
           .collection('muted_contacts')
           .doc(callerUid)
           .get();
-        if (muteDoc.exists && muteDoc.data().muted === true) {
+        if (muteDoc.exists && isMuteActive(muteDoc.data())) {
           isMutedByRecipient = true;
         }
       } catch (muteErr) {
@@ -6202,7 +6212,7 @@ app.post(
           : {
               notification: {
                 title: verifiedAuthorName,
-                body: String(messageContent || 'Sent a message').substring(0, 500),
+                body: verifiedMessageContent,
                 imageUrl: verifiedAuthorAvatar || undefined,
               },
             }),
@@ -10334,10 +10344,16 @@ app.post(
       }
 
       const requested = phoneNumbers.slice(0, 500);
+      const hashCandidates = new Set();
       const digitsCandidates = new Set();
       const e164Candidates = new Set();
       for (const raw of requested) {
         const text = String(raw || '').trim();
+        const hashMatch = /^sha256:([a-f0-9]{64})$/i.exec(text);
+        if (hashMatch) {
+          hashCandidates.add(hashMatch[1].toLowerCase());
+          continue;
+        }
         const digits = text.replace(/\D/g, '');
         if (digits.length < 6 || digits.length > 15) continue;
         digitsCandidates.add(digits);
@@ -10355,6 +10371,55 @@ app.post(
 
       const matches = [];
       const seenIds = new Set();
+
+      // Hashed lookup path: clients send only SHA-256(phone digits) values,
+      // never the plaintext address book.
+      if (hashCandidates.size > 0) {
+        const hashToUid = new Map();
+        const hashList = [...hashCandidates];
+        for (let i = 0; i < hashList.length; i += 10) {
+          const chunk = hashList.slice(i, i + 10);
+          const snap = await firestoreDb
+            .collection('phone_index')
+            .where('sha256', 'in', chunk)
+            .get();
+          snap.docs.forEach((doc) => {
+            const data = doc.data() || {};
+            const uid = String(data.uid || '');
+            const hash = String(data.sha256 || '').toLowerCase();
+            if (uid && hash) hashToUid.set(hash, uid);
+          });
+        }
+        if (hashToUid.size > 0) {
+          const uidToHashes = new Map();
+          for (const [hash, uid] of hashToUid.entries()) {
+            if (!uidToHashes.has(uid)) uidToHashes.set(uid, []);
+            uidToHashes.get(uid).push(hash);
+          }
+          const uidEntries = [...uidToHashes.entries()];
+          for (let i = 0; i < uidEntries.length; i += 100) {
+            const chunk = uidEntries.slice(i, i + 100);
+            const docs = await Promise.all(
+              chunk.map(([uid]) =>
+                firestoreDb.collection('users').doc(uid).get()
+              )
+            );
+            chunk.forEach(([uid, hashes], index) => {
+              const doc = docs[index];
+              const data = doc.exists ? doc.data() || {} : {};
+              for (const hash of hashes) {
+                matches.push({
+                  id: uid,
+                  name: data.name || '',
+                  avatarUrl: data.avatarUrl || '',
+                  sha256: hash,
+                  activityStatus: data.activityStatus || 'offline',
+                });
+              }
+            });
+          }
+        }
+      }
 
       // 0. Private hashed phone index. This is the fast path: one Firestore
       // getAll batch for the whole contact sync instead of Auth lookups.
@@ -10391,6 +10456,7 @@ app.post(
                 formattedNumber: e164,
                 rawNumber: e164,
               },
+              sha256: phoneSha256(e164),
               activityStatus: data.activityStatus || 'offline',
             });
           });
@@ -10669,19 +10735,32 @@ app.post(
       b: req.body.langPair?.b || 'en',
     };
 
-    // Participant guard: fail closed when the call document exists.
+    // Participant guard: fail closed when the call document is absent.
     try {
+      let partyIds = [];
       const callSnap = await firestoreDb.collection('calls').doc(callId).get();
       if (callSnap.exists) {
         const call = callSnap.data() || {};
-        const partyIds = [call.callerId, call.calleeId].filter(Boolean).map(String);
-        const phone = req.user?.phone_number || '';
-        const isParty =
-          partyIds.includes(uid) ||
-          (phone &&
-            (partyIds.includes(`phone_${phone}`) || partyIds.includes(phone)));
-        if (!isParty) return res.status(403).json({ error: 'forbidden' });
+        partyIds = [call.callerId, call.calleeId].filter(Boolean).map(String);
+      } else {
+        const summarySnap = await firestoreDb
+          .collection('call_summaries')
+          .doc(callId)
+          .get();
+        if (!summarySnap.exists) {
+          return res.status(403).json({ error: 'forbidden' });
+        }
+        const summaryMeta = summarySnap.data() || {};
+        partyIds = [summaryMeta.callerId, summaryMeta.calleeId]
+          .filter(Boolean)
+          .map(String);
       }
+      const phone = req.user?.phone_number || '';
+      const isParty =
+        partyIds.includes(uid) ||
+        (phone &&
+          (partyIds.includes(`phone_${phone}`) || partyIds.includes(phone)));
+      if (!isParty) return res.status(403).json({ error: 'forbidden' });
     } catch (err) {
       console.error('[CallSummary] participant check failed:', err.message);
       return res.status(500).json({ error: 'failed' });
@@ -10721,6 +10800,7 @@ app.post(
               responseMimeType: 'application/json',
             },
           }),
+          signal: AbortSignal.timeout(25000),
         });
         if (apiRes.ok) {
           const data = await apiRes.json();
@@ -11564,27 +11644,36 @@ app.get(
 
     if (parts[0] === 'status') {
       if (parts.length < 3) return res.status(404).end();
-      // The author can always preview their own upload. Everyone else must be
-      // in the status document's allowedUserIds list.
-      let allowed = rawPath.startsWith(`status/${uid}/`);
-      if (!allowed) {
-        if (!firestoreDb) return res.status(503).end();
-        const base = (CANONICAL_ORIGIN || PUBLIC_BASE_URL || 'https://livocal.app')
-          .replace(/\/$/, '');
-        const fullUrl = `${base}/api/files/private/${rawPath}`;
-        const snap = await firestoreDb
-          .collection('statuses')
-          .where('mediaUrl', '==', fullUrl)
-          .limit(1)
-          .get();
-        if (!snap.empty) {
-          const data = snap.docs[0].data() || {};
-          allowed =
-            data.userId === uid ||
-            (Array.isArray(data.allowedUserIds) &&
-              data.allowedUserIds.includes(uid));
-        }
+      if (!firestoreDb) return res.status(503).end();
+      const statusOwner = parts[1];
+      const base = (CANONICAL_ORIGIN || PUBLIC_BASE_URL || 'https://livocal.app')
+        .replace(/\/$/, '');
+      const fullUrl = `${base}/api/files/private/${rawPath}`;
+      const snap = await firestoreDb
+        .collection('statuses')
+        .where('mediaUrl', '==', fullUrl)
+        .limit(1)
+        .get();
+      if (snap.empty) return res.status(404).end();
+      const data = snap.docs[0].data() || {};
+      const rawTs = data.timestamp;
+      const ts = rawTs?.toMillis
+        ? rawTs.toMillis()
+        : typeof rawTs === 'number'
+          ? rawTs
+          : Date.parse(String(rawTs || ''));
+      const nowMs = Date.now();
+      const fresh =
+        Number.isFinite(ts) &&
+        ts > nowMs - 24 * 60 * 60 * 1000 &&
+        ts <= nowMs + 60 * 60 * 1000;
+      if (!fresh || String(data.userId || '') !== statusOwner) {
+        return res.status(403).end();
       }
+      const allowed =
+        data.userId === uid ||
+        (Array.isArray(data.allowedUserIds) &&
+          data.allowedUserIds.includes(uid));
       if (!allowed) return res.status(403).end();
     } else if (parts[0] === 'chat') {
       if (parts.length < 4) return res.status(404).end();
@@ -13219,6 +13308,8 @@ wss.on('connection', (clientWs, req) => {
         {
           translationStartedAt: FieldValue.serverTimestamp(),
           translationProvider: providerId,
+          translationEnabled: true,
+          isTranslatedCall: true,
         },
         { merge: true }
       );

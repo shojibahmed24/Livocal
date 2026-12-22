@@ -15,11 +15,14 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 
+const emulatorHostPort = (
+  process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080'
+).split(':');
 const testEnv = await initializeTestEnvironment({
   projectId: 'demo-livocal',
   firestore: {
-    host: '127.0.0.1',
-    port: 8080,
+    host: emulatorHostPort[0] || '127.0.0.1',
+    port: Number(emulatorHostPort[1] || 8080),
     rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'),
   },
 });
@@ -63,7 +66,8 @@ async function seed() {
       senderId: 'alice',
       receiverId: 'bob',
       content: 'hello',
-      status: 'sent',
+      status: 'SENT',
+      timestamp: new Date(),
       deletedForEveryone: false,
     });
     await setDoc(doc(db, 'chats', 'bob', 'messages', 'm3'), {
@@ -71,7 +75,8 @@ async function seed() {
       senderId: 'alice',
       receiverId: 'bob',
       content: 'keep me',
-      status: 'sent',
+      status: 'SENT',
+      timestamp: new Date(),
       deletedForEveryone: false,
     });
   });
@@ -101,7 +106,8 @@ await assertSucceeds(
     senderId: 'alice',
     receiverId: 'bob',
     content: 'hi Bob',
-    status: 'sent',
+    status: 'SENT',
+    timestamp: new Date(),
   })
 );
 await assertSucceeds(getDoc(doc(bob(), 'chats', 'bob', 'messages', 'm2')));
@@ -118,9 +124,11 @@ await assertFails(
 // 4. Call documents: only the two parties can read/update.
 await assertSucceeds(
   setDoc(doc(alice(), 'calls', 'c1'), {
+    callId: 'c1',
     callerId: 'alice',
     calleeId: 'bob',
     status: 'ringing',
+    createdAt: Date.now(),
   })
 );
 await assertSucceeds(getDoc(doc(bob(), 'calls', 'c1')));
@@ -131,25 +139,31 @@ await assertSucceeds(
 // Clients cannot create calls with server-billing fields or arbitrary keys.
 await assertFails(
   setDoc(doc(alice(), 'calls', 'c_extra_cost'), {
+    callId: 'c_extra_cost',
     callerId: 'alice',
     calleeId: 'bob',
     status: 'ringing',
+    createdAt: Date.now(),
     providerCostUsd: 0,
   })
 );
 await assertFails(
   setDoc(doc(alice(), 'calls', 'c_extra_provider'), {
+    callId: 'c_extra_provider',
     callerId: 'alice',
     calleeId: 'bob',
     status: 'ringing',
+    createdAt: Date.now(),
     translationProvider: 'gemini',
   })
 );
 await assertFails(
   setDoc(doc(alice(), 'calls', 'c_extra_field'), {
+    callId: 'c_extra_field',
     callerId: 'alice',
     calleeId: 'bob',
     status: 'ringing',
+    createdAt: Date.now(),
     arbitraryField: true,
   })
 );
