@@ -54,9 +54,13 @@ class _StatusViewScreenState extends State<StatusViewScreen>
 
     _markCurrentAsViewed();
     _progressController.forward();
-    PrivateFileService.authHeaders().then((headers) {
-      if (mounted) setState(() => _mediaHeaders = headers);
-    });
+    if (widget.statuses.any(
+      (s) => PrivateFileService.isPrivate(s.mediaUrl ?? ''),
+    )) {
+      PrivateFileService.authHeaders().then((headers) {
+        if (mounted) setState(() => _mediaHeaders = headers);
+      });
+    }
   }
 
   void _markCurrentAsViewed() {
@@ -189,13 +193,13 @@ class _StatusViewScreenState extends State<StatusViewScreen>
               // Main Media or Text Status Body
               Center(
                 child: isMedia
-                    ? (status.mediaUrl!.contains('/api/files/private/') &&
+                    ? (PrivateFileService.isPrivate(status.mediaUrl!) &&
                             _mediaHeaders == null
                         ? const CircularProgressIndicator(color: Colors.white)
                         : CachedNetworkImage(
                             imageUrl: status.mediaUrl!,
-                            httpHeaders: status.mediaUrl!.contains(
-                                    '/api/files/private/')
+                            httpHeaders: PrivateFileService.isPrivate(
+                                    status.mediaUrl!)
                                 ? _mediaHeaders
                                 : null,
                             fit: BoxFit.contain,

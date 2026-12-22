@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
+
 /// Phone number normalisation for Livocal.
 ///
 /// The app accepts a number typed with or without the national trunk `0`
@@ -38,6 +41,13 @@ class PhoneNormalizer {
 
   /// Digits only, no `+`, no separators.
   static String digitsOnly(String raw) => raw.replaceAll(_nonDigits, '');
+
+  /// Client-side SHA-256 hash used for zero-plaintext contact matching.
+  static String hashKey(String raw) {
+    final digits = digitsOnly(raw);
+    if (digits.isEmpty) return '';
+    return 'sha256:${sha256.convert(utf8.encode(digits))}';
+  }
 
   /// IDs created locally for a dialed number with no Livocal account.
   ///

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 import 'package:livocal/shared/services/app_check_service.dart';
+import 'package:livocal/shared/utils/phone_normalizer.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 
 class BlockedContactInfo {
@@ -153,6 +154,11 @@ class BlockService {
       final idToken = await _auth.currentUser?.getIdToken();
       if (idToken != null) {
         final matchUrl = AppConfig.matchContactsUrl;
+        final hashedCandidates = candidates
+            .map(PhoneNormalizer.hashKey)
+            .where((hash) => hash.isNotEmpty)
+            .toSet()
+            .toList();
         final response = await http.post(
           Uri.parse(matchUrl),
           headers: await AppCheckService.withAppCheck({
@@ -160,7 +166,7 @@ class BlockService {
             'Authorization': 'Bearer $idToken',
           }),
           body: jsonEncode({
-            'phoneNumbers': candidates.toList(),
+            'phoneNumbers': hashedCandidates,
           }),
         ).timeout(const Duration(seconds: 5));
 

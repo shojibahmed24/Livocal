@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:livocal/shared/utils/app_lock_state.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 
 class SecurePinService {
@@ -65,7 +66,7 @@ class SecurePinService {
 
   /// Checks if two-step verification PIN is active.
   /// Automatically migrates legacy plaintext PIN from SharedPreferences.
-  static Future<bool> isPinSet() async {
+  static Future<bool> isPinSet({bool failClosed = false}) async {
     try {
       // 1. Check secure storage first
       final securePin = await _secureStorage.read(key: _storageKey);
@@ -87,6 +88,7 @@ class SecurePinService {
       }
     } catch (e) {
       debugPrint('[SecurePinService] isPinSet error: $e');
+      return failClosed;
     }
     return false;
   }
@@ -182,6 +184,7 @@ class SecurePinService {
       await SharedPref.instance.remove(_attemptsKey);
       await SharedPref.instance.remove(_lockoutUntilKey);
       await SharedPref.instance.remove('two_step_pin');
+      AppLockState.setTwoStepEnabled(true);
     } catch (e) {
       debugPrint('[SecurePinService] setPin error: $e');
       rethrow;
@@ -195,8 +198,10 @@ class SecurePinService {
       await SharedPref.instance.remove(_attemptsKey);
       await SharedPref.instance.remove(_lockoutUntilKey);
       await SharedPref.instance.remove('two_step_pin');
+      AppLockState.setTwoStepEnabled(false);
     } catch (e) {
       debugPrint('[SecurePinService] disablePin error: $e');
+      rethrow;
     }
   }
 
@@ -209,6 +214,7 @@ class SecurePinService {
       await SharedPref.instance.remove('two_step_pin');
       await SharedPref.instance.remove('two_step_verification_enabled');
       await SharedPref.instance.remove('two_step_verification_pin');
+      AppLockState.reset();
       debugPrint('[SecurePinService] Wiped all hardware secure storage and PIN keys');
     } catch (e) {
       debugPrint('[SecurePinService] wipe error: $e');

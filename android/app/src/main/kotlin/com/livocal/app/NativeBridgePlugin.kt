@@ -54,7 +54,7 @@ class NativeBridgePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     enableVibration(true)
                     vibrationPattern = longArrayOf(0, 250, 250, 250)
                     setShowBadge(true)
-                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 }
                 notificationManager.createNotificationChannel(highChannel)
 
@@ -67,6 +67,7 @@ class NativeBridgePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     description = s[3]
                     enableLights(true)
                     setShowBadge(true)
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 }
                 notificationManager.createNotificationChannel(defaultChannel)
 
@@ -89,7 +90,7 @@ class NativeBridgePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                         lightColor = Color.GREEN
                         enableVibration(false)
                         vibrationPattern = longArrayOf(0)
-                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                        lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                     }
                     notificationManager.createNotificationChannel(newCallChannel)
                 }

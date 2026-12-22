@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide User;
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:livocal/features/auth/data/repositories/auth_repository.dart';
@@ -20,7 +22,10 @@ import 'package:livocal/shared/services/app_check_service.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/services/profile_privacy.dart';
+import 'package:livocal/shared/services/crash_reporting.dart';
+import 'package:livocal/features/freelancer/services/reminder_service.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:livocal/shared/utils/app_lock_state.dart';
 import 'package:livocal/shared/utils/secure_pin_service.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 
@@ -159,17 +164,13 @@ class AuthController {
     }
 
     try {
-      await SharedPref.instance.remove('user');
-      await SharedPref.instance.remove('fcm_token_registered');
-      await SharedPref.instance.remove('fcmToken');
-      await SharedPref.instance.remove('call_history_records_v1');
-      // Wipe any scoped and unscoped payment cache keys to prevent cross-account leaks
-      final prefKeys = SharedPref.instance.getKeys();
-      for (final k in prefKeys) {
-        if (k.startsWith('payment_')) {
-          await SharedPref.instance.remove(k);
-        }
-      }
+      await ReminderService.cancelAll();
+    } catch (e) {
+      debugPrint('Logout reminder cancel error: $e');
+    }
+
+    try {
+      await SharedPref.instance.clear();
     } catch (e) {
       debugPrint('Logout SharedPref clear error: $e');
     }
@@ -178,6 +179,23 @@ class AuthController {
       await SecurePinService.wipe();
     } catch (e) {
       debugPrint('Logout SecurePinService.wipe error: $e');
+    }
+    AppLockState.clearUnlockGrace();
+    AppLockState.setTwoStepEnabled(false);
+    CrashReporting.clearUser();
+
+    try {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final mediaDir = Directory('${docsDir.path}/media');
+      if (await mediaDir.exists()) {
+        for (final entity in mediaDir.listSync(followLinks: false)) {
+          try {
+            entity.deleteSync(recursive: true);
+          } catch (_) {}
+        }
+      }
+    } catch (e) {
+      debugPrint('Logout media dir clear error: $e');
     }
 
     try {
@@ -194,6 +212,19 @@ class AuthController {
       }
     } catch (e) {
       debugPrint('Logout tempDir clear error: $e');
+    }
+
+    try {
+      await FirebaseFirestore.instance.terminate();
+      await FirebaseFirestore.instance.clearPersistence();
+    } catch (e) {
+      debugPrint('Logout Firestore cache clear error: $e');
+    }
+
+    try {
+      await FirebaseMessaging.instance.deleteToken();
+    } catch (e) {
+      debugPrint('Logout FCM token delete error: $e');
     }
 
     try {

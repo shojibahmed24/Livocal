@@ -922,7 +922,16 @@ class IsarDb {
           await isarInstance.storedMessages.clear();
           await isarInstance.contacts.clear();
           await isarInstance.users.clear();
+          await isarInstance.crmEntrys.clear();
+          await isarInstance.quickReplys.clear();
+          await isarInstance.freelancerProfiles.clear();
+          await isarInstance.invoices.clear();
+          await isarInstance.availabilityDays.clear();
+          await isarInstance.bookings.clear();
+          await isarInstance.timeEntrys.clear();
         });
+        _userCache.clear();
+        _contactCache.clear();
       }
     } catch (e) {
       debugPrint('IsarDb clearAll error: $e');

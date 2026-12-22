@@ -155,8 +155,9 @@ class ContactsRepository {
       }
 
       // 2. Query registered Livocal users via secure backend endpoint /api/contacts/match
-      // Protects privacy by matching only contact numbers without dumping the /users collection
+      // Protects privacy by sending only SHA-256 hashes of contact numbers (never plaintext).
       final Map<String, _FirestoreUser> registeredByPhone = {};
+      final Map<String, _FirestoreUser> registeredByHash = {};
       try {
         // The device read above is what the picker needs first. Server matching
         // is optional and slow (thousands of numbers), so it can be skipped.
@@ -164,7 +165,11 @@ class ContactsRepository {
             ? await auth.FirebaseAuth.instance.currentUser?.getIdToken()
             : null;
         if (idToken != null && allNormalized.isNotEmpty) {
-          final allList = allNormalized.toList();
+          final allList = allNormalized
+              .map(PhoneNormalizer.hashKey)
+              .where((hash) => hash.isNotEmpty)
+              .toSet()
+              .toList();
           for (int i = 0; i < allList.length; i += 500) {
             final batch = allList.sublist(
               i,
@@ -190,6 +195,8 @@ class ContactsRepository {
                 final map = m as Map<String, dynamic>;
                 final userId = map['id'] as String?;
                 if (userId == null) continue;
+                final sha256Hash =
+                    (map['sha256'] as String?)?.toLowerCase() ?? '';
                 final phoneData = map['phone'] as Map<String, dynamic>?;
                 final rawNumber = phoneData?['rawNumber'] as String? ?? '';
                 final code = phoneData?['code'] as String? ?? '';
@@ -201,7 +208,13 @@ class ContactsRepository {
                   userId: userId,
                   avatarUrl: avatarUrl,
                   name: name,
+                  fromHash: sha256Hash.isNotEmpty,
                 );
+
+                if (sha256Hash.isNotEmpty) {
+                  registeredByHash[sha256Hash] = entry;
+                  continue;
+                }
 
                 // Cache user in local Isar database so we have it for chats/calls
                 await IsarDb.saveUser(User(
@@ -290,6 +303,15 @@ class ContactsRepository {
             match = registeredByPhone[key];
             if (match != null) break;
           }
+          if (match == null) {
+            for (final key
+                in PhoneNormalizer.matchKeys(entry.normalizedPhone)) {
+              final hash = PhoneNormalizer.hashKey(key);
+              if (hash.isEmpty) continue;
+              match = registeredByHash[hash];
+              if (match != null) break;
+            }
+          }
 
           // Try suffix matching (last 10 digits)
           if (match == null && entry.normalizedPhone.length >= 10) {
@@ -312,6 +334,19 @@ class ContactsRepository {
 
         if (matchedUser != null && matchedEntry != null) {
           seenUserIds.add(matchedUser.userId);
+          if (matchedUser.fromHash) {
+            await IsarDb.saveUser(User(
+              id: matchedUser.userId,
+              name: matchedUser.name,
+              avatarUrl: matchedUser.avatarUrl,
+              phone: Phone(
+                code: '',
+                number: PhoneNormalizer.digitsOnly(matchedEntry.normalizedPhone),
+                formattedNumber: matchedEntry.rawPhoneNumber,
+              ),
+              activityStatus: UserActivityStatus.online,
+            ));
+          }
           result.add(Contact(
             contactId: matchedEntry.contactId,
             displayName: matchedEntry.displayName,
@@ -438,7 +473,12 @@ class ContactsRepository {
       if (idToken == null) return contacts;
 
       final registeredByPhone = <String, _FirestoreUser>{};
-      final keys = allKeys.toList();
+      final registeredByHash = <String, _FirestoreUser>{};
+      final keys = allKeys
+          .map(PhoneNormalizer.hashKey)
+          .where((hash) => hash.isNotEmpty)
+          .toSet()
+          .toList();
       for (var i = 0; i < keys.length; i += 500) {
         final end = (i + 500 > keys.length) ? keys.length : i + 500;
         final batch = keys.sublist(i, end);
@@ -463,6 +503,8 @@ class ContactsRepository {
           final userId = map['id'] as String?;
           if (userId == null) continue;
 
+          final sha256Hash =
+              (map['sha256'] as String?)?.toLowerCase() ?? '';
           final phoneData = map['phone'] as Map<String, dynamic>?;
           final rawNumber = phoneData?['rawNumber'] as String? ?? '';
           final code = phoneData?['code'] as String? ?? '';
@@ -474,7 +516,13 @@ class ContactsRepository {
             userId: userId,
             avatarUrl: avatarUrl,
             name: name,
+            fromHash: sha256Hash.isNotEmpty,
           );
+
+          if (sha256Hash.isNotEmpty) {
+            registeredByHash[sha256Hash] = entry;
+            continue;
+          }
 
           await IsarDb.saveUser(User(
             id: userId,
@@ -499,17 +547,40 @@ class ContactsRepository {
         }
       }
 
-      if (registeredByPhone.isEmpty) return contacts;
+      if (registeredByPhone.isEmpty && registeredByHash.isEmpty) return contacts;
 
       for (final contact in contacts) {
         if (contact.userId != null) continue;
-        for (final key
-            in PhoneNormalizer.matchKeys(_normalize(contact.phoneNumber))) {
-          final match = registeredByPhone[key];
-          if (match != null) {
-            contact.userId = match.userId;
-            contact.avatarUrl = match.avatarUrl;
-            break;
+        _FirestoreUser? match;
+        final matchKeysList =
+            PhoneNormalizer.matchKeys(_normalize(contact.phoneNumber));
+        for (final key in matchKeysList) {
+          match = registeredByPhone[key];
+          if (match != null) break;
+        }
+        if (match == null) {
+          for (final key in matchKeysList) {
+            final hash = PhoneNormalizer.hashKey(key);
+            if (hash.isEmpty) continue;
+            match = registeredByHash[hash];
+            if (match != null) break;
+          }
+        }
+        if (match != null) {
+          contact.userId = match.userId;
+          contact.avatarUrl = match.avatarUrl;
+          if (match.fromHash) {
+            await IsarDb.saveUser(User(
+              id: match.userId,
+              name: match.name,
+              avatarUrl: match.avatarUrl,
+              phone: Phone(
+                code: '',
+                number: PhoneNormalizer.digitsOnly(contact.phoneNumber),
+                formattedNumber: contact.phoneNumber,
+              ),
+              activityStatus: UserActivityStatus.online,
+            ));
           }
         }
       }
@@ -546,10 +617,12 @@ class _FirestoreUser {
   final String userId;
   final String avatarUrl;
   final String name;
+  final bool fromHash;
 
   _FirestoreUser({
     required this.userId,
     required this.avatarUrl,
     required this.name,
+    this.fromHash = false,
   });
 }

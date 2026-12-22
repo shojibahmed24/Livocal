@@ -233,6 +233,17 @@ class ReminderService {
     }
   }
 
+  /// Cancels every scheduled reminder (used on logout/account switch).
+  static Future<void> cancelAll() async {
+    await _ensureReady();
+    if (!_ready) return;
+    try {
+      await _plugin.cancelAll();
+    } catch (e) {
+      debugPrint('[ReminderService] cancelAll failed: $e');
+    }
+  }
+
   /// One morning summary. Repeats daily only while tasks remain; every CRM or
   /// invoice write refreshes the counts and replaces the notification.
   static Future<void> refreshDailyDigest({DateTime? now}) async {

@@ -187,7 +187,7 @@ class _SendPaymentSheetContentState
     final phone = widget.other.phone.getFormattedNumber();
     if (phone.isNotEmpty) return phone;
     if (widget.other.phoneNumber.isNotEmpty) return widget.other.phoneNumber;
-    return '+8801700000000';
+    return '';
   }
 
   String get _targetMfsNumber {
@@ -299,6 +299,17 @@ class _SendPaymentSheetContentState
         paymentRecordId = txId;
       } else if (_selectedMethod == 'mfs') {
         methodDisplay = '$_mfsType MFS';
+        final targetMfsNumber = _targetMfsNumber.trim();
+        if (targetMfsNumber.isEmpty) {
+          setState(() => _isProcessing = false);
+          showSnackBar(
+            context: context,
+            content:
+                '${widget.contactName} has not configured a verified $_mfsType number. Please send minutes via Livocal Wallet.',
+            type: SnacBarType.error,
+          );
+          return;
+        }
         final trx = _trxIdController.text.trim();
         final trxRegex = RegExp(r'^[A-Za-z0-9]{8,10}$');
         if (!trxRegex.hasMatch(trx)) {
@@ -360,7 +371,7 @@ class _SendPaymentSheetContentState
                 _selectedMethod == 'crypto' ? _cryptoNetwork : null,
             'recipientAddress': _selectedMethod == 'crypto'
                 ? _currentCryptoDepositAddress
-                : _recipientPhone,
+                : _targetMfsNumber.trim(),
             'methodDisplay': methodDisplay,
             'amount': amountStr,
             'senderId': widget.self.id,
@@ -852,7 +863,9 @@ class _SendPaymentSheetContentState
                                 ),
                               ),
                               Text(
-                                _targetMfsNumber,
+                                _targetMfsNumber.trim().isEmpty
+                                    ? 'No verified $_mfsType number available'
+                                    : _targetMfsNumber.trim(),
                                 style: const TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
@@ -867,16 +880,19 @@ class _SendPaymentSheetContentState
                             size: 19,
                             color: AppColors.primary,
                           ),
-                          onPressed: () {
-                            Clipboard.setData(
-                              ClipboardData(text: _targetMfsNumber),
-                            );
-                            showSnackBar(
-                              context: context,
-                              content: '$_targetMfsNumber copied to clipboard!',
-                              type: SnacBarType.info,
-                            );
-                          },
+                          onPressed: _targetMfsNumber.trim().isEmpty
+                              ? null
+                              : () {
+                                  final number = _targetMfsNumber.trim();
+                                  Clipboard.setData(
+                                    ClipboardData(text: number),
+                                  );
+                                  showSnackBar(
+                                    context: context,
+                                    content: '$number copied to clipboard!',
+                                    type: SnacBarType.info,
+                                  );
+                                },
                           tooltip: 'Copy Number',
                         ),
                       ],

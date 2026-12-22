@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
+import 'package:livocal/shared/utils/app_lock_state.dart';
 import 'package:livocal/shared/utils/secure_pin_service.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 import 'package:livocal/theme/app_colors.dart';
@@ -15,10 +16,16 @@ class AppAuthGuard extends StatefulWidget {
 
   /// Global flag indicating whether any biometric/PIN prompt is currently in-flight
   static bool isSystemAuthenticating = false;
-  static DateTime? lastUnlockedAt;
+  static DateTime? get lastUnlockedAt => AppLockState.lastUnlockedAt;
+  static set lastUnlockedAt(DateTime? value) =>
+      AppLockState.lastUnlockedAt = value;
 
   static void markUnlocked() {
-    lastUnlockedAt = DateTime.now();
+    AppLockState.markUnlocked();
+  }
+
+  static void clearUnlockGrace() {
+    AppLockState.clearUnlockGrace();
   }
 
   @override
@@ -27,6 +34,7 @@ class AppAuthGuard extends StatefulWidget {
 
 class AppAuthGuardState extends State<AppAuthGuard>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  bool _initialized = false;
   bool _isLocked = false;
   bool _isAuthenticating = false;
   bool _twoStepEnabled = false;
@@ -53,11 +61,26 @@ class AppAuthGuardState extends State<AppAuthGuard>
       CurvedAnimation(parent: _shakeController, curve: Curves.easeInOut),
     );
 
+    AppLockState.twoStepEnabled.addListener(_onTwoStepSettingChanged);
     _checkLockStatus();
+  }
+
+  void _onTwoStepSettingChanged() {
+    if (!mounted) return;
+    final enabled = AppLockState.twoStepEnabled.value;
+    setState(() {
+      _twoStepEnabled = enabled;
+      if (!enabled) {
+        _isLocked = false;
+        _enteredPin = '';
+        _pinError = null;
+      }
+    });
   }
 
   @override
   void dispose() {
+    AppLockState.twoStepEnabled.removeListener(_onTwoStepSettingChanged);
     WidgetsBinding.instance.removeObserver(this);
     _shakeController.dispose();
     _lockoutTimer?.cancel();
@@ -85,7 +108,9 @@ class AppAuthGuardState extends State<AppAuthGuard>
         // Only lock if app was genuinely in background for >2 seconds
         // (prevents re-locking during notification shade, system popups, or camera/picker sheets)
         if (timeInBackground > const Duration(seconds: 2)) {
-          if (fingerprintEnabled || _twoStepEnabled) {
+          final pinEnabled =
+              _twoStepEnabled || AppLockState.twoStepEnabled.value;
+          if (fingerprintEnabled || pinEnabled) {
             if (mounted) {
               setState(() {
                 _isLocked = true;
@@ -105,21 +130,26 @@ class AppAuthGuardState extends State<AppAuthGuard>
   Future<void> _checkLockStatus() async {
     final fingerprintEnabled =
         SharedPref.instance.getBool('privacy_fingerprint') ?? false;
-    final twoStep = await SecurePinService.isPinSet();
+    bool twoStep = true;
+    try {
+      twoStep = await SecurePinService.isPinSet(failClosed: true);
+    } catch (e) {
+      debugPrint('[AppAuthGuard] PIN status check failed closed: $e');
+      twoStep = true;
+    }
 
     if (!mounted) return;
 
-    final recentlyUnlocked = AppAuthGuard.lastUnlockedAt != null &&
-        DateTime.now().difference(AppAuthGuard.lastUnlockedAt!) <
-            const Duration(seconds: 15);
+    final lastUnlocked = AppAuthGuard.lastUnlockedAt;
+    final recentlyUnlocked = lastUnlocked != null &&
+        DateTime.now().difference(lastUnlocked) < const Duration(seconds: 15);
 
+    AppLockState.setTwoStepEnabled(twoStep);
     setState(() {
       _twoStepEnabled = twoStep;
-      if ((fingerprintEnabled || twoStep) && !recentlyUnlocked) {
-        _isLocked = true;
-      } else {
-        _isLocked = false;
-      }
+      _isLocked =
+          (fingerprintEnabled || twoStep) && !recentlyUnlocked;
+      _initialized = true;
     });
 
     if (_isLocked &&
@@ -138,47 +168,40 @@ class AppAuthGuardState extends State<AppAuthGuard>
     if (_isAuthenticating || AppAuthGuard.isSystemAuthenticating) return;
     _isAuthenticating = true;
     AppAuthGuard.isSystemAuthenticating = true;
+    bool unsupported = false;
+    bool? authenticated;
 
     try {
       final canCheck = await _auth.canCheckBiometrics;
       final isSupported = await _auth.isDeviceSupported();
 
       if (!canCheck && !isSupported) {
-        if (mounted) {
-          setState(() {
-            _isLocked = _twoStepEnabled;
-            _isAuthenticating = false;
-            AppAuthGuard.isSystemAuthenticating = false;
-          });
-        }
-        return;
-      }
-
-      final authenticated = await _auth.authenticate(
-        localizedReason: 'Please unlock Livocal to access your chats',
-        biometricOnly: false,
-        persistAcrossBackgrounding: true,
-      );
-
-      if (mounted) {
-        setState(() {
-          _isLocked = !authenticated;
-          _isAuthenticating = false;
-          AppAuthGuard.isSystemAuthenticating = false;
-          if (authenticated) {
-            AppAuthGuard.markUnlocked();
-          }
-        });
+        unsupported = true;
+      } else {
+        authenticated = await _auth.authenticate(
+          localizedReason: 'Please unlock Livocal to access your chats',
+          biometricOnly: false,
+          persistAcrossBackgrounding: true,
+        );
       }
     } catch (e) {
       debugPrint('[AppAuthGuard] Authentication error: $e');
-      if (mounted) {
-        setState(() {
-          _isAuthenticating = false;
-          AppAuthGuard.isSystemAuthenticating = false;
-        });
-      }
+    } finally {
+      AppAuthGuard.isSystemAuthenticating = false;
+      _isAuthenticating = false;
     }
+
+    if (!mounted) return;
+    setState(() {
+      if (unsupported) {
+        _isLocked = _twoStepEnabled;
+      } else if (authenticated != null) {
+        _isLocked = !authenticated;
+        if (authenticated) {
+          AppAuthGuard.markUnlocked();
+        }
+      }
+    });
   }
 
   void _startLockoutTimer(int seconds) {
@@ -300,6 +323,14 @@ class AppAuthGuardState extends State<AppAuthGuard>
 
   @override
   Widget build(BuildContext context) {
+    // Do not expose protected content during the first frame before the
+    // asynchronous PIN/biometric check finishes.
+    if (!_initialized) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
     final fingerprintEnabled =
         SharedPref.instance.getBool('privacy_fingerprint') ?? false;
 

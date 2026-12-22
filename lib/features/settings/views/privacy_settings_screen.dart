@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -8,6 +9,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:livocal/features/settings/services/block_service.dart';
 import 'package:livocal/features/settings/views/blocked_contacts_screen.dart';
 import 'package:livocal/shared/services/screen_security.dart';
+import 'package:livocal/shared/repositories/isar_db.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
@@ -154,6 +156,85 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
     );
   }
 
+  Future<void> _pickStatusAudience(String mode) async {
+    final key = mode == 'except'
+        ? 'status_privacy_excluded'
+        : 'status_privacy_only';
+    final contacts = await IsarDb.getContacts();
+    final byUid = <String, String>{};
+    for (final contact in contacts) {
+      final uid = contact.userId;
+      if (uid != null && uid.isNotEmpty) {
+        byUid.putIfAbsent(
+          uid,
+          () => contact.displayName.trim().isEmpty
+              ? contact.phoneNumber
+              : contact.displayName,
+        );
+      }
+    }
+    final entries = byUid.entries.toList()
+      ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
+    final selected = (SharedPref.instance.getStringList(key) ?? []).toSet();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(
+            AppStrings.tr(
+              ref,
+              mode == 'except' ? 'myContactsExcept' : 'onlyShareWith',
+            ),
+          ),
+          content: SizedBox(
+            width: 340,
+            height: 340,
+            child: entries.isEmpty
+                ? Center(
+                    child: Text(
+                      'No registered contacts',
+                      textAlign: TextAlign.center,
+                    ),
+                  )
+                : ListView.builder(
+                    itemCount: entries.length,
+                    itemBuilder: (_, index) {
+                      final entry = entries[index];
+                      return CheckboxListTile(
+                        value: selected.contains(entry.key),
+                        title: Text(entry.value),
+                        onChanged: (checked) {
+                          setDialogState(() {
+                            if (checked == true) {
+                              selected.add(entry.key);
+                            } else {
+                              selected.remove(entry.key);
+                            }
+                          });
+                        },
+                      );
+                    },
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(AppStrings.tr(ref, 'cancel')),
+            ),
+            TextButton(
+              onPressed: () async {
+                await SharedPref.instance.setStringList(key, selected.toList());
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: Text(AppStrings.tr(ref, 'doneLabel')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -262,6 +343,9 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
                     : (val == 'My contacts except...' ? 'except' : 'only');
                 setState(() => _statusPrivacy = code);
                 SharedPref.instance.setString('status_privacy', code);
+                if (code != 'contacts') {
+                  unawaited(_pickStatusAudience(code));
+                }
               },
             ),
           ),

@@ -24,6 +24,8 @@ import 'package:livocal/features/chat/views/chat.dart';
 import 'package:livocal/features/chat/views/contact_profile_screen.dart';
 import 'package:livocal/features/home/data/repositories/contact_repository.dart';
 import 'package:livocal/shared/repositories/download_service.dart';
+import 'package:livocal/shared/security/media_url_guard.dart';
+import 'package:livocal/shared/services/media_download_policy.dart';
 import 'package:livocal/shared/repositories/firebase_firestore.dart';
 import 'package:livocal/shared/models/contact.dart';
 import 'package:livocal/features/home/views/contacts.dart';
@@ -50,6 +52,7 @@ import 'package:livocal/features/freelancer/models/invoice.dart';
 import 'package:livocal/features/freelancer/views/invoices_screen.dart';
 import 'package:livocal/features/freelancer/views/pipeline_screen.dart';
 import 'package:livocal/features/settings/services/block_service.dart';
+import 'package:livocal/features/settings/views/privacy_settings_screen.dart';
 import 'package:livocal/shared/services/mute_service.dart';
 import 'package:livocal/shared/services/presence_service.dart';
 import 'package:livocal/shared/services/crash_reporting.dart';
@@ -192,19 +195,25 @@ class _HomePageState extends ConsumerState<HomePage>
           );
 
           if (message.attachment != null && message.attachment!.autoDownload) {
-            DownloadService.download(
-              taskId: message.id,
-              url: message.attachment!.url,
-              path: DeviceStorage.getMediaFilePath(
-                message.attachment!.fileName,
-              ),
-              onDownloadComplete: () {
-                debugPrint('Auto-download complete for message ${message.id}');
-              },
-              onDownloadError: () {
-                debugPrint('Auto-download failed for message ${message.id}');
-              },
-            );
+            final attachment = message.attachment!;
+            unawaited(() async {
+              if (!MediaUrlGuard.isTrustedMediaDownloadUrl(attachment.url)) {
+                return;
+              }
+              if (!await MediaDownloadPolicy.allow(attachment.type)) return;
+              await DownloadService.download(
+                taskId: message.id,
+                url: attachment.url,
+                path: DeviceStorage.getMediaFilePath(attachment.fileName),
+                onDownloadComplete: () {
+                  debugPrint(
+                      'Auto-download complete for message ${message.id}');
+                },
+                onDownloadError: () {
+                  debugPrint('Auto-download failed for message ${message.id}');
+                },
+              );
+            }());
           }
         }
 
@@ -674,64 +683,10 @@ class _HomePageState extends ConsumerState<HomePage>
                     }
                     break;
                   case 'status_privacy':
-                    String privacy =
-                        SharedPref.instance.getString('status_privacy') ??
-                            'contacts';
-                    showAppDialog(
-                      context: context,
-                      title: AppStrings.tr(ref, 'statusPrivacy'),
-                      icon: Icons.lock_outline_rounded,
-                      content: StatefulBuilder(
-                        builder: (ctx, setDlgState) => RadioGroup<String>(
-                          groupValue: privacy,
-                          onChanged: (val) {
-                            if (val != null) {
-                              setDlgState(() => privacy = val);
-                              SharedPref.instance
-                                  .setString('status_privacy', val);
-                            }
-                          },
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                AppStrings.tr(ref, 'statusPrivacyWhoCanSee'),
-                                style:
-                                    TextStyle(color: Colors.grey, fontSize: 13),
-                              ),
-                              SizedBox(height: 8),
-                              RadioListTile<String>(
-                                title: Text(AppStrings.tr(ref, 'myContacts')),
-                                subtitle: Text(
-                                    AppStrings.tr(ref, 'shareWithAllContacts')),
-                                value: 'contacts',
-                              ),
-                              RadioListTile<String>(
-                                title: Text(
-                                    AppStrings.tr(ref, 'myContactsExcept')),
-                                subtitle: Text(AppStrings.tr(
-                                    ref, 'hideStatusFromSelected')),
-                                value: 'except',
-                              ),
-                              RadioListTile<String>(
-                                title:
-                                    Text(AppStrings.tr(ref, 'onlyShareWith')),
-                                subtitle: Text(
-                                    AppStrings.tr(ref, 'shareOnlyWithChosen')),
-                                value: 'only',
-                              ),
-                            ],
-                          ),
-                        ),
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (context) => const PrivacySettingsScreen(),
                       ),
-                      actions: [
-                        AppDialogAction(
-                          label: AppStrings.tr(ref, 'doneLabel'),
-                          isPrimary: true,
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
                     );
                     break;
                   case 'settings':

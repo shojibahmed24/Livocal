@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:livocal/shared/constants/app_config.dart';
+import 'package:livocal/shared/security/media_url_guard.dart';
 import 'package:livocal/shared/services/app_check_service.dart';
 
 /// Failure while uploading to the private chat bucket.
@@ -81,13 +82,20 @@ class PrivateFileService {
     return url;
   }
 
-  /// True for URLs served by the authenticated relay proxy.
-  static bool isPrivate(String url) => url.contains('/api/files/private/');
+  /// True only for trusted relay URLs served by the authenticated proxy.
+  static bool isPrivate(String url) =>
+      MediaUrlGuard.isTrustedPrivateMediaUrl(url);
 
   /// Firebase auth header for private media requests (image widgets/downloads).
   static Future<Map<String, String>> authHeaders() async {
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
     if (token == null) return const {};
     return {'Authorization': 'Bearer $token'};
+  }
+
+  /// Auth headers only when [url] is a trusted private relay URL.
+  static Future<Map<String, String>> authHeadersForUrl(String url) async {
+    if (!MediaUrlGuard.isTrustedPrivateMediaUrl(url)) return const {};
+    return authHeaders();
   }
 }

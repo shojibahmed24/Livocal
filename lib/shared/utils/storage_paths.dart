@@ -108,11 +108,32 @@ class DeviceStorage {
     }
   }
 
+  static String sanitizeMediaFileName(String fileName) {
+    var name = fileName
+        .toString()
+        .replaceAll('\\', '/')
+        .split('/')
+        .last
+        .replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '')
+        .replaceAll(RegExp(r'[<>:"|?*]'), '_')
+        .trim();
+    if (name.isEmpty || name == '.' || name == '..') return 'file';
+    if (name.length > 180) {
+      final dot = name.lastIndexOf('.');
+      final ext = dot > 0 && name.length - dot <= 12
+          ? name.substring(dot)
+          : '';
+      final base = ext.isEmpty ? name : name.substring(0, dot);
+      name = base.substring(0, 180 - ext.length) + ext;
+    }
+    return name;
+  }
+
   static String getMediaFilePath(String fileName) {
-    return "$mediaDirPath/$fileName";
+    return "$mediaDirPath/${sanitizeMediaFileName(fileName)}";
   }
 
   static String getTempFilePath(String fileName) {
-    return "$tempDirPath/$fileName";
+    return "$tempDirPath/${sanitizeMediaFileName(fileName)}";
   }
 }
