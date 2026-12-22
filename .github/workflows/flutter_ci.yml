@@ -49,7 +49,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
 
@@ -62,54 +62,46 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
+      - name: Dependency audit (production)
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Rules emulator
         run: npm run test:emulator
 
       - name: Syntax Check
         run: node --check server.js
 
-      - name: Rules & billing checks
+      - name: All non-emulator backend suites
         run: |
-          npm run test:rules
-          npm run test:cloudflare
-          npm run test:errors
-          npm run test:ws
-          npm run test:profile
-          npm run test:phone-index
-          npm run test:room
-          npm run test:packs
-          npm run test:provider-costs
-          npm run test:pricing
-          npm run test:play
-          npm run test:admin
-          npm run test:buyer
-          npm run test:csv
-          npm run test:reschedule
-          npm run test:refund
+          for f in scripts/test_*.js; do
+            case "$f" in
+              *emulator*|*http_billing*|*loadtest*) continue ;;
+            esac
+            echo "== $f =="
+            node "$f"
+          done
 
-      - name: Translation & media unit checks
-        run: |
-          node scripts/test_translation_pairs.js
-          node scripts/test_provider_error_mapping.js
-          node scripts/test_translation_registry.js
-          node scripts/test_gemini_provider.js
-          node scripts/test_palabra_provider.js
-          node scripts/test_soniox_languages.js
-          node scripts/test_soniox_provider.js
-          node scripts/test_provider_runtime.js
-          node scripts/test_shared_pins.js
-          node scripts/test_translation_capabilities.js
-          node scripts/test_admin_translation_provider.js
-          node scripts/test_gemini_ipv4.js
-          node scripts/test_gemini_probe.js
-          node scripts/test_translation_routing.js
-          node scripts/test_health_version.js
-          node scripts/test_privacy_provider_copy.js
-          node scripts/test_media_cleanup.js
-          node scripts/test_password_auth.js
-          node scripts/test_password_reset_proof.js
-          node scripts/test_call_reconciliation.js
-          node scripts/test_account_reauth.js
-          node scripts/test_pwa.js
-          node scripts/test_public_origin.js
-          node scripts/test_admin_reports.js
+  android:
+    name: Android Debug Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Build debug APK
+        run: flutter build apk --debug

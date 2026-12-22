@@ -17,24 +17,39 @@ jobs:
     steps:
       - name: Probe relay
         id: probe
+        env:
+          DETAIL_KEY: ${{ secrets.RULES_DEPLOY_SECRET || secrets.DIGEST_SECRET }}
         run: |
           code=$(curl -sS -o health.json -w "%{http_code}" --max-time 25 \
             https://livocal.app/health || true)
           echo "code=$code" >> "$GITHUB_OUTPUT"
           ok=false
+          commit=unknown
+          probe=unknown
           if [ "$code" = "200" ]; then
             status=$(jq -r '.status // empty' health.json)
             commit=$(jq -r '.commit // "unknown"' health.json)
-            probe=$(jq -r '.translationProbe.state // "unknown"' health.json)
             if [ "$status" = "ok" ]; then ok=true; fi
+          fi
+          if [ -n "$DETAIL_KEY" ]; then
+            detail_code=$(curl -sS -o health-detail.json -w "%{http_code}" --max-time 25 \
+              -H "x-deploy-key: $DETAIL_KEY" \
+              https://livocal.app/api/ops/health-detail || true)
+            if [ "$detail_code" = "200" ]; then
+              probe=$(jq -r '.translation.probe.state // "unknown"' health-detail.json)
+              if [ "$probe" = "error" ] || [ "$probe" = "no_key" ]; then
+                ok=false
+              fi
+            else
+              probe="detail_http_${detail_code}"
+            fi
           else
-            commit=unknown
-            probe=unknown
+            probe="detail_secret_missing"
           fi
           echo "ok=$ok" >> "$GITHUB_OUTPUT"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "probe=$probe" >> "$GITHUB_OUTPUT"
-          echo "http=$code status=$status commit=$commit probe=$probe"
+          echo "http=$code status=${status:-unknown} commit=$commit probe=$probe"
 
       - name: Open or close the health issue
         env:

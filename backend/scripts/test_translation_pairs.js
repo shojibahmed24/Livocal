@@ -594,8 +594,8 @@ const ciWorkflow = fs.readFileSync(
 );
 assert.match(
   ciWorkflow,
-  /^\s*node scripts\/test_shared_pins\.js\s*$/m,
-  'CI must run the shared pin checks'
+  /for f in scripts\/test_\*\.js[\s\S]*node "\$f"/,
+  'CI must run all backend test suites (including shared pin checks)'
 );
 assert.equal(
   Object.prototype.hasOwnProperty.call(

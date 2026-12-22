@@ -56,9 +56,9 @@
 ## 🚀 Getting Started
 
 ### Prerequisites
-1. **Flutter SDK:** 3.19.0 or higher (`flutter doctor`)
-2. **Dart SDK:** 3.3.0 or higher
-3. **Node.js:** v18+ (for the relay backend)
+1. **Flutter SDK:** 3.47.7 or newer (stable channel; see `flutter --version`)
+2. **Dart SDK:** 3.13 or newer (bundled with Flutter 3.47.7+)
+3. **Node.js:** v22 or newer (v22+ is required by Firebase Admin / Firestore)
 4. **Firebase Account:** Blaze / Pay-As-You-Go plan recommended for FCM and Cloud Storage
 5. **Google AI Studio Key:** Gemini API Key
 
@@ -85,7 +85,7 @@ flutter run
 
 ### 2. Backend Relay Gateway Setup
 
-The backend serves as a zero-trust proxy for realtime translation provider WebSockets (Gemini 4 Live Translate by default; Palabra.ai and Soniox.ai optional) and high-priority FCM call wakeup messages:
+The backend serves as an authenticated proxy for realtime translation provider WebSockets (Gemini 4 Live Translate by default; Palabra.ai and Soniox.ai optional) and high-priority FCM call wakeup messages:
 
 ```bash
 cd backend
@@ -150,10 +150,12 @@ firebase deploy --only storage:rules
 2. **Live Transcripts:** Transcripts are visible only to the active caller and callee, are deleted on hang-up, and carry a 24-hour Firestore TTL backstop.
 3. **Attachments:** Cloud Storage attachments enforce authenticated access and a 25MB file size ceiling.
 4. **Relay Gateway:** Every relay REST/WS request is authenticated with a verified Firebase ID token; admin endpoints additionally require a timing-safe `x-admin-secret` or an `admin: true` custom claim.
-5. **App Check:** After registering Play Integrity (Android) / DeviceCheck (iOS) in the Firebase Console, build with `--dart-define=ENABLE_APP_CHECK=true` and enforce App Check for Firestore, Storage, and Auth. It is off by default so QA builds are not blocked before console setup.
+5. **App Check:** Release builds activate App Check (Play Integrity on Android / DeviceCheck on iOS); debug builds use provider debug tokens. Deploy with the matching App Check configuration, verify `/api/ops/health-detail` shows `appCheckEnforced: true`, then enforce App Check for Firestore, Storage, and Auth.
 
 ---
 
 ## 📄 License
 
-This project is licensed under the [MIT License](LICENSE).
+This project is licensed under the [MIT License](LICENSE). Third-party license
+notices, including MPL-2.0 dependencies, are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

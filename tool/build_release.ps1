@@ -4,22 +4,26 @@
 #   pwsh tool/build_release.ps1                 # App Bundle (Play Store)
 #   pwsh tool/build_release.ps1 -Target apk     # APK for direct install
 #
-# Set the relay URL for the environment you are shipping:
-#   -Stage prod|staging
+# Set the relay URL for the environment you are shipping (defaults to the
+# pinned custom domain; staging should only override with an https host):
+#   -Stage prod|staging [-RelayUrl https://...]
 param(
     [ValidateSet('aab', 'apk')]
     [string]$Target = 'aab',
     [ValidateSet('prod', 'staging')]
     [string]$Stage = 'prod',
+    [string]$RelayUrl = 'https://livocal.app',
     [switch]$PlayBilling
 )
 
 $ErrorActionPreference = 'Stop'
 
-$relay = if ($Stage -eq 'staging') {
-    'https://livocal-relay-staging.onrender.com'
-} else {
-    'https://livocal-relay.onrender.com'
+if (-not $RelayUrl.StartsWith('https://')) {
+    throw "Release builds require an https:// relay URL (got: $RelayUrl)"
+}
+$relay = $RelayUrl.TrimEnd('/')
+if ($relay -notmatch '^https://(www\.)?livocal\.app$') {
+    Write-Warning "Relay URL $relay is not the pinned livocal.app host; verify App Check and TLS pinning before release."
 }
 
 Write-Host "Building $Target for $Stage (relay: $relay)"

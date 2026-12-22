@@ -28,10 +28,9 @@ require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelpe
 flutter_ios_podfile_setup
 
 target 'Runner' do
-  pod 'PhoneNumberKit/PhoneNumberKitCore', :git => 'https://github.com/marmelroy/PhoneNumberKit', :tag => '3.5.10'
-
-  pod 'FirebaseFirestore', :git => 'https://github.com/invertase/firestore-ios-sdk-frameworks.git', :tag => '10.18.0'
-
+  # FlutterFire plugins resolve the matching Firebase iOS SDK version from
+  # firebase_core; do not pin old git tags here. PhoneNumberKit was only used
+  # by the removed phone_number package.
   use_frameworks!
   use_modular_headers!
 

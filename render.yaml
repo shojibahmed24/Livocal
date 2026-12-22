@@ -4,7 +4,7 @@ services:
     runtime: node
     rootDir: backend
     # Free instances sleep after ~15 min; .github/workflows/keepalive.yml
-    # pings /health every 10 min as a stopgap. Upgrade to starter before launch
+    # pings /health every 5 min as a stopgap. Upgrade to starter before launch
     # for always-on OTP/call availability.
     plan: free
     buildCommand: npm install
@@ -16,7 +16,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: ALLOWED_ORIGINS
-        value: https://livocal.web.app,https://livocal.firebaseapp.com,https://livocal24.web.app,https://livocal24.firebaseapp.com,https://livocal-relay.onrender.com
+        value: https://livocal.web.app,https://livocal.firebaseapp.com,https://livocal24.web.app,https://livocal24.firebaseapp.com
       - key: GEMINI_API_KEY
         sync: false
       # Optional: enables selecting Palabra.ai as the realtime translation

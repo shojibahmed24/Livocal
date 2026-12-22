@@ -42,6 +42,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+/android/.kotlin/
 
 # Android signing secrets — NEVER commit
 key.properties
@@ -63,3 +64,7 @@ releases/
 ios/build
 # Local test artefacts (Palabra/Gemini proof clips)
 backend/tmp/
+
+# Local agent state and admin setup secrets (never commit)
+.superpowers/
+.serena/

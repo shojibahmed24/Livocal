@@ -6,6 +6,13 @@ on:
     - cron: '0 2 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-booking-digest
+  cancel-in-progress: false
+
 jobs:
   digest:
     runs-on: ubuntu-latest
@@ -15,10 +22,10 @@ jobs:
           DIGEST_SECRET: ${{ secrets.DIGEST_SECRET }}
         run: |
           if [ -z "$DIGEST_SECRET" ]; then
-            echo "DIGEST_SECRET is not configured; skipping."
-            exit 0
+            echo "DIGEST_SECRET is not configured" >&2
+            exit 1
           fi
-          curl -fsS -X POST "https://livocal-relay.onrender.com/api/digest/run" \
+          curl -fsS -X POST "https://livocal.app/api/digest/run" \
             -H "Content-Type: application/json" \
             -H "x-digest-key: $DIGEST_SECRET" \
             -d '{}'
