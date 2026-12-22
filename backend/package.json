@@ -75,7 +75,7 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "firebase-admin": "^14.5.1",
-    "google-auth-library": "^9.15.1",
+    "google-auth-library": "^11.4.1",
     "helmet": "^8.3.0",
     "qrcode": "^1.5.4",
     "ws": "^8.23.0",
