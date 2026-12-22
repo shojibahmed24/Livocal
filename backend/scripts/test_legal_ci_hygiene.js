@@ -41,6 +41,54 @@ const workflow = fs.readFileSync(
 );
 assert.ok(workflow.includes("node-version: '22'"));
 assert.ok(workflow.includes('flutter build apk --debug'));
+assert.ok(workflow.includes('npm audit --audit-level=high'), 'CI gates full npm audit');
+assert.ok(!workflow.includes('npm audit --omit=dev'), 'CI does not skip dev dependency audit');
+const backendJob = workflow.slice(
+  workflow.indexOf('  backend:'),
+  workflow.indexOf('  android:')
+);
+assert.match(
+  backendJob,
+  /java-version: '25'/,
+  'backend emulator job uses Java 25 required by firebase-tools 16'
+);
+assert.match(
+  String(pkg.devDependencies?.['firebase-tools'] || ''),
+  /^\^?16\./,
+  'firebase-tools is upgraded to the audited v16 line'
+);
+const workflowDir = new URL('../../.github/workflows/', import.meta.url);
+let pinnedActions = 0;
+for (const name of fs.readdirSync(workflowDir).filter((f) => /\.ya?ml$/.test(f))) {
+  const body = fs.readFileSync(new URL(name, workflowDir), 'utf8');
+  for (const line of body.split(/\r?\n/)) {
+    const match = line.match(/^\s*(?:-\s+)?uses:\s*([^\s#]+)/);
+    if (!match) continue;
+    const ref = match[1];
+    if (ref.startsWith('./') || ref.startsWith('docker://')) continue;
+    pinnedActions++;
+    assert.match(
+      ref,
+      /@[0-9a-f]{40}$/,
+      `${name}: action ${ref} must be pinned to a full commit SHA`
+    );
+  }
+}
+assert.ok(pinnedActions >= 8, 'workflow action pins are checked');
+
+assert.ok(
+  fs.existsSync(new URL('./test_storage_rules_emulator.js', import.meta.url)),
+  'Storage rules emulator test exists'
+);
+const firebaseConfig = JSON.parse(
+  fs.readFileSync(new URL('../../firebase.json', import.meta.url), 'utf8')
+);
+assert.equal(firebaseConfig.emulators?.storage?.port, 9199, 'Storage emulator is configured');
+assert.match(
+  String(pkg.scripts?.['test:emulator'] || ''),
+  /--only firestore,auth,storage[\s\S]*test_storage_rules_emulator\.js/,
+  'emulator test script runs Storage rules coverage'
+);
 assert.ok(!fs.existsSync(new URL('../test_client.js', import.meta.url)));
 assert.ok(!fs.existsSync(new URL('../tmp-voice-diag.mjs', import.meta.url)));
 

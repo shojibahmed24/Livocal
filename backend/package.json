@@ -20,8 +20,8 @@
     "test:packs": "node scripts/test_minute_packs.js",
     "test:provider-costs": "node scripts/test_provider_costs.js",
     "test:rules": "node scripts/test_firestore_rules_static.js",
-    "test:rules:emulator": "firebase --config ../firebase.json emulators:exec --project=demo-livocal --only firestore \"node scripts/test_rules_emulator.js\"",
-    "test:emulator": "firebase --config ../firebase.json emulators:exec --project=demo-livocal --only firestore,auth \"node scripts/test_rules_emulator.js && node scripts/test_call_end_emulator.js && node scripts/test_http_billing.js\"",
+    "test:rules:emulator": "firebase --config ../firebase.json emulators:exec --project=demo-livocal --only firestore,storage \"node scripts/test_rules_emulator.js && node scripts/test_storage_rules_emulator.js\"",
+    "test:emulator": "firebase --config ../firebase.json emulators:exec --project=demo-livocal --only firestore,auth,storage \"node scripts/test_rules_emulator.js && node scripts/test_storage_rules_emulator.js && node scripts/test_call_end_emulator.js && node scripts/test_http_billing.js\"",
     "test:http:emulator": "firebase --config ../firebase.json emulators:exec --project=demo-livocal --only firestore,auth \"node scripts/test_http_billing.js\"",
     "test:reset": "node scripts/test_password_reset_proof.js",
     "test:reconcile": "node scripts/test_call_reconciliation.js",
@@ -89,6 +89,10 @@
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
     "firebase": "^13.5.0",
-    "firebase-tools": "^13.35.1"
+    "firebase-tools": "^16.0.1"
+  },
+  "overrides": {
+    "glob": "^14.0.9",
+    "minimatch": "^11.0.22"
   }
 }

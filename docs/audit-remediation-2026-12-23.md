@@ -11,7 +11,7 @@ Branch: `fix/full-audit-remediation` (not pushed, not merged, not deployed).
 | Auth/data/media | C1/A1, H2–H10, R1–R24, B11–B21/B24/B28 | `e6ce027`, `d4de48b`, `1788705` |
 | Flutter P0 | H11–H17/A2–A8 | `88a4fa4` |
 | Flutter P1/P2 | A10–A25, call races/CallKit, QR, WebView, cache, FCM, localization | `c8efa86`, `9667a0d` |
-| Supply chain/release | S1–S3, S6, S8, S11–S16, MPL notice | `a80aa70` |
+| Supply chain/release | S1–S3, S6, S8, S11–S16, MPL notice, action SHA pins, full audit clean | `a80aa70`, follow-up residual commit |
 
 Key changes include CSP/nonce enforcement and externalized JS, server-owned
 media deletion checks, transactional free-trial device/phone binding, strict
@@ -23,10 +23,12 @@ the current relay.
 
 ## Verification run (local working tree)
 
-- Backend: `node --check server.js` and all non-emulator `scripts/test_*.js`
-  suites pass.
-- Emulator: Firestore rules, call-end, and HTTP billing suites pass against the
-  local emulator (alternate ports used where the default port was occupied).
+- Backend: `node --check server.js`, `npm audit` (0 vulnerabilities including
+  dev tooling after `firebase-tools@16.0.1` + patched `glob`/`minimatch`
+  overrides), and all non-emulator `scripts/test_*.js` suites pass.
+- Emulator: Firestore rules, Storage rules (`test_storage_rules_emulator.js`),
+  call-end, and HTTP billing suites pass against the local emulator on JDK 25
+  (alternate ports used where the default port was occupied).
 - Flutter: `flutter analyze --no-fatal-infos` reports no errors/warnings (only
   existing info lints), `flutter test` passes 326 tests (1 skipped).
 - Android: `flutter build apk --debug` succeeds (`0.2.1+45`, 2026-12-23); merged
@@ -45,8 +47,8 @@ the current relay.
 - Register Play Integrity/App Check release tokens, configure Play signing and
   App Links release SHA-256, then run two-device smoke tests (including guest
   browser call, background ring/CallKit, and logcat).
-- GitHub governance: protect `main`, require reviews/checks, pin remaining
-  mutable action tags by SHA, and resolve Dependabot PRs.
+- GitHub governance: protect `main`, require reviews/checks, and resolve the
+  remaining Dependabot PRs (workflow action refs are now pinned by commit SHA).
 - Dependency migration: major Flutter/Firebase/WebRTC upgrades and iOS/macOS
   validation are intentionally staged separately from this security pass
   (`phone_number` was removed; `ios/Podfile.lock` must be regenerated on macOS

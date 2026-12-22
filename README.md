@@ -59,8 +59,9 @@
 1. **Flutter SDK:** 3.47.7 or newer (stable channel; see `flutter --version`)
 2. **Dart SDK:** 3.13 or newer (bundled with Flutter 3.47.7+)
 3. **Node.js:** v22 or newer (v22+ is required by Firebase Admin / Firestore)
-4. **Firebase Account:** Blaze / Pay-As-You-Go plan recommended for FCM and Cloud Storage
-5. **Google AI Studio Key:** Gemini API Key
+4. **Java:** JDK 25+ for backend Firebase emulators (`firebase-tools` 16); Android Gradle builds use JDK 17
+5. **Firebase Account:** Blaze / Pay-As-You-Go plan recommended for FCM and Cloud Storage
+6. **Google AI Studio Key:** Gemini API Key
 
 ---
 
