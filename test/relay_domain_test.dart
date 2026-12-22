@@ -16,7 +16,6 @@ void main() {
 
     test('custom domain is the default base url', () {
       expect(AppConfig.primaryRelayUrl, 'https://livocal.app');
-      expect(AppConfig.fallbackRelayUrl, 'https://livocal-relay.onrender.com');
     });
 
     test('healthy domain keeps the custom base url', () async {

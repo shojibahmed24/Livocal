@@ -16,6 +16,7 @@ import 'package:livocal/features/calls/services/call_kit_service.dart';
 import 'package:livocal/features/calls/services/ringtone_manager.dart';
 import 'package:livocal/features/settings/services/block_service.dart';
 import 'package:livocal/shared/repositories/wallet_repository.dart';
+import 'package:livocal/shared/services/screen_security.dart';
 import 'package:livocal/shared/utils/abc.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
@@ -50,6 +51,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
   @override
   void initState() {
     super.initState();
+    ScreenSecurity.enable();
     WidgetsBinding.instance.addObserver(this);
     _pulseController = AnimationController(
       vsync: this,
@@ -159,6 +161,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
 
   @override
   void dispose() {
+    ScreenSecurity.disable();
     WidgetsBinding.instance.removeObserver(this);
     RingtoneManager().stopRingtone();
     _pulseController.dispose();

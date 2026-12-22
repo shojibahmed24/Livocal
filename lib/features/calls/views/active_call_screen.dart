@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/calls/controllers/call_controller.dart';
 import 'package:livocal/features/calls/views/widgets/call_ended_summary_sheet.dart';
 import 'package:livocal/shared/models/user.dart';
+import 'package:livocal/shared/services/screen_security.dart';
 import 'package:livocal/shared/utils/navigator_key.dart';
 import 'package:livocal/features/calls/models/call_model.dart';
 import 'package:livocal/features/calls/services/webrtc_call_client.dart';
@@ -29,6 +30,7 @@ class _ActiveCallScreenState extends ConsumerState<ActiveCallScreen> {
   @override
   void initState() {
     super.initState();
+    ScreenSecurity.enable();
     _transcriptScrollController.addListener(_onTranscriptScroll);
   }
 
@@ -46,6 +48,7 @@ class _ActiveCallScreenState extends ConsumerState<ActiveCallScreen> {
 
   @override
   void dispose() {
+    ScreenSecurity.disable();
     _transcriptScrollController.removeListener(_onTranscriptScroll);
     _transcriptScrollController.dispose();
     super.dispose();

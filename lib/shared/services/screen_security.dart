@@ -12,6 +12,7 @@ class ScreenSecurity {
       MethodChannel('com.livocal.app/secure_screen');
 
   static const String prefAllowScreenshots = 'allow_screenshots';
+  static int _activeScreens = 0;
 
   static bool get _screenshotsAllowed =>
       SharedPref.instance.getBool(prefAllowScreenshots) ?? false;
@@ -20,22 +21,30 @@ class ScreenSecurity {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     // User explicitly allowed screenshots (debugging): keep FLAG_SECURE off.
     if (_screenshotsAllowed) {
-      await disable();
+      await _apply(false);
       return;
     }
-    try {
-      await _channel.invokeMethod('enable');
-    } catch (e) {
-      debugPrint('[ScreenSecurity] enable failed: $e');
+    _activeScreens += 1;
+    if (_activeScreens == 1) {
+      await _apply(true);
     }
   }
 
   static Future<void> disable() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (_activeScreens > 0) {
+      _activeScreens -= 1;
+    }
+    if (_activeScreens == 0) {
+      await _apply(false);
+    }
+  }
+
+  static Future<void> _apply(bool enabled) async {
     try {
-      await _channel.invokeMethod('disable');
+      await _channel.invokeMethod(enabled ? 'enable' : 'disable');
     } catch (e) {
-      debugPrint('[ScreenSecurity] disable failed: $e');
+      debugPrint('[ScreenSecurity] ${enabled ? 'enable' : 'disable'} failed: $e');
     }
   }
 }

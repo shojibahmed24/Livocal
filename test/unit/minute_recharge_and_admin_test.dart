@@ -203,8 +203,8 @@ void main() {
         'Deposit Info schema contains all official payment methods dynamically',
         () {
       final depositInfo = {
-        'bkash': {'number': '01721013902', 'type': 'Personal / Send Money'},
-        'nagad': {'number': '01721013902', 'type': 'Personal / Send Money'},
+        'bkash': {'number': '01712345678', 'type': 'Personal / Send Money'},
+        'nagad': {'number': '01712345678', 'type': 'Personal / Send Money'},
         'binancePay': {'payId': '849201842', 'name': 'Livocal Global'},
         'cryptoUsdt': {
           'trc20': {
@@ -220,7 +220,7 @@ void main() {
         },
       };
 
-      expect(depositInfo['bkash']?['number'], equals('01721013902'));
+      expect(depositInfo['bkash']?['number'], equals('01712345678'));
       expect(depositInfo['binancePay']?['payId'], equals('849201842'));
       expect((depositInfo['cryptoUsdt'] as Map)['trc20']['address'],
           equals('TXztYG8zHPCZNdZqK5oodVWQVL2322mgpf'));
@@ -298,9 +298,9 @@ void main() {
 
       // Once loaded from server
       depositInfo = {
-        'bkash': {'number': '01721013902'}
+        'bkash': {'number': '01712345678'}
       };
-      expect(getDepositAccount('bKash'), equals('01721013902'));
+      expect(getDepositAccount('bKash'), equals('01712345678'));
     });
 
     test(
@@ -311,8 +311,8 @@ void main() {
       }
 
       // Bangladeshi phone with spaces
-      expect(normalizeIdentifier('+880 1721 013902'), equals('+8801721013902'));
-      expect(normalizeIdentifier('01721 013 902'), equals('01721013902'));
+      expect(normalizeIdentifier('+880 1712 345678'), equals('+8801712345678'));
+      expect(normalizeIdentifier('01712 345 678'), equals('01712345678'));
 
       // Binance Pay ID with spaces
       expect(normalizeIdentifier('849 201 842'), equals('849201842'));
@@ -325,7 +325,7 @@ void main() {
 
       // Regex validation on normalized identifiers
       final regex = RegExp(r'^[a-zA-Z0-9@.+_\-]{1,64}$');
-      expect(regex.hasMatch(normalizeIdentifier('+880 1721 013902')), isTrue);
+      expect(regex.hasMatch(normalizeIdentifier('+880 1712 345678')), isTrue);
       expect(regex.hasMatch(normalizeIdentifier('849 201 842')), isTrue);
     });
 

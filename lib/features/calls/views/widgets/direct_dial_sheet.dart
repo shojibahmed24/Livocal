@@ -311,7 +311,7 @@ class _DirectDialSheetState extends ConsumerState<DirectDialSheet> {
               onChanged: _onPhoneChanged,
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.phone, color: AppColors.primary),
-                hintText: 'e.g. 01721-013902 or +8801303456776',
+                hintText: 'e.g. 01712-345678 or +8801712345678',
                 hintStyle: TextStyle(
                   color: isDark ? Colors.white38 : Colors.black38,
                   fontSize: 14,

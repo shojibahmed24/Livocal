@@ -196,4 +196,96 @@ void main() {
     expect(guest.contains('isTrustedRoomUrl'), isTrue);
     expect(guest.contains('NavigationDecision.prevent'), isTrue);
   });
+
+  test('room tokens use secure storage, not plaintext SharedPreferences', () {
+    final push = File('lib/shared/repositories/push_notifications.dart')
+        .readAsStringSync();
+    expect(push.contains('RoomTokenStore.writeString'), isTrue);
+    expect(push.contains("SharedPref.instance.setString('room_call_"), isFalse);
+    final call = File('lib/features/calls/controllers/call_controller.dart')
+        .readAsStringSync();
+    expect(call.contains('RoomTokenStore.readString'), isTrue);
+    expect(call.contains('RoomTokenStore.writeString'), isTrue);
+    expect(call.contains("SharedPref.instance.getString('room_call_"), isFalse);
+    final auth = File('lib/features/auth/domain/auth_service.dart')
+        .readAsStringSync();
+    expect(auth.contains('RoomTokenStore.clearAll()'), isTrue);
+    expect(
+      File('lib/shared/services/room_token_store.dart')
+          .readAsStringSync()
+          .contains('FlutterSecureStorage'),
+      isTrue,
+    );
+  });
+
+  test('CallKit native end and callback redial are implemented', () {
+    final kit = File('lib/features/calls/services/call_kit_service.dart')
+        .readAsStringSync();
+    expect(kit.contains('_wasProgrammaticEnd'), isTrue);
+    expect(kit.contains('onCallEnded?.call(callId)'), isTrue);
+    final call = File('lib/features/calls/controllers/call_controller.dart')
+        .readAsStringSync();
+    expect(call.contains('_redialFromCallKit'), isTrue);
+    expect(call.contains('startOutgoingCall('), isTrue);
+    expect(call.contains('Native CallKit end for'), isTrue);
+  });
+
+  test('disappearing messages keep expiresAt locally and purge media', () {
+    final model = File('lib/shared/models/messages.dart').readAsStringSync();
+    expect(model.contains('DateTime? expiresAt'), isTrue);
+    final db = File('lib/shared/repositories/isar_db.dart').readAsStringSync();
+    expect(db.contains('expiresAtLessThan(nowDate)'), isTrue);
+    expect(db.contains('_deleteLocalAttachment(localMsg.attachment)'), isTrue);
+    expect(db.contains('msg.expiresAt!.isAfter(DateTime.now())'), isTrue);
+  });
+
+  test('sensitive screens enable screen protection', () {
+    final files = [
+      'lib/features/settings/views/two_factor_settings_screen.dart',
+      'lib/features/auth/views/two_factor_challenge_screen.dart',
+      'lib/features/chat/views/chat_media_viewer_screen.dart',
+      'lib/features/freelancer/views/guest_call_screen.dart',
+      'lib/features/calls/views/active_call_screen.dart',
+      'lib/features/calls/views/incoming_call_screen.dart',
+      'lib/features/calls/views/outgoing_call_screen.dart',
+    ];
+    for (final path in files) {
+      final source = File(path).readAsStringSync();
+      expect(source.contains('ScreenSecurity.enable()'), isTrue, reason: path);
+      expect(source.contains('ScreenSecurity.disable()'), isTrue, reason: path);
+    }
+    final screen = File('lib/shared/services/screen_security.dart')
+        .readAsStringSync();
+    expect(screen.contains('_activeScreens'), isTrue);
+  });
+
+  test('French localization broken strings are repaired and lock UI localized',
+      () {
+    final loc = File('lib/shared/utils/app_localizations.dart')
+        .readAsStringSync();
+    expect(loc.contains('Infos sur l’application'), isTrue);
+    expect(loc.contains('Paramètres d’appel'), isTrue);
+    expect(loc.contains('Exiger l’authentification biométrique'), isTrue);
+    expect(loc.contains('_lockValues'), isTrue);
+    expect(loc.contains('appLockedTitle'), isTrue);
+    final guard = File('lib/shared/widgets/app_auth_guard.dart')
+        .readAsStringSync();
+    expect(guard.contains("_lockT(context, 'appLockedTitle')"), isTrue);
+    expect(guard.contains("Text('Livocal Locked')"), isFalse);
+    expect(guard.contains("'Forgot PIN? Sign out'"), isFalse);
+  });
+
+  test('iOS deep links, Face ID usage and privacy manifest exist', () {
+    final info = File('ios/Runner/Info.plist').readAsStringSync();
+    expect(info.contains('<string>livocal</string>'), isTrue);
+    expect(info.contains('NSFaceIDUsageDescription'), isTrue);
+    expect(info.contains('<string>voip</string>'), isFalse);
+    expect(File('ios/Runner/Runner.entitlements').existsSync(), isTrue);
+    expect(File('ios/Runner/PrivacyInfo.xcprivacy').existsSync(), isTrue);
+    final pbx = File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync();
+    expect(pbx.contains('CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;'), isTrue);
+    expect(pbx.contains('PrivacyInfo.xcprivacy in Resources'), isTrue);
+    final server = File('backend/server.js').readAsStringSync();
+    expect(server.contains('/.well-known/apple-app-site-association'), isTrue);
+  });
 }

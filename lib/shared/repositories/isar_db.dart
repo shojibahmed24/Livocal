@@ -123,6 +123,7 @@ class IsarDb {
       receiverId: message.receiverId,
       status: message.status,
       timestamp: message.timestamp.toDate(),
+      expiresAt: message.expiresAt?.toDate(),
       attachment: message.attachment != null
           ? EmbeddedAttachment(
               fileName: message.attachment!.fileName,
@@ -159,6 +160,9 @@ class IsarDb {
           existing.status = message.status;
         }
         if (message.content.isNotEmpty) existing.content = message.content;
+        if (message.expiresAt != null) {
+          existing.expiresAt = message.expiresAt!.toDate();
+        }
         if (message.attachment != null && existing.attachment != null) {
           existing.attachment!.url = message.attachment!.url;
           existing.attachment!.uploadStatus = message.attachment!.uploadStatus;
@@ -190,6 +194,9 @@ class IsarDb {
             existing.status = message.status;
           }
           if (message.content.isNotEmpty) existing.content = message.content;
+          if (message.expiresAt != null) {
+            existing.expiresAt = message.expiresAt!.toDate();
+          }
           if (message.attachment != null && existing.attachment != null) {
             existing.attachment!.url = message.attachment!.url;
             existing.attachment!.uploadStatus =
@@ -205,6 +212,7 @@ class IsarDb {
             receiverId: message.receiverId,
             status: message.status,
             timestamp: message.timestamp.toDate(),
+            expiresAt: message.expiresAt?.toDate(),
             attachment: message.attachment != null
                 ? EmbeddedAttachment(
                     fileName: message.attachment!.fileName,
@@ -394,6 +402,29 @@ class IsarDb {
     final starredIds =
         SharedPref.instance.getStringList('starred_message_ids') ?? [];
 
+    // 0. Purge locally expired messages by their own expiresAt, even offline.
+    try {
+      final nowDate = DateTime.now();
+      final localExpired = await isar.storedMessages
+          .filter()
+          .expiresAtLessThan(nowDate)
+          .findAll();
+      final toDeleteRows = localExpired
+          .where((m) => !starredIds.contains(m.messageId))
+          .toList();
+      if (toDeleteRows.isNotEmpty) {
+        await isar.writeTxn(() async {
+          await isar.storedMessages
+              .deleteAll(toDeleteRows.map((m) => m.id).toList());
+        });
+        for (final message in toDeleteRows) {
+          await _deleteLocalAttachment(message.attachment);
+        }
+      }
+    } catch (e) {
+      debugPrint('[IsarDb] Error purging expired local messages: $e');
+    }
+
     // 1. Purge messages with explicit expiresAt <= now from both Firestore and Isar
     try {
       final currentUid = FirebaseAuth.instance.currentUser?.uid;
@@ -502,6 +533,8 @@ class IsarDb {
       senderId: msg.senderId,
       receiverId: msg.receiverId,
       timestamp: Timestamp.fromDate(msg.timestamp),
+      expiresAt:
+          msg.expiresAt != null ? Timestamp.fromDate(msg.expiresAt!) : null,
       status: msg.status,
       attachment: msg.attachment != null
           ? Attachment(
@@ -560,7 +593,10 @@ class IsarDb {
         .build()
         .watch(fireImmediately: true)
         .map((event) => event
-            .where((msg) => !BlockService.isBlocked(msg.senderId))
+            .where((msg) =>
+                !BlockService.isBlocked(msg.senderId) &&
+                (msg.expiresAt == null ||
+                    msg.expiresAt!.isAfter(DateTime.now())))
             .map((msg) => toMessage(msg))
             .toList());
   }
@@ -588,6 +624,9 @@ class IsarDb {
       final Set<String> peerIdsToResolve = {};
 
       for (final msg in event) {
+        if (msg.expiresAt != null && !msg.expiresAt!.isAfter(DateTime.now())) {
+          continue;
+        }
         final clientIsSender = msg.senderId == currentUser.id;
         if (unreadCounts.containsKey(msg.chatId)) {
           if (!clientIsSender && msg.status != MessageStatus.seen) {

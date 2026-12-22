@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:livocal/features/auth/domain/auth_service.dart';
+import 'package:livocal/shared/services/screen_security.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 
 /// Second login step for accounts with authenticator-app 2FA enabled.
@@ -28,7 +29,14 @@ class _TwoFactorChallengeScreenState
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    ScreenSecurity.enable();
+  }
+
+  @override
   void dispose() {
+    ScreenSecurity.disable();
     _code.dispose();
     super.dispose();
   }

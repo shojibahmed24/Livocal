@@ -158,7 +158,7 @@ class AppStrings {
           "During a voice call, Livocal streams audio via WebRTC. When AI translation is on, the live translation provider configured by Livocal translates speech in real time with sub-second latency.",
       'faqLiveTranslationQ': "How does Real-Time AI Live Translation work?",
       'faqSecurityA':
-          "Yes! All WebRTC audio streams use DTLS-SRTP encryption, and all chat messages are authenticated with zero-trust Firestore security rules.",
+          "Yes! All WebRTC audio streams use DTLS-SRTP encryption, and all chat messages are protected by strict Firestore security rules.",
       'faqSecurityQ': "Are my voice calls and messages encrypted?",
       'faqTitle': "Frequently Asked Questions",
       'feedbackSentSuccess':
@@ -308,7 +308,7 @@ class AppStrings {
       'useLessDataCalls': "Use less data for calls",
       'useLessDataCallsSub':
           "Optimizes voice audio bitrate for low-bandwidth cellular networks",
-      'version': "Version 1.0.0 (Production Ready)",
+      'version': "Livocal",
       'vibrate': "Vibrate",
       'vibrateDefault': "Default",
       'vibrateLong': "Long",
@@ -331,7 +331,7 @@ class AppStrings {
           "Select which voice persona speaks translated speech to you during live phone and VoIP calls.",
       'livocalContact': "Livocal Contact",
       'privacyPrinciplesBody':
-          "Livocal values your privacy:\n\n1. Private Encryption: Your 1-on-1 calls and messages are strictly protected.\n\n2. AI Live Translation: Voice streams are processed in ephemeral secure memory during active calls by the live translation provider configured by Livocal (Google Live Translate, Palabra.ai or Soniox.ai) and are never stored or trained on.\n\n3. Zero Phonebook Harvesting: Contact matching occurs via cryptographic hash lookups without uploading your unhashed address book.",
+          "Livocal values your privacy:\n\n1. Encrypted in transit: TLS protects traffic between the app and relay, and calls use DTLS-SRTP; stored messages and media are protected by access controls.\n\n2. AI Live Translation: Voice streams are processed in ephemeral memory during active calls by the configured provider (Google Live Translate, Palabra.ai or Soniox.ai) and are never stored or trained on.\n\n3. Hashed contact matching: Phone numbers are normalized and SHA-256 hashed on your device before matching; your raw address book is never uploaded.",
       'selectedVoice': "Selected Voice",
       'shareQrInviteText':
           "Connect with me on Livocal: {link}\nDownload the app to chat and make live translated voice calls!",
@@ -376,7 +376,7 @@ class AppStrings {
       'trialValidityText':
           "Free trial validity left: {days} days (Paid balance: {paid} mins)",
       'paidBalanceLifetimeText':
-          "Paid balance never expires (Lifetime validity)",
+          "Paid minutes do not expire unless stated at purchase",
       'sameLanguageFreeRule':
           "🗣️ Same language local calls 100% free (No minutes deducted)",
       'geminiAiRateRule': "🤖 AI Live translated calls: 1 min/min",
@@ -873,7 +873,7 @@ class AppStrings {
       'aiInterpreterVoicePreferences': "AI Interpreter Voice & Preferences",
       'aiVoicePrefsDesc':
           "Customize how translated speech sounds during calls. The AI automatically detects languages in real-time.",
-      'zeroTrustRelayActive': "Zero-Trust Cloud AI Relay Active",
+      'zeroTrustRelayActive': "AI Translation Relay Active",
       'zeroTrustRelayDesc':
           "Live API keys and audio pipelines are securely managed on the backend server.",
       'selectAiInterpreterVoice': "Select AI Interpreter Voice",
@@ -1354,7 +1354,7 @@ class AppStrings {
       'useLessDataCalls': "কলের জন্য কম ডেটা ব্যবহার",
       'useLessDataCallsSub':
           "কম ব্যান্ডউইথ নেটওয়ার্কের জন্য অডিও বিটরেট অপটিমাইজ করে",
-      'version': "ভার্সন ১.০.০ (প্রোডাকশন রেডি)",
+      'version': "Livocal",
       'vibrate': "ভাইব্রেশন",
       'vibrateDefault': "ডিফল্ট",
       'vibrateLong': "দীর্ঘ",
@@ -1425,7 +1425,7 @@ class AppStrings {
       'trialValidityText':
           "ফ্রি ট্রায়ালের মেয়াদ বাকি: {days} দিন (পেইড ব্যালেন্স: {paid} মি.)",
       'paidBalanceLifetimeText':
-          "পেইড ব্যালেন্স কখনো মেয়াদোত্তীর্ণ হয় না (Lifetime validity)",
+          "পেইড মিনিট ক্রয়ের শর্তে ভিন্ন কিছু উল্লেখ না থাকলে মেয়াদোত্তীর্ণ হয় না",
       'sameLanguageFreeRule':
           "🗣️ একই ভাষার লোকাল কল ১০০% ফ্রি (কোনো মিনিট কাটবে না)",
       'geminiAiRateRule': "🤖 এআই লাইভ অনুবাদিত কল: ১ মিনিট/মিনিট",
@@ -1924,7 +1924,7 @@ class AppStrings {
       'aiInterpreterVoicePreferences': "এআই ইন্টারপ্রেটার ভয়েস ও পছন্দ",
       'aiVoicePrefsDesc':
           "কলে অনূদিত কণ্ঠ কেমন শোনাবে তা কাস্টমাইজ করুন। এআই রিয়েল-টাইমে ভাষা স্বয়ংক্রিয়ভাবে শনাক্ত করে।",
-      'zeroTrustRelayActive': "জিরো-ট্রাস্ট ক্লাউড এআই রিলে সক্রিয়",
+      'zeroTrustRelayActive': "ক্লাউড এআই অনুবাদ রিলে সক্রিয়",
       'zeroTrustRelayDesc':
           "লাইভ API কী ও অডিও পাইপলাইন ব্যাকএন্ড সার্ভারে নিরাপদে পরিচালিত হয়।",
       'selectAiInterpreterVoice': "এআই ইন্টারপ্রেটার ভয়েস নির্বাচন করুন",
@@ -2404,7 +2404,7 @@ class AppStrings {
       'useLessDataCalls': "कॉल के लिए कम डेटा उपयोग करें",
       'useLessDataCallsSub':
           "कम बैंडविड्थ नेटवर्क के लिए वॉयस बिटरेट अनुकूलित करता है",
-      'version': "संस्करण 1.0.0 (उत्पादन तैयार)",
+      'version': "Livocal",
       'vibrate': "कंपन",
       'vibrateDefault': "डिफ़ॉल्ट",
       'vibrateLong': "लंबा",
@@ -2475,7 +2475,7 @@ class AppStrings {
       'trialValidityText':
           "मुफ्त ट्रायल की वैधता शेष: {days} दिन (सशुल्क बैलेंस: {paid} मि.)",
       'paidBalanceLifetimeText':
-          "सशुल्क बैलेंस कभी समाप्त नहीं होता (आजीवन वैधता)",
+          "खरीद की शर्तों में अलग उल्लेख न हो तो पेड मिनट समाप्त नहीं होते",
       'sameLanguageFreeRule':
           "🗣️ समान भाषा में लोकल कॉल 100% मुफ्त (कोई मिनट नहीं कटेगा)",
       'geminiAiRateRule': "🤖 AI लाइव अनुवादित कॉल: 1 मिनट/मिनट",
@@ -2972,7 +2972,7 @@ class AppStrings {
       'aiInterpreterVoicePreferences': "AI इंटरप्रेटर वॉइस और प्राथमिकताएँ",
       'aiVoicePrefsDesc':
           "कॉल के दौरान अनुवादित आवाज़ कैसी सुनाई दे, इसे अनुकूलित करें। AI वास्तविक समय में भाषाएँ स्वतः पहचानता है।",
-      'zeroTrustRelayActive': "ज़ीरो-ट्रस्ट क्लाउड AI रिले सक्रिय",
+      'zeroTrustRelayActive': "क्लाउड AI अनुवाद रिले सक्रिय",
       'zeroTrustRelayDesc':
           "लाइव API कुंजियाँ और ऑडियो पाइपलाइन बैकएंड सर्वर पर सुरक्षित रूप से प्रबंधित होती हैं।",
       'selectAiInterpreterVoice': "AI इंटरप्रेटर वॉइस चुनें",
@@ -3438,7 +3438,7 @@ class AppStrings {
       'useHighPrioritySub': "إظهار معاينات للإشعارات أعلى الشاشة",
       'useLessDataCalls': "استخدام بيانات أقل للمكالمات",
       'useLessDataCallsSub': "تحسين معدل نقل الصوت لشبكات الهاتف الضعيفة",
-      'version': "الإصدار 1.0.0 (جاهز للإنتاج)",
+      'version': "Livocal",
       'vibrate': "الاهتزاز",
       'vibrateDefault': "افتراضي",
       'vibrateLong': "طويل",
@@ -3506,7 +3506,7 @@ class AppStrings {
       'trialValidityText':
           "صلاحية الفترة التجريبية المتبقية: {days} يوم (الرصيد المدفوع: {paid} د)",
       'paidBalanceLifetimeText':
-          "الرصيد المدفوع لا تنتهي صلاحيته أبداً (صلاحية مدى الحياة)",
+          "لا تنتهي الدقائق المدفوعة ما لم يُذكر خلاف ذلك عند الشراء",
       'sameLanguageFreeRule':
           "🗣️ المكالمات المحلية بنفس اللغة مجانية 100% (بدون خصم دقائق)",
       'geminiAiRateRule': "🤖 مكالمات الترجمة بالذكاء الاصطناعي: 1 دقيقة/دقيقة",
@@ -4000,7 +4000,7 @@ class AppStrings {
       'aiInterpreterVoicePreferences': "صوت المترجم الذكي والتفضيلات",
       'aiVoicePrefsDesc':
           "خصّص كيفية سماع الصوت المترجم أثناء المكالمات. يكتشف الذكاء الاصطناعي اللغات تلقائياً في الوقت الفعلي.",
-      'zeroTrustRelayActive': "مرحّل الذكاء الاصطناعي السحابي Zero-Trust نشط",
+      'zeroTrustRelayActive': "مرحّل ترجمة الذكاء الاصطناعي السحابي نشط",
       'zeroTrustRelayDesc':
           "تُدار مفاتيح API المباشرة وخطوط الصوت بشكل آمن على الخادم الخلفي.",
       'selectAiInterpreterVoice': "اختر صوت المترجم الذكي",
@@ -4487,7 +4487,7 @@ class AppStrings {
       'useLessDataCalls': "Usar menos datos para llamadas",
       'useLessDataCallsSub':
           "Optimiza la tasa de bits de audio para redes de baja velocidad",
-      'version': "Versión 1.0.0 (Listo para producción)",
+      'version': "Livocal",
       'vibrate': "Vibración",
       'vibrateDefault': "Predeterminado",
       'vibrateLong': "Larga",
@@ -4560,7 +4560,7 @@ class AppStrings {
       'trialValidityText':
           "Validez de prueba gratuita restante: {days} días (Saldo pagado: {paid} mins)",
       'paidBalanceLifetimeText':
-          "El saldo pagado nunca caduca (Validez de por vida)",
+          "Los minutos pagados no caducan salvo que se indique lo contrario al comprar",
       'sameLanguageFreeRule':
           "🗣️ Llamadas locales en el mismo idioma 100% gratis",
       'geminiAiRateRule':
@@ -5073,7 +5073,7 @@ class AppStrings {
       'aiInterpreterVoicePreferences': "Voz y preferencias del intérprete AI",
       'aiVoicePrefsDesc':
           "Personaliza cómo suena el habla traducida durante las llamadas. La IA detecta los idiomas automáticamente en tiempo real.",
-      'zeroTrustRelayActive': "Relé AI en la nube Zero-Trust activo",
+      'zeroTrustRelayActive': "Relé de traducción con IA en la nube activo",
       'zeroTrustRelayDesc':
           "Las claves API y los flujos de audio se gestionan de forma segura en el servidor backend.",
       'selectAiInterpreterVoice': "Seleccionar voz del intérprete AI",
@@ -5302,10 +5302,10 @@ class AppStrings {
       'advancedAiEngine': "Voix et Traduction",
       'allMedia': "Tous les médias",
       'appDatabaseIsar': "• Base de données (Isar) : ",
-      'appInfo': "Infos sur l\\",
+      'appInfo': "Infos sur l’application",
       'appInfoDesc':
           "Traduction vocale en temps réel par IA et messagerie sécurisée avec WebRTC et IA en direct.",
-      'appLanguage': "Langue de l\\",
+      'appLanguage': "Langue de l’application",
       'appLanguageSub': "English, বাংলা, हिन्दी, العربية...",
       'biometricCancelled': "Vérification biométrique annulée.",
       'biometricNotSupported':
@@ -5317,9 +5317,9 @@ class AppStrings {
       'cacheLabel': "Cache : ",
       'cachedMediaTemp': "• Médias en cache et audio temporaire : ",
       'calculatingStorage': "Calcul de l’espace disque réel...",
-      'callRingtoneTitle': "Sonnerie d\\",
-      'callSettings': "Paramètres d\\",
-      'callVibrate': "Vibration d\\",
+      'callRingtoneTitle': "Sonnerie d’appel",
+      'callSettings': "Paramètres d’appel",
+      'callVibrate': "Vibration d’appel",
       'calls': "APPELS",
       'callsHeader': "Appels",
       'cancel': "Annuler",
@@ -5336,9 +5336,9 @@ class AppStrings {
           "Le transfert vers un nouveau numéro transférera toutes vos données et paramètres.",
       'chats': "DISCUSSIONS",
       'chatsAndTheme': "Discussions et Thème",
-      'chatsAndThemeSub': "Fonds d\\",
+      'chatsAndThemeSub': "Fonds d’écran, thème, historique des discussions",
       'chooseAudioFromPhone': "Choisir un son sur le téléphone...",
-      'chooseLanguage': "Choisir la langue de l\\",
+      'chooseLanguage': "Choisir la langue de l’interface",
       'chooseTheme': "Choisir le thème",
       'classicBellPreset': "Cloche Classique",
       'clearCache': "Vider le cache multimédia",
@@ -5346,7 +5346,7 @@ class AppStrings {
           "Cela supprimera les fichiers audio temporaires. Vos messages texte locaux ne seront pas affectés.",
       'clearCacheDialogTitle': "Vider le cache multimédia ?",
       'clearCacheSub': "Supprimer les notes vocales et audios en cache",
-      'clearCallLog': "Effacer le journal d\\",
+      'clearCallLog': "Effacer l’historique des appels",
       'close': "FERMER",
       'confirm': "CONFIRMER",
       'confirmDisable': "CONFIRMER LA DÉSACTIVATION",
@@ -5357,7 +5357,7 @@ class AppStrings {
       'contactSupport': "Contacter le support",
       'contactSupportDesc':
           "Dites-nous comment nous pouvons vous aider. Décrivez votre problème ou suggestion :",
-      'contactSupportSub': "Des questions ou besoin d\\",
+      'contactSupportSub': "Des questions ou besoin d’aide ? Discutez avec notre équipe",
       'contacts': "Contacts",
       'conversationTones': "Sons des conversations",
       'conversationTonesSub':
@@ -5386,7 +5386,7 @@ class AppStrings {
       'deleteAccountTitle': "Supprimer ce compte ?",
       'deleteAccountWarning1':
           "Supprimer vos informations de compte et photo de profil",
-      'deleteAccountWarning2': "Supprimer tout l\\",
+      'deleteAccountWarning2': "Supprimer tout l’historique local des messages de cet appareil",
       'deleteAccountWarning3':
           "Vous retirer des listes Livocal de vos contacts",
       'deleteAccountWarningTitle': "La suppression de votre compte va :",
@@ -5422,13 +5422,13 @@ class AppStrings {
           "Oui ! Tous les flux audio utilisent le chiffrement DTLS-SRTP et les messages sont strictement protégés.",
       'faqSecurityQ': "Mes appels et messages sont-ils chiffrés ?",
       'faqTitle': "Foire Aux Questions (FAQ)",
-      'feedbackSentSuccess': "Merci ! Vos commentaires ont été envoyés à l\\",
+      'feedbackSentSuccess': "Merci ! Vos commentaires ont été envoyés à l’équipe Livocal.",
       'fingerprintAuthReason':
           "Veuillez vous authentifier pour déverrouiller Livocal",
       'fingerprintLock': "Verrouillage par empreinte digitale",
       'fingerprintLockDisabled': "Verrouillage par empreinte désactivé",
       'fingerprintLockEnabled': "Verrouillage par empreinte activé",
-      'fingerprintLockSub': "Exiger l\\",
+      'fingerprintLockSub': "Exiger l’authentification biométrique pour ouvrir Livocal",
       'from': "de",
       'geminiVoiceEngine': "Persona Vocale IA",
       'geminiVoiceEngineSub':
@@ -5436,7 +5436,7 @@ class AppStrings {
       'help': "Aide",
       'helpCentre': "Centre d’aide",
       'helpCentreSub': "FAQ, guides et dépannage",
-      'helpSub': "Centre d\\",
+      'helpSub': "Centre d’aide, nous contacter, conditions et politique de confidentialité",
       'highPriorityNotif': "Notifications haute priorité",
       'highPriorityNotifSub':
           "Afficher des aperçus des notifications en haut de l\\",
@@ -5445,7 +5445,7 @@ class AppStrings {
       'incorrectPin': "Code PIN incorrect. Échec de la vérification.",
       'inviteFriend': "Inviter un ami",
       'inviteFriendSub': "Partager Livocal avec vos contacts et votre famille",
-      'inviteLinkCopied': "Lien d\\",
+      'inviteLinkCopied': "Lien d’invitation copié dans le presse-papiers",
       'languageNote':
           "Le changement de langue met à jour instantanément tous les écrans, notifications et appels vocaux.",
       'lastSeenAndOnline': "Présence en ligne et vu à",
@@ -5486,7 +5486,7 @@ class AppStrings {
       'off': "Désactivé",
       'ok': "OK",
       'onlinePolicy': "POLITIQUE EN LIGNE",
-      'onlyShareWith': "Ne partager qu\\",
+      'onlyShareWith': "Ne partager qu’avec...",
       'photos': "Photos",
       'photosAudio': "Photos, Audio",
       'pinLengthError': "Veuillez saisir un code PIN valide à 6 chiffres",
@@ -5505,7 +5505,7 @@ class AppStrings {
       'reactionNotificationsSub':
           "Afficher des notifications pour les réactions à vos messages",
       'readReceipts': "Confirmations de lecture (coches bleues)",
-      'readReceiptsSub': "Si désactivé, vous n\\",
+      'readReceiptsSub': "Si désactivé, vous n’envoyez ni ne recevez d’accusés de lecture.",
       'received': "reçus",
       'receivedTraffic': "• Reçus : ",
       'requestAccountInfo': "Demander les infos de compte",
@@ -5571,7 +5571,7 @@ class AppStrings {
       'useLessDataCalls': "Utiliser moins de données pour les appels",
       'useLessDataCallsSub':
           "Optimise le débit audio pour les connexions à faible bande passante",
-      'version': "Version 1.0.0 (Prêt pour la production)",
+      'version': "Livocal",
       'vibrate': "Vibration",
       'vibrateDefault': "Par défaut",
       'vibrateLong': "Longue",
@@ -5643,7 +5643,7 @@ class AppStrings {
       'trialValidityText':
           "Validité de l'essai restant: {days} jours (Solde payé: {paid} min)",
       'paidBalanceLifetimeText':
-          "Le solde payé n'expire jamais (Validité à vie)",
+          "Les minutes payées n'expirent pas sauf indication contraire lors de l'achat",
       'sameLanguageFreeRule':
           "🗣️ Appels locaux dans la même langue 100% gratuits",
       'geminiAiRateRule':
@@ -5971,67 +5971,67 @@ class AppStrings {
       'serviceTitle': "Nom du service",
       'serviceFrom': "Prix de départ",
       'displayNameLabel': "Nom affiché",
-      'caseStudiesLabel': "Case studies",
-      'addCaseStudy': "Add case study",
-      'caseTitle': "Project title",
+      'caseStudiesLabel': "Études de cas",
+      'addCaseStudy': "Ajouter une étude de cas",
+      'caseTitle': "Titre du projet",
       'caseClient': "Client",
       'caseProblem': "Problem",
       'caseResult': "Result",
       'caseImage': "Image URL",
       'caseLink': "Live link",
-      'caseTags': "Tags (comma separated)",
-      'coverImage': "Cover image",
-      'chooseImage': "Choose from phone",
+      'caseTags': "Mots-clés (séparés par des virgules)",
+      'coverImage': "Image de couverture",
+      'chooseImage': "Choisir depuis le téléphone",
       'uploadingImage': "Uploading?",
-      'removeImage': "Remove image",
-      'imageUploadFailed': "Image upload failed",
+      'removeImage': "Supprimer l’image",
+      'imageUploadFailed': "Échec du téléversement de l’image",
       'experienceLabel': "Experience",
-      'addExperience': "Add experience",
+      'addExperience': "Ajouter une expérience",
       'expRole': "Role / title",
       'expCompany': "Company",
       'expStart': "Start (e.g. 2021)",
-      'expEnd': "End (or Present)",
-      'expSummary': "What you did",
-      'generateCv': "Generate CV (PDF)",
-      'cvFailed': "Could not create the CV",
+      'expEnd': "Fin (ou Présent)",
+      'expSummary': "Ce que vous avez fait",
+      'generateCv': "Générer le CV (PDF)",
+      'cvFailed': "Impossible de créer le CV",
       'educationLabel': "Education",
-      'addEducation': "Add education",
+      'addEducation': "Ajouter une formation",
       'eduSchool': "School / university",
       'eduDegree': "Degree",
       'certificationsLabel': "Certifications",
-      'addCertification': "Add certification",
-      'certName': "Certificate name",
+      'addCertification': "Ajouter une certification",
+      'certName': "Nom du certificat",
       'certIssuer': "Issuer",
       'certYear': "Year",
       'faqLabel': "FAQ",
-      'addFaq': "Add question",
+      'addFaq': "Ajouter une question",
       'faqQuestion': "Question",
       'faqAnswer': "Answer",
-      'accentLabel': "Accent colour",
-      'accentHint': "Used on your public page buttons and highlights",
-      'sectionOrder': "Arrange sections",
+      'accentLabel': "Couleur d’accent",
+      'accentHint': "Utilisée sur les boutons et mises en avant de votre page publique",
+      'sectionOrder': "Organiser les sections",
       'sectionAbout': "About",
       'sectionExperience': "Experience",
       'sectionServices': "Services",
       'sectionWork': "Work",
-      'sectionCases': "Case studies",
+      'sectionCases': "Études de cas",
       'sectionSkills': "Skills",
       'sectionEducation': "Education",
       'sectionCertifications': "Certifications",
       'sectionReviews': "Reviews",
       'sectionFaq': "FAQ",
-      'slotTaken': "That time is already booked",
-      'sendReminder': "Send reminder",
-      'reminderSent': "Reminder sent",
-      'profileQrTitle': "Profile QR",
-      'proposalFallback': "AI unavailable ? template used",
-      'proSection': "Professional details",
-      'coverUrl': "Cover image URL",
-      'responseTime': "Response time",
-      'githubUrl': "GitHub URL",
-      'linkedinUrl': "LinkedIn URL",
-      'websiteUrl': "Website URL",
-      'cvUrl': "CV / resume URL",
+      'slotTaken': "Ce créneau est déjà réservé",
+      'sendReminder': "Envoyer un rappel",
+      'reminderSent': "Rappel envoyé",
+      'profileQrTitle': "QR du profil",
+      'proposalFallback': "IA indisponible — modèle utilisé",
+      'proSection': "Détails professionnels",
+      'coverUrl': "URL de l’image de couverture",
+      'responseTime': "Temps de réponse",
+      'githubUrl': "URL GitHub",
+      'linkedinUrl': "URL LinkedIn",
+      'websiteUrl': "URL du site web",
+      'cvUrl': "URL du CV",
       'projectsDone': "Projects",
       'yearsExperience': "Years",
       'clientsCount': "Clients",
@@ -6156,7 +6156,7 @@ class AppStrings {
       'aiInterpreterVoicePreferences': "Voix et préférences de l'interprète IA",
       'aiVoicePrefsDesc':
           "Personnalisez le son de la parole traduite pendant les appels. L'IA détecte automatiquement les langues en temps réel.",
-      'zeroTrustRelayActive': "Relais IA cloud Zero-Trust actif",
+      'zeroTrustRelayActive': "Relais de traduction IA cloud actif",
       'zeroTrustRelayDesc':
           "Les clés API et les pipelines audio sont gérés en toute sécurité sur le serveur backend.",
       'selectAiInterpreterVoice': "Sélectionner la voix de l'interprète IA",
@@ -6661,7 +6661,7 @@ class AppStrings {
       'useLessDataCalls': "Weniger Daten für Anrufe verwenden",
       'useLessDataCallsSub':
           "Optimiert die Sprachbitrate für Netzwerke mit geringer Bandbreite",
-      'version': "Version 1.0.0 (Produktionsbereit)",
+      'version': "Livocal",
       'vibrate': "Vibration",
       'vibrateDefault': "Standard",
       'vibrateLong': "Lang",
@@ -6731,7 +6731,7 @@ class AppStrings {
       'trialValidityText':
           "Verbleibende Testzeit: {days} Tage (Bezahltes Guthaben: {paid} Min.)",
       'paidBalanceLifetimeText':
-          "Bezahltes Guthaben verfällt nie (Lebenslange Gültigkeit)",
+          "Bezahlte Minuten verfallen nicht, sofern beim Kauf nichts anderes angegeben ist",
       'sameLanguageFreeRule':
           "🗣️ Lokale Anrufe in derselben Sprache 100% kostenlos",
       'geminiAiRateRule':
@@ -7242,7 +7242,7 @@ class AppStrings {
       'aiInterpreterVoicePreferences': "KI-Dolmetscher-Stimme & Einstellungen",
       'aiVoicePrefsDesc':
           "Passen Sie an, wie übersetzte Sprache während Anrufen klingt. Die KI erkennt Sprachen automatisch in Echtzeit.",
-      'zeroTrustRelayActive': "Zero-Trust-Cloud-KI-Relay aktiv",
+      'zeroTrustRelayActive': "Cloud-KI-Übersetzungsrelay aktiv",
       'zeroTrustRelayDesc':
           "Live-API-Schlüssel und Audio-Pipelines werden sicher auf dem Backend-Server verwaltet.",
       'selectAiInterpreterVoice': "KI-Dolmetscher-Stimme auswählen",
@@ -10280,13 +10280,13 @@ class AppStrings {
   /// exposes the same keys.
   /// One-line secure footer for the chat list.
   static const Map<String, Map<String, String>> _footerValues = {
-    'en': {'secureFooterNote': "Encrypted · Stored securely"},
-    'bn': {'secureFooterNote': "এনক্রিপ্টেড · নিরাপদে সংরক্ষিত"},
-    'hi': {'secureFooterNote': "एन्क्रिप्टेड · सुरक्षित संग्रहित"},
-    'ar': {'secureFooterNote': "مشفّر · مخزّن بأمان"},
-    'es': {'secureFooterNote': "Cifrado · Guardado seguro"},
-    'fr': {'secureFooterNote': "Chiffré · Stocké en sécurité"},
-    'de': {'secureFooterNote': "Verschlüsselt · Sicher gespeichert"},
+    'en': {'secureFooterNote': "Encrypted in transit · Private media controls"},
+    'bn': {'secureFooterNote': "ট্রানজিটে সুরক্ষিত · প্রাইভেট মিডিয়া"},
+    'hi': {'secureFooterNote': "ट्रांज़िट में एन्क्रिप्टेड · निजी मीडिया"},
+    'ar': {'secureFooterNote': "مشفّر أثناء النقل · وسائط خاصة"},
+    'es': {'secureFooterNote': "Cifrado en tránsito · Medios privados"},
+    'fr': {'secureFooterNote': "Chiffré en transit · Médias privés"},
+    'de': {'secureFooterNote': "Unterwegs verschlüsselt · Private Medien"},
   };
 
   /// Confirm-phone and native call-action copy.
@@ -10692,6 +10692,94 @@ class AppStrings {
     },
   };
 
+  /// Localized lock screen copy.
+  static const Map<String, Map<String, String>> _lockValues = {
+    'en': {
+      'appLockedTitle': "Livocal Locked",
+      'enterPinPrompt': "Enter your 6-digit Two-Step PIN",
+      'biometricPrompt': "Authenticate with fingerprint or biometrics",
+      'unlock': "Unlock",
+      'lockedSeconds': "Locked ({seconds}s)",
+      'forgotPinSignOut': "Forgot PIN? Sign out",
+      'unlockWithBiometrics': "Unlock with Biometrics",
+      'tooManyAttemptsLocked': "Too many attempts. Locked out for {seconds}s.",
+      'incorrectPinTryAgain': "Incorrect PIN. Please try again.",
+      'pinReason': "Please unlock Livocal to access your chats",
+    },
+    'bn': {
+      'appLockedTitle': "Livocal লক করা আছে",
+      'enterPinPrompt': "আপনার ৬ অঙ্কের টু-স্টেপ পিন দিন",
+      'biometricPrompt': "ফিঙ্গারপ্রিন্ট বা বায়োমেট্রিক দিয়ে যাচাই করুন",
+      'unlock': "আনলক",
+      'lockedSeconds': "লক করা ({seconds} সেকেন্ড)",
+      'forgotPinSignOut': "পিন ভুলে গেছেন? সাইন আউট",
+      'unlockWithBiometrics': "বায়োমেট্রিক দিয়ে আনলক",
+      'tooManyAttemptsLocked': "অনেকবার চেষ্টা হয়েছে। {seconds} সেকেন্ডের জন্য লক করা আছে।",
+      'incorrectPinTryAgain': "ভুল পিন। আবার চেষ্টা করুন।",
+      'pinReason': "চ্যাট ব্যবহার করতে Livocal আনলক করুন",
+    },
+    'hi': {
+      'appLockedTitle': "Livocal लॉक है",
+      'enterPinPrompt': "अपना 6-अंकीय टू-स्टेप पिन दर्ज करें",
+      'biometricPrompt': "फ़िंगरप्रिंट या बायोमेट्रिक से प्रमाणित करें",
+      'unlock': "अनलॉक",
+      'lockedSeconds': "लॉक ({seconds} सेकंड)",
+      'forgotPinSignOut': "पिन भूल गए? साइन आउट",
+      'unlockWithBiometrics': "बायोमेट्रिक से अनलॉक करें",
+      'tooManyAttemptsLocked': "बहुत अधिक प्रयास। {seconds} सेकंड के लिए लॉक है।",
+      'incorrectPinTryAgain': "गलत पिन। कृपया फिर से प्रयास करें।",
+      'pinReason': "चैट खोलने के लिए Livocal अनलॉक करें",
+    },
+    'ar': {
+      'appLockedTitle': "Livocal مقفل",
+      'enterPinPrompt': "أدخل رمز PIN المكون من 6 أرقام",
+      'biometricPrompt': "تحقق ببصمة الإصبع أو البيانات الحيوية",
+      'unlock': "فتح القفل",
+      'lockedSeconds': "مقفل ({seconds} ثانية)",
+      'forgotPinSignOut': "نسيت رمز PIN؟ تسجيل الخروج",
+      'unlockWithBiometrics': "فتح القفل ببصمة الإصبع",
+      'tooManyAttemptsLocked': "محاولات كثيرة. مقفل لمدة {seconds} ثانية.",
+      'incorrectPinTryAgain': "رمز PIN غير صحيح. حاول مرة أخرى.",
+      'pinReason': "افتح قفل Livocal للوصول إلى محادثاتك",
+    },
+    'es': {
+      'appLockedTitle': "Livocal bloqueado",
+      'enterPinPrompt': "Introduce tu PIN de dos pasos de 6 dígitos",
+      'biometricPrompt': "Autentícate con huella o biometría",
+      'unlock': "Desbloquear",
+      'lockedSeconds': "Bloqueado ({seconds}s)",
+      'forgotPinSignOut': "¿Olvidaste tu PIN? Cerrar sesión",
+      'unlockWithBiometrics': "Desbloquear con biometría",
+      'tooManyAttemptsLocked': "Demasiados intentos. Bloqueado durante {seconds}s.",
+      'incorrectPinTryAgain': "PIN incorrecto. Inténtalo de nuevo.",
+      'pinReason': "Desbloquea Livocal para acceder a tus chats",
+    },
+    'fr': {
+      'appLockedTitle': "Livocal verrouillé",
+      'enterPinPrompt': "Saisissez votre PIN à deux étapes à 6 chiffres",
+      'biometricPrompt': "Authentifiez-vous par empreinte ou biométrie",
+      'unlock': "Déverrouiller",
+      'lockedSeconds': "Verrouillé ({seconds}s)",
+      'forgotPinSignOut': "PIN oublié ? Se déconnecter",
+      'unlockWithBiometrics': "Déverrouiller avec la biométrie",
+      'tooManyAttemptsLocked': "Trop de tentatives. Verrouillé pendant {seconds}s.",
+      'incorrectPinTryAgain': "PIN incorrect. Veuillez réessayer.",
+      'pinReason': "Déverrouillez Livocal pour accéder à vos discussions",
+    },
+    'de': {
+      'appLockedTitle': "Livocal gesperrt",
+      'enterPinPrompt': "Gib deine 6-stellige Zwei-Schritt-PIN ein",
+      'biometricPrompt': "Mit Fingerabdruck oder Biometrie authentifizieren",
+      'unlock': "Entsperren",
+      'lockedSeconds': "Gesperrt ({seconds}s)",
+      'forgotPinSignOut': "PIN vergessen? Abmelden",
+      'unlockWithBiometrics': "Mit Biometrie entsperren",
+      'tooManyAttemptsLocked': "Zu viele Versuche. Für {seconds}s gesperrt.",
+      'incorrectPinTryAgain': "Falsche PIN. Bitte versuche es erneut.",
+      'pinReason': "Entsperre Livocal, um auf deine Chats zuzugreifen",
+    },
+  };
+
   static final Map<String, Map<String, String>> _mergedValues = {
     for (final entry in _localizedValues.entries)
       entry.key: <String, String>{
@@ -10709,6 +10797,7 @@ class AppStrings {
         ...?_hiArFixValues[entry.key],
         ...?_navValues[entry.key],
         ...?_reminderValues[entry.key],
+        ...?_lockValues[entry.key],
       },
   };
 

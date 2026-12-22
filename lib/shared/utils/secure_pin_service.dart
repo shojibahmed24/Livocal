@@ -205,17 +205,18 @@ class SecurePinService {
     }
   }
 
-  /// Completely wipes all PINs and secure keys from hardware storage on logout.
+  /// Completely wipes account-scoped PIN state on logout while preserving the
+  /// device-level trial fingerprint in secure storage.
   static Future<void> wipe() async {
     try {
-      await _secureStorage.deleteAll();
+      await _secureStorage.delete(key: _storageKey);
       await SharedPref.instance.remove(_attemptsKey);
       await SharedPref.instance.remove(_lockoutUntilKey);
       await SharedPref.instance.remove('two_step_pin');
       await SharedPref.instance.remove('two_step_verification_enabled');
       await SharedPref.instance.remove('two_step_verification_pin');
       AppLockState.reset();
-      debugPrint('[SecurePinService] Wiped all hardware secure storage and PIN keys');
+      debugPrint('[SecurePinService] Wiped PIN and account lock state');
     } catch (e) {
       debugPrint('[SecurePinService] wipe error: $e');
     }

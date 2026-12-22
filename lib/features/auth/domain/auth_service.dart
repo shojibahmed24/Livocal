@@ -1,4 +1,5 @@
 import 'package:livocal/features/calls/repositories/call_repository.dart';
+import 'package:livocal/features/calls/services/gemini_live_translator.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -17,6 +18,7 @@ import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/repositories/firebase_firestore.dart';
 import 'package:livocal/shared/repositories/push_notifications.dart';
+import 'package:livocal/shared/services/room_token_store.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 import 'package:livocal/shared/services/image_upload_service.dart';
 import 'package:livocal/shared/services/app_check_service.dart';
@@ -168,6 +170,13 @@ class AuthController {
       await ReminderService.cancelAll();
     } catch (e) {
       debugPrint('Logout reminder cancel error: $e');
+    }
+
+    try {
+      await RoomTokenStore.clearAll();
+      await GeminiLiveTranslator.clearSavedApiKey();
+    } catch (e) {
+      debugPrint('Logout room token clear error: $e');
     }
 
     try {

@@ -4,18 +4,18 @@ import 'package:crypto/crypto.dart';
 /// Phone number normalisation for Livocal.
 ///
 /// The app accepts a number typed with or without the national trunk `0`
-/// (e.g. `01775-290702` and `+8801775290702` both mean `+8801775290702`).
+/// (e.g. `01712-345678` and `+8801712345678` both mean `+8801712345678`).
 /// Everything that talks to Firebase Auth, Firestore or contact matching must
 /// use the single E.164 form produced here so the same person is never stored
 /// under two different keys.
 class PhoneParts {
-  /// Full E.164 form, e.g. `+8801775290702`.
+  /// Full E.164 form, e.g. `+8801712345678`.
   final String e164;
 
   /// Dial code with a plus, e.g. `+880`.
   final String code;
 
-  /// National significant number without the trunk zero, e.g. `1775290702`.
+  /// National significant number without the trunk zero, e.g. `1712345678`.
   final String number;
 
   const PhoneParts({
@@ -62,8 +62,8 @@ class PhoneNormalizer {
 
   /// Parses [input] using [countryCode] (digits, e.g. `880`).
   ///
-  /// Accepted shapes: `01775-290702`, `1775290702`, `8801775290702`,
-  /// `+880 01775-290702`, `+8801775290702`. A pasted foreign number
+  /// Accepted shapes: `01712-345678`, `1712345678`, `8801712345678`,
+  /// `+880 01712-345678`, `+8801712345678`. A pasted foreign number
   /// (`+14155552671` while Bangladesh is selected) keeps its own digits.
   /// Returns `null` when the result cannot be a real E.164 number.
   static PhoneParts? parse({
@@ -157,7 +157,7 @@ class PhoneNormalizer {
     return left.any(right.contains);
   }
 
-  /// Human-readable form, e.g. `+880 1775290702`.
+  /// Human-readable form, e.g. `+880 1712345678`.
   ///
   /// [countryCode] wins when known; otherwise 1-digit codes (NANP, Russia) and
   /// the common 3-digit case are handled.

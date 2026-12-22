@@ -11,6 +11,7 @@ import 'package:flutter_emoji/flutter_emoji.dart';
 import 'package:livocal/features/chat/models/call_log_helper.dart';
 import 'package:livocal/features/chat/models/message.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
+import 'package:livocal/shared/utils/user_error.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 import 'package:livocal/features/calls/models/call_language.dart';
 import 'package:livocal/shared/services/translation_service.dart';
@@ -171,7 +172,10 @@ class _MessageCardState extends ConsumerState<MessageCard>
                   ref,
                   'translationError',
                   args: {
-                    'error': e.toString().replaceAll("Exception: ", ""),
+                    'error': friendlyError(
+                      e,
+                      fallback: 'Translation failed. Please try again.',
+                    ),
                   },
                 ),
               ),

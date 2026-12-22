@@ -33,6 +33,7 @@ import 'package:livocal/features/calls/services/webrtc_call_client.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/repositories/wallet_repository.dart';
 import 'package:livocal/shared/repositories/firebase_firestore.dart';
+import 'package:livocal/shared/services/room_token_store.dart';
 import 'package:livocal/shared/repositories/push_notifications.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/phone_normalizer.dart';
@@ -276,9 +277,7 @@ class CallController extends StateNotifier<CallControllerState> {
     final hostUrl = _pendingRoomHostUrl ??
         (session == null
             ? ''
-            : SharedPref.instance
-                    .getString('room_call_url_${session.callId}') ??
-                '');
+            : await RoomTokenStore.readString('room_call_url_${session.callId}'));
     final token = Uri.tryParse(hostUrl)?.queryParameters['t'] ?? '';
     if (session == null || token.isEmpty) {
       await endCall();
@@ -321,6 +320,83 @@ class CallController extends StateNotifier<CallControllerState> {
   }
 
   /// CallKit accept (app backgrounded/killed) starts immediately.
+  /// Re-dials the peer after the user taps "Call back" on a missed-call
+  /// notification. Resolves the peer from local history first, then from the
+  /// Firestore call document if the app was restarted.
+  Future<void> _redialFromCallKit(String callId) async {
+    await CallKitService().endCall(callId);
+    final self = getCurrentUser();
+    if (self == null) return;
+    User? peer;
+    final ended = state.lastEndedCall;
+    String peerId = '';
+    String peerName = '';
+    String peerAvatar = '';
+    String peerPhone = '';
+    if (ended != null && ended.callId == callId) {
+      peerId = ended.peerId;
+      peerName = ended.peerName;
+      peerAvatar = ended.peerAvatar;
+      peerPhone = ended.peerPhone;
+    } else {
+      try {
+        final callSnap = await FirebaseFirestore.instance
+            .collection('calls')
+            .doc(callId)
+            .get();
+        if (callSnap.exists) {
+          final data = callSnap.data() ?? const <String, dynamic>{};
+          final callerId = (data['callerId'] ?? '').toString();
+          final calleeId = (data['calleeId'] ?? '').toString();
+          final inbound = callerId == self.id || calleeId != self.id;
+          peerId = inbound ? callerId : calleeId;
+          peerName = (data[inbound ? 'callerName' : 'calleeName'] ?? '')
+              .toString();
+          peerAvatar = (data[inbound ? 'callerAvatar' : 'calleeAvatar'] ?? '')
+              .toString();
+          peerPhone = (data[inbound ? 'callerPhone' : 'calleePhone'] ?? '')
+              .toString();
+        }
+      } catch (e) {
+        debugPrint('[CallController] redial lookup failed: $e');
+      }
+    }
+    if (peerId.isEmpty) return;
+    try {
+      final userSnap = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(peerId)
+          .get();
+      if (userSnap.exists) {
+        final map = Map<String, dynamic>.from(userSnap.data() ?? const {});
+        map['id'] = peerId;
+        peer = User.fromMap(map);
+      }
+    } catch (e) {
+      debugPrint('[CallController] redial user lookup failed: $e');
+    }
+    peer ??= User(
+      id: peerId,
+      name: peerName.isEmpty ? 'Livocal User' : peerName,
+      avatarUrl: peerAvatar,
+      phone: Phone(
+        code: '+880',
+        number: peerPhone,
+        formattedNumber: peerPhone,
+      ),
+      activityStatus: UserActivityStatus.offline,
+    );
+    if (state.isBrowserRoom) {
+      await endCall(endStatus: CallStateStatus.rejected, isDeclined: true);
+    }
+    final session = await startOutgoingCall(
+      caller: self,
+      callee: peer,
+      calleeDisplayName: peer.name,
+    );
+    if (session != null) navigateToActiveCall();
+  }
+
   Future<void> startBrowserRoomCall({
     required String callId,
     required String hostUrl,
@@ -358,29 +434,25 @@ class CallController extends StateNotifier<CallControllerState> {
   /// A CallKit accept for a browser guest room is not a Firestore call
   /// session: open the owner-only host page stored by the push handler.
   Future<void> openBrowserGuestRoom(String callId) async {
-    var hostUrl = SharedPref.instance.getString('room_call_url_$callId') ?? '';
-    var guestUrl =
-        SharedPref.instance.getString('room_call_guest_$callId') ?? '';
-    var hostName =
-        SharedPref.instance.getString('room_call_name_$callId') ?? 'Livocal';
+    var hostUrl = await RoomTokenStore.readString('room_call_url_$callId');
+    var guestUrl = await RoomTokenStore.readString('room_call_guest_$callId');
+    var hostName = await RoomTokenStore.readString('room_call_name_$callId');
     var guestName =
-        SharedPref.instance.getString('room_call_guestname_$callId') ?? '';
+        await RoomTokenStore.readString('room_call_guestname_$callId');
 
     // Some OEMs deliver the CallKit event with a different id. Fall back to the
     // last pending room saved by the push handler so accept still works.
     if (hostUrl.isEmpty) {
       final pendingUrl =
-          SharedPref.instance.getString('room_call_pending_url') ?? '';
-      final pendingId =
-          SharedPref.instance.getString('room_call_pending_id') ?? '';
+          await RoomTokenStore.readString('room_call_pending_url');
+      final pendingId = await RoomTokenStore.readString('room_call_pending_id');
       if (pendingUrl.isNotEmpty && (pendingId.isEmpty || pendingId == callId)) {
         hostUrl = pendingUrl;
-        guestUrl =
-            SharedPref.instance.getString('room_call_pending_guest') ?? '';
-        hostName = SharedPref.instance.getString('room_call_pending_name') ??
-            'Livocal';
+        guestUrl = await RoomTokenStore.readString('room_call_pending_guest');
+        hostName =
+            await RoomTokenStore.readString('room_call_pending_name');
         guestName =
-            SharedPref.instance.getString('room_call_pending_guestname') ?? '';
+            await RoomTokenStore.readString('room_call_pending_guestname');
       }
     }
 
@@ -438,22 +510,25 @@ class CallController extends StateNotifier<CallControllerState> {
         ),
       );
     }
-    await SharedPref.instance.setString('room_call_pending_url', '');
-    await SharedPref.instance.setString('room_call_pending_id', '');
-    await SharedPref.instance.setString('room_call_pending_guestname', '');
+    await RoomTokenStore.writeString('room_call_pending_url', '');
+    await RoomTokenStore.writeString('room_call_pending_id', '');
+    await RoomTokenStore.writeString('room_call_pending_guest', '');
+    await RoomTokenStore.writeString('room_call_pending_guestname', '');
   }
 
   /// Tells the waiting browser guest that the host declined, so the page does
   /// not sit on "Ringing…" forever.
   Future<void> declineBrowserGuestRoom(String callId) async {
-    final hostUrl = SharedPref.instance.getString('room_call_url_$callId') ??
-        SharedPref.instance.getString('room_call_pending_url') ??
-        '';
+    var hostUrl = await RoomTokenStore.readString('room_call_url_$callId');
+    if (hostUrl.isEmpty) {
+      hostUrl = await RoomTokenStore.readString('room_call_pending_url');
+    }
     final token = Uri.tryParse(hostUrl)?.queryParameters['t'] ?? '';
     await CallKitService().endCall(callId);
-    await SharedPref.instance.setString('room_call_pending_url', '');
-    await SharedPref.instance.setString('room_call_pending_id', '');
-    await SharedPref.instance.setString('room_call_pending_guestname', '');
+    await RoomTokenStore.writeString('room_call_pending_url', '');
+    await RoomTokenStore.writeString('room_call_pending_id', '');
+    await RoomTokenStore.writeString('room_call_pending_guest', '');
+    await RoomTokenStore.writeString('room_call_pending_guestname', '');
     if (token.isEmpty) return;
     try {
       await http
@@ -522,16 +597,17 @@ class CallController extends StateNotifier<CallControllerState> {
           }
         },
         onEnded: (callId) {
-          debugPrint(
-              '[CallController] CallKit onEnded for $callId (programmatic cleanup)');
-          // CallKit on Android emits actionCallEnded when endCall() is invoked
-          // programmatically or when an incoming call notification is dismissed after answer.
-          // Do NOT terminate active or dialing call sessions here to avoid false hangups.
+          debugPrint('[CallController] Native CallKit end for $callId');
+          final active = state.activeSession;
+          if (active?.callId == callId &&
+              active?.status == CallStateStatus.connected) {
+            endCall(endStatus: CallStateStatus.ended);
+          }
         },
         onCallback: (callId, body) {
           debugPrint(
               '[CallController] CallKit onCallback (Call back) for $callId');
-          CallKitService().endCall(callId);
+          unawaited(_redialFromCallKit(callId));
         },
       );
       FlutterCallkitIncoming.activeCalls().then((calls) {
@@ -1813,7 +1889,6 @@ class CallController extends StateNotifier<CallControllerState> {
     });
 
     _geminiTranscriptSub = _geminiTranslator.transcriptStream.listen((entry) {
-      debugPrint('[CallController] AI transcript: ${entry.translatedText}');
       final updated = [...state.transcripts, entry];
       state = state.copyWith(transcripts: updated);
       repo.sendTranscriptToCall(connectedSession.callId, entry);

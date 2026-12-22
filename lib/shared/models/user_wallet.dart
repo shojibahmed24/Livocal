@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Represents a user's prepaid minute wallet for AI live-translated calls.
 class UserWallet {
-  /// Paid purchased minutes (never expire).
+  /// Paid purchased minutes (do not expire unless stated at purchase).
   final int balanceMinutes;
 
   /// Complimentary trial minutes granted upon registration (default: 20 mins).

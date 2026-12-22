@@ -18,6 +18,7 @@ import 'package:livocal/features/calls/views/widgets/minute_recharge_sheet.dart'
 import 'package:livocal/features/chat/views/chat.dart';
 import 'package:livocal/shared/models/user.dart';
 import 'package:livocal/shared/repositories/wallet_repository.dart';
+import 'package:livocal/shared/services/screen_security.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 import 'package:livocal/shared/utils/navigator_key.dart';
@@ -55,6 +56,7 @@ class _OutgoingCallScreenState extends ConsumerState<OutgoingCallScreen>
   @override
   void initState() {
     super.initState();
+    ScreenSecurity.enable();
     _ringController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2200),
@@ -218,6 +220,7 @@ class _OutgoingCallScreenState extends ConsumerState<OutgoingCallScreen>
 
   @override
   void dispose() {
+    ScreenSecurity.disable();
     _ringController.dispose();
     super.dispose();
   }

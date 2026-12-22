@@ -4,6 +4,7 @@ import 'package:livocal/features/calls/repositories/call_repository.dart';
 import 'package:livocal/shared/services/translation_service.dart';
 import 'package:livocal/shared/ui/livocal_buttons.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
+import 'package:livocal/shared/utils/user_error.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 import 'package:livocal/theme/app_colors.dart';
@@ -170,7 +171,7 @@ class _ChatTranslationSheetContentState
         setState(() {
           _isTranslating = false;
           _translatedPreview =
-              'Translation error: ${e.toString().replaceAll('Exception: ', '')}';
+              'Translation error: ${friendlyError(e, fallback: 'Could not translate right now. Please try again.')}';
         });
       }
     }

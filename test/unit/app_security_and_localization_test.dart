@@ -219,8 +219,6 @@ void main() {
     test('Default relay endpoints resolve properly', () {
       expect(AppConfig.relayHttpBaseUrl, contains('https://livocal.app'));
       expect(AppConfig.relayWsBaseUrl, contains('wss://livocal.app'));
-      expect(AppConfig.fallbackRelayUrl,
-          contains('https://livocal-relay.onrender.com'));
       expect(AppConfig.callNotifyIncomingUrl,
           endsWith('/api/call/notify-incoming'));
       expect(

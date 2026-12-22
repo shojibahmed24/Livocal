@@ -12,7 +12,6 @@ class TranslationService {
 
   /// Translates text using the Livocal relay (Gemini server-side) or a legacy
   /// user-supplied key when one was already stored on the device.
-  /// Guarantees 100% genuine real-time AI translation without hardcoded mocks.
   static Future<String> translateText({
     required String text,
     required String targetLangName,

@@ -13,6 +13,32 @@ class CallKitService {
   CallKitService._internal();
 
   StreamSubscription? _callKitSubscription;
+  final Map<String, int> _programmaticEnds = {};
+
+  void _markProgrammaticEnd(String callId) {
+    _programmaticEnds[callId] = DateTime.now().millisecondsSinceEpoch;
+    if (_programmaticEnds.length > 20) {
+      final cutoff = DateTime.now().millisecondsSinceEpoch - 10000;
+      _programmaticEnds.removeWhere((_, at) => at < cutoff);
+    }
+  }
+
+  bool _wasProgrammaticEnd(String callId) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final direct = _programmaticEnds[callId] ?? 0;
+    final wildcard = _programmaticEnds['*'] ?? 0;
+    final directRecent = direct > 0 && now - direct < 2500;
+    final wildcardRecent = wildcard > 0 && now - wildcard < 2500;
+    if (directRecent) {
+      _programmaticEnds.remove(callId);
+      return true;
+    }
+    if (wildcardRecent) {
+      _programmaticEnds.remove('*');
+      return true;
+    }
+    return false;
+  }
 
   /// True while the native CallKit incoming UI owns the ring. The in-app
   /// screen uses this to avoid starting a second ringtone at the same time.
@@ -61,7 +87,11 @@ class CallKitService {
         debugPrint('Call timed out in CallKit: $callId');
         onCallTimeout?.call(callId);
       } else if (event is CallEventActionCallEnded) {
-        debugPrint('Call ended in CallKit: $callId');
+        if (_wasProgrammaticEnd(callId)) {
+          debugPrint('CallKit programmatic end for $callId (ignored)');
+          return;
+        }
+        debugPrint('Call ended from native CallKit UI: $callId');
         onCallEnded?.call(callId);
       } else if (event is CallEventActionCallCallback) {
         debugPrint('Call back tapped from CallKit: $callId');
@@ -274,6 +304,7 @@ class CallKitService {
 
   /// Dismisses native call screen when answered or hung up
   Future<void> endCall(String callId) async {
+    _markProgrammaticEnd(callId);
     _incomingVisible = false;
     NativeChannel.cancelVibrationSuppression();
     try {
@@ -285,6 +316,7 @@ class CallKitService {
 
   /// Dismisses all ongoing CallKit notifications
   Future<void> endAllCalls() async {
+    _markProgrammaticEnd('*');
     _incomingVisible = false;
     NativeChannel.cancelVibrationSuppression();
     try {

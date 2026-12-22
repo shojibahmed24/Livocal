@@ -33,35 +33,40 @@ const StoredMessageSchema = CollectionSchema(
       name: r'content',
       type: IsarType.string,
     ),
-    r'messageId': PropertySchema(
+    r'expiresAt': PropertySchema(
       id: 3,
+      name: r'expiresAt',
+      type: IsarType.dateTime,
+    ),
+    r'messageId': PropertySchema(
+      id: 4,
       name: r'messageId',
       type: IsarType.string,
     ),
     r'receiverId': PropertySchema(
-      id: 4,
+      id: 5,
       name: r'receiverId',
       type: IsarType.string,
     ),
     r'replyTo': PropertySchema(
-      id: 5,
+      id: 6,
       name: r'replyTo',
       type: IsarType.object,
       target: r'EmbeddedReplyTo',
     ),
     r'senderId': PropertySchema(
-      id: 6,
+      id: 7,
       name: r'senderId',
       type: IsarType.string,
     ),
     r'status': PropertySchema(
-      id: 7,
+      id: 8,
       name: r'status',
       type: IsarType.string,
       enumMap: _StoredMessagestatusEnumValueMap,
     ),
     r'timestamp': PropertySchema(
-      id: 8,
+      id: 9,
       name: r'timestamp',
       type: IsarType.dateTime,
     )
@@ -173,17 +178,18 @@ void _storedMessageSerialize(
   );
   writer.writeString(offsets[1], object.chatId);
   writer.writeString(offsets[2], object.content);
-  writer.writeString(offsets[3], object.messageId);
-  writer.writeString(offsets[4], object.receiverId);
+  writer.writeDateTime(offsets[3], object.expiresAt);
+  writer.writeString(offsets[4], object.messageId);
+  writer.writeString(offsets[5], object.receiverId);
   writer.writeObject<EmbeddedReplyTo>(
-    offsets[5],
+    offsets[6],
     allOffsets,
     EmbeddedReplyToSchema.serialize,
     object.replyTo,
   );
-  writer.writeString(offsets[6], object.senderId);
-  writer.writeString(offsets[7], object.status.value);
-  writer.writeDateTime(offsets[8], object.timestamp);
+  writer.writeString(offsets[7], object.senderId);
+  writer.writeString(offsets[8], object.status.value);
+  writer.writeDateTime(offsets[9], object.timestamp);
 }
 
 StoredMessage _storedMessageDeserialize(
@@ -200,18 +206,19 @@ StoredMessage _storedMessageDeserialize(
     ),
     chatId: reader.readString(offsets[1]),
     content: reader.readString(offsets[2]),
-    messageId: reader.readString(offsets[3]),
-    receiverId: reader.readString(offsets[4]),
+    expiresAt: reader.readDateTimeOrNull(offsets[3]),
+    messageId: reader.readString(offsets[4]),
+    receiverId: reader.readString(offsets[5]),
     replyTo: reader.readObjectOrNull<EmbeddedReplyTo>(
-      offsets[5],
+      offsets[6],
       EmbeddedReplyToSchema.deserialize,
       allOffsets,
     ),
-    senderId: reader.readString(offsets[6]),
+    senderId: reader.readString(offsets[7]),
     status:
-        _StoredMessagestatusValueEnumMap[reader.readStringOrNull(offsets[7])] ??
+        _StoredMessagestatusValueEnumMap[reader.readStringOrNull(offsets[8])] ??
             MessageStatus.pending,
-    timestamp: reader.readDateTime(offsets[8]),
+    timestamp: reader.readDateTime(offsets[9]),
   );
   object.id = id;
   return object;
@@ -235,22 +242,24 @@ P _storedMessageDeserializeProp<P>(
     case 2:
       return (reader.readString(offset)) as P;
     case 3:
-      return (reader.readString(offset)) as P;
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 4:
       return (reader.readString(offset)) as P;
     case 5:
+      return (reader.readString(offset)) as P;
+    case 6:
       return (reader.readObjectOrNull<EmbeddedReplyTo>(
         offset,
         EmbeddedReplyToSchema.deserialize,
         allOffsets,
       )) as P;
-    case 6:
-      return (reader.readString(offset)) as P;
     case 7:
+      return (reader.readString(offset)) as P;
+    case 8:
       return (_StoredMessagestatusValueEnumMap[
               reader.readStringOrNull(offset)] ??
           MessageStatus.pending) as P;
-    case 8:
+    case 9:
       return (reader.readDateTime(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -998,6 +1007,80 @@ extension StoredMessageQueryFilter
     });
   }
 
+  QueryBuilder<StoredMessage, StoredMessage, QAfterFilterCondition>
+      expiresAtIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'expiresAt',
+      ));
+    });
+  }
+
+  QueryBuilder<StoredMessage, StoredMessage, QAfterFilterCondition>
+      expiresAtIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'expiresAt',
+      ));
+    });
+  }
+
+  QueryBuilder<StoredMessage, StoredMessage, QAfterFilterCondition>
+      expiresAtEqualTo(DateTime? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'expiresAt',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<StoredMessage, StoredMessage, QAfterFilterCondition>
+      expiresAtGreaterThan(
+    DateTime? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'expiresAt',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<StoredMessage, StoredMessage, QAfterFilterCondition>
+      expiresAtLessThan(
+    DateTime? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'expiresAt',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<StoredMessage, StoredMessage, QAfterFilterCondition>
+      expiresAtBetween(
+    DateTime? lower,
+    DateTime? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'expiresAt',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+      ));
+    });
+  }
+
   QueryBuilder<StoredMessage, StoredMessage, QAfterFilterCondition> idEqualTo(
       Id value) {
     return QueryBuilder.apply(this, (query) {
@@ -1717,6 +1800,19 @@ extension StoredMessageQuerySortBy
     });
   }
 
+  QueryBuilder<StoredMessage, StoredMessage, QAfterSortBy> sortByExpiresAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'expiresAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<StoredMessage, StoredMessage, QAfterSortBy>
+      sortByExpiresAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'expiresAt', Sort.desc);
+    });
+  }
+
   QueryBuilder<StoredMessage, StoredMessage, QAfterSortBy> sortByMessageId() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'messageId', Sort.asc);
@@ -1805,6 +1901,19 @@ extension StoredMessageQuerySortThenBy
   QueryBuilder<StoredMessage, StoredMessage, QAfterSortBy> thenByContentDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'content', Sort.desc);
+    });
+  }
+
+  QueryBuilder<StoredMessage, StoredMessage, QAfterSortBy> thenByExpiresAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'expiresAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<StoredMessage, StoredMessage, QAfterSortBy>
+      thenByExpiresAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'expiresAt', Sort.desc);
     });
   }
 
@@ -1901,6 +2010,12 @@ extension StoredMessageQueryWhereDistinct
     });
   }
 
+  QueryBuilder<StoredMessage, StoredMessage, QDistinct> distinctByExpiresAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'expiresAt');
+    });
+  }
+
   QueryBuilder<StoredMessage, StoredMessage, QDistinct> distinctByMessageId(
       {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
@@ -1960,6 +2075,12 @@ extension StoredMessageQueryProperty
   QueryBuilder<StoredMessage, String, QQueryOperations> contentProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'content');
+    });
+  }
+
+  QueryBuilder<StoredMessage, DateTime?, QQueryOperations> expiresAtProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'expiresAt');
     });
   }
 

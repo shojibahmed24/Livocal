@@ -75,7 +75,9 @@ class RoomCallClient {
       }
       _local = local;
 
-      final pc = await createPeerConnection(await _iceConfiguration());
+      final pc = await createPeerConnection(
+        await _iceConfiguration(hostToken),
+      );
       if (stale()) {
         await pc.close();
         await pc.dispose();
@@ -154,10 +156,14 @@ class RoomCallClient {
     }
   }
 
-  Future<Map<String, dynamic>> _iceConfiguration() async {
+  Future<Map<String, dynamic>> _iceConfiguration(String hostToken) async {
     try {
       final response = await http
-          .get(Uri.parse('${AppConfig.relayHttpBaseUrl}/api/public/ice'))
+          .get(
+            Uri.parse('${AppConfig.relayHttpBaseUrl}/api/public/ice').replace(
+              queryParameters: {'token': hostToken},
+            ),
+          )
           .timeout(const Duration(seconds: 6));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);

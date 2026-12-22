@@ -11,6 +11,7 @@ import 'package:livocal/features/auth/views/two_factor_challenge_screen.dart';
 import 'package:livocal/features/auth/views/user_details.dart';
 import 'package:livocal/shared/utils/app_dialog.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
+import 'package:livocal/shared/utils/user_error.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
 
@@ -162,7 +163,9 @@ class VerificationController {
         Navigator.of(context, rootNavigator: true).pop();
         showSnackBar(
           context: context,
-          content: _t('oopsError', args: {'error': '$e'}),
+          content: _t('oopsError', args: {
+            'error': friendlyError(e, fallback: _t('couldNotSendCode')),
+          }),
           type: SnacBarType.error,
         );
       }
@@ -297,12 +300,16 @@ class VerificationController {
       if (context.mounted) {
         Navigator.of(context, rootNavigator: true).pop();
       }
+      final safeError = friendlyError(
+        e,
+        fallback: _t('invalidOtp'),
+      );
       ref.read(otpErrorProvider.notifier).state =
-          _t('verificationFailed', args: {'error': '$e'});
+          _t('verificationFailed', args: {'error': safeError});
       if (context.mounted) {
         showSnackBar(
           context: context,
-          content: _t('verificationFailed', args: {'error': '$e'}),
+          content: _t('verificationFailed', args: {'error': safeError}),
           type: SnacBarType.error,
         );
       }

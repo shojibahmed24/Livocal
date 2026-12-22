@@ -8,7 +8,9 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/services/app_check_service.dart';
+import 'package:livocal/shared/services/screen_security.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
+import 'package:livocal/shared/utils/user_error.dart';
 
 /// Authenticator-app (TOTP) enrollment and disable screen. Secrets live only
 /// in the relay's server-only account_security collection.
@@ -35,11 +37,13 @@ class _TwoFactorSettingsScreenState extends State<TwoFactorSettingsScreen> {
   @override
   void initState() {
     super.initState();
+    ScreenSecurity.enable();
     _loadStatus();
   }
 
   @override
   void dispose() {
+    ScreenSecurity.disable();
     _code.dispose();
     super.dispose();
   }
@@ -91,7 +95,10 @@ class _TwoFactorSettingsScreenState extends State<TwoFactorSettingsScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = e.toString();
+        _error = friendlyError(
+        e,
+        fallback: 'Could not load two-factor status. Please try again.',
+      );
       });
     }
   }
@@ -108,7 +115,10 @@ class _TwoFactorSettingsScreenState extends State<TwoFactorSettingsScreen> {
         _secret = data['secret']?.toString();
       });
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = friendlyError(
+            e,
+            fallback: 'Could not start two-factor setup. Please try again.',
+          ));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -169,7 +179,10 @@ class _TwoFactorSettingsScreenState extends State<TwoFactorSettingsScreen> {
         );
       }
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = friendlyError(
+            e,
+            fallback: 'Two-factor update failed. Please try again.',
+          ));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -194,7 +207,10 @@ class _TwoFactorSettingsScreenState extends State<TwoFactorSettingsScreen> {
         _code.clear();
       });
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = friendlyError(
+            e,
+            fallback: 'Two-factor update failed. Please try again.',
+          ));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

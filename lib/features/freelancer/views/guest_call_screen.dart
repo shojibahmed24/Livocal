@@ -10,6 +10,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'package:livocal/shared/constants/app_config.dart';
 import 'package:livocal/shared/security/media_url_guard.dart';
+import 'package:livocal/shared/services/screen_security.dart';
 
 /// In-app host for the browser guest room.
 ///
@@ -53,12 +54,14 @@ class _GuestCallScreenState extends State<GuestCallScreen> {
   @override
   void initState() {
     super.initState();
+    ScreenSecurity.enable();
     GuestCallScreen.activeRoomId = widget.handle;
     _prepare();
   }
 
   @override
   void dispose() {
+    ScreenSecurity.disable();
     if (GuestCallScreen.activeRoomId == widget.handle) {
       GuestCallScreen.activeRoomId = null;
     }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -12,6 +13,7 @@ import 'package:livocal/shared/utils/shared_pref.dart';
 
 import 'package:livocal/features/settings/services/block_service.dart';
 import 'package:livocal/shared/services/mute_service.dart';
+import 'package:livocal/shared/services/room_token_store.dart';
 import '../../features/chat/models/message.dart';
 import '../../features/calls/services/call_kit_service.dart';
 import '../../features/calls/services/gemini_live_translator.dart';
@@ -204,26 +206,22 @@ Future<void> _showRoomIncomingCall(Map<String, dynamic> data) async {
     return;
   }
   try {
-    if (SharedPref.isInitialized) {
-      await SharedPref.instance.setString('room_call_url_$callId', roomUrl);
-      await SharedPref.instance.setString(
-          'room_call_guest_$callId', (data['guestUrl'] ?? '').toString());
-      await SharedPref.instance.setString(
-          'room_call_name_$callId', (data['hostName'] ?? 'Livocal').toString());
-      final guestName = (data['guestName'] ?? '').toString();
-      await SharedPref.instance
-          .setString('room_call_guestname_$callId', guestName);
-      // The CallKit accept event can arrive with a different id on some OEMs.
-      // Keep the latest room as a fallback so accepting still opens it.
-      await SharedPref.instance.setString('room_call_pending_url', roomUrl);
-      await SharedPref.instance.setString(
-          'room_call_pending_guest', (data['guestUrl'] ?? '').toString());
-      await SharedPref.instance.setString(
-          'room_call_pending_name', (data['hostName'] ?? 'Livocal').toString());
-      await SharedPref.instance
-          .setString('room_call_pending_guestname', guestName);
-      await SharedPref.instance.setString('room_call_pending_id', callId);
-    }
+    final guestUrl = (data['guestUrl'] ?? '').toString();
+    final hostName = (data['hostName'] ?? 'Livocal').toString();
+    final guestName = (data['guestName'] ?? '').toString();
+    await RoomTokenStore.writeString('room_call_url_$callId', roomUrl);
+    await RoomTokenStore.writeString('room_call_guest_$callId', guestUrl);
+    await RoomTokenStore.writeString('room_call_name_$callId', hostName);
+    await RoomTokenStore.writeString(
+        'room_call_guestname_$callId', guestName);
+    // The CallKit accept event can arrive with a different id on some OEMs.
+    // Keep the latest room as a fallback so accepting still opens it.
+    await RoomTokenStore.writeString('room_call_pending_url', roomUrl);
+    await RoomTokenStore.writeString('room_call_pending_guest', guestUrl);
+    await RoomTokenStore.writeString('room_call_pending_name', hostName);
+    await RoomTokenStore.writeString(
+        'room_call_pending_guestname', guestName);
+    await RoomTokenStore.writeString('room_call_pending_id', callId);
   } catch (e) {
     debugPrint('[PushNotificationsRepo] room call cache error: $e');
   }
@@ -243,6 +241,11 @@ Future<void> _showRoomIncomingCall(Map<String, dynamic> data) async {
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    ui.DartPluginRegistrant.ensureInitialized();
+  } catch (e) {
+    debugPrint('[PushNotificationsRepo] plugin registrant error: $e');
+  }
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,

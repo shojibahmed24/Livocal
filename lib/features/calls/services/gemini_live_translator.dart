@@ -112,6 +112,16 @@ class GeminiLiveTranslator {
     }
   }
 
+  static Future<void> clearSavedApiKey() async {
+    _cachedApiKey = '';
+    try {
+      await _secureStorage.delete(key: prefApiKey);
+      await SharedPref.instance.remove(prefApiKey);
+    } catch (e) {
+      debugPrint('[GeminiLiveTranslator] clearSavedApiKey error: $e');
+    }
+  }
+
   static String getSavedModelId() {
     final saved = SharedPref.instance.getString(prefModelId)?.trim();
     if (saved == null || saved.isEmpty) {
@@ -261,7 +271,7 @@ CRITICAL OPERATING RULES:
   static Future<void> saveRelayUrl(String url) async =>
       await SharedPref.instance.setString(prefRelayUrl, url.trim());
 
-  /// Retrieves the current Firebase user ID token for zero-trust relay auth
+  /// Retrieves the current Firebase user ID token for relay auth.
   static Future<String?> getAuthToken() async {
     try {
       return await FirebaseAuth.instance.currentUser?.getIdToken();

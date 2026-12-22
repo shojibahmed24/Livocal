@@ -70,8 +70,15 @@ class DeepLinkService {
     if (username.isEmpty) return;
 
     try {
+      final token = await FirebaseAuthToken.current();
+      if (token == null) return;
       final response = await http
-          .get(Uri.parse(AppConfig.publicUserUrl(username)))
+          .get(
+            Uri.parse(AppConfig.publicUserUrl(username)),
+            headers: await AppCheckService.withAppCheck({
+              'Authorization': 'Bearer $token',
+            }),
+          )
           .timeout(const Duration(seconds: 10));
       if (response.statusCode != 200) return;
       final data = jsonDecode(response.body);

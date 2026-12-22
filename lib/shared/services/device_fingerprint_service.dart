@@ -34,17 +34,20 @@ class DeviceFingerprintService {
       // 1. Try Hardware Keystore (FlutterSecureStorage survives app resets)
       String? fingerprint = await _secureStorage.read(key: _key);
 
-      // 2. Fallback to Shared Preferences if Keystore was fresh
+      // 2. One-time migration from legacy plaintext SharedPreferences.
       if (fingerprint == null || fingerprint.isEmpty) {
-        fingerprint = SharedPref.instance.getString(_key);
+        final legacy = SharedPref.instance.getString(_key);
+        if (legacy != null && legacy.isNotEmpty) {
+          fingerprint = legacy;
+          await _secureStorage.write(key: _key, value: fingerprint);
+        }
+        await SharedPref.instance.remove(_key);
       }
 
       // 3. Generate hardware-bound fingerprint using real device info
       if (fingerprint == null || fingerprint.isEmpty) {
         fingerprint = await _generateHardwareFingerprint();
-        await _saveFingerprint(fingerprint);
-      } else {
-        await _saveFingerprint(fingerprint);
+        await _secureStorage.write(key: _key, value: fingerprint);
       }
 
       _cachedFingerprint = fingerprint;
@@ -107,12 +110,5 @@ class DeviceFingerprintService {
     }
   }
 
-  Future<void> _saveFingerprint(String fingerprint) async {
-    try {
-      await _secureStorage.write(key: _key, value: fingerprint);
-    } catch (e) {
-      debugPrint('[DeviceFingerprintService] SecureStorage write error: $e');
-    }
-    SharedPref.instance.setString(_key, fingerprint);
-  }
+
 }

@@ -21,6 +21,56 @@ enum MessageStatus {
 
     return res.first;
   }
+
+  static MessageStatus tryFromValue(Object? value) {
+    final text = value?.toString() ?? '';
+    for (final item in MessageStatus.values) {
+      if (item.value == text) return item;
+    }
+    return MessageStatus.sent;
+  }
+}
+
+String _safeText(Object? value, [String fallback = '']) {
+  if (value == null) return fallback;
+  if (value is String) return value;
+  if (value is num || value is bool) return value.toString();
+  return fallback;
+}
+
+Timestamp _safeTimestamp(Object? value) {
+  if (value is Timestamp) return value;
+  if (value is Map) {
+    final seconds = value['_seconds'] ?? value['seconds'];
+    final nanos = value['_nanoseconds'] ?? value['nanoseconds'] ?? 0;
+    if (seconds is num) {
+      return Timestamp(seconds.toInt(), nanos is num ? nanos.toInt() : 0);
+    }
+  }
+  if (value is int) return Timestamp.fromMillisecondsSinceEpoch(value);
+  if (value is String) {
+    final parsed = DateTime.tryParse(value);
+    if (parsed != null) return Timestamp.fromDate(parsed);
+  }
+  return Timestamp.now();
+}
+
+Timestamp? _safeExpiresAt(Object? value) {
+  if (value == null) return null;
+  if (value is Timestamp) return value;
+  if (value is Map) {
+    final seconds = value['_seconds'] ?? value['seconds'];
+    final nanos = value['_nanoseconds'] ?? value['nanoseconds'] ?? 0;
+    if (seconds is num) {
+      return Timestamp(seconds.toInt(), nanos is num ? nanos.toInt() : 0);
+    }
+  }
+  if (value is int) return Timestamp.fromMillisecondsSinceEpoch(value);
+  if (value is String) {
+    final parsed = DateTime.tryParse(value);
+    if (parsed != null) return Timestamp.fromDate(parsed);
+  }
+  return null;
 }
 
 class ReplyToMessage {
@@ -92,40 +142,51 @@ class Message {
   });
 
   factory Message.fromMap(Map<String, dynamic> msgData) {
-    final rawContent = msgData['content'] as String? ?? '';
+    final rawContent = _safeText(msgData['content']);
     final isDeletedMsg = msgData['deletedForEveryone'] == true ||
         msgData['isDeleted'] == true ||
         rawContent == '🚫 This message was deleted';
 
     ReplyToMessage? parsedReplyTo;
-    if (msgData['replyTo'] != null && msgData['replyTo'] is Map) {
-      parsedReplyTo = ReplyToMessage.fromMap(
-        Map<String, dynamic>.from(msgData['replyTo'] as Map),
-      );
+    final rawReply = msgData['replyTo'];
+    if (rawReply is Map) {
+      try {
+        parsedReplyTo = ReplyToMessage.fromMap(
+          Map<String, dynamic>.from(rawReply),
+        );
+      } catch (_) {
+        parsedReplyTo = null;
+      }
     }
 
+    Attachment? attachment;
+    final rawAttachment = msgData['attachment'];
+    if (rawAttachment is Map) {
+      try {
+        attachment = Attachment.fromMap(
+          Map<String, dynamic>.from(rawAttachment),
+        );
+      } catch (_) {
+        attachment = null;
+      }
+    }
+
+    final rawInvoice = msgData['invoiceId'];
     return Message(
-      id: msgData['id'],
+      id: _safeText(msgData['id'] ?? msgData['messageId']),
       content: rawContent,
-      status: MessageStatus.fromValue(msgData['status']),
-      senderId: msgData['senderId'],
-      receiverId: msgData['receiverId'],
-      timestamp: msgData['timestamp'],
-      attachment: msgData["attachment"] != null
-          ? Attachment.fromMap(msgData["attachment"])
-          : null,
+      status: MessageStatus.tryFromValue(msgData['status']),
+      senderId: _safeText(msgData['senderId']),
+      receiverId: _safeText(msgData['receiverId']),
+      timestamp: _safeTimestamp(msgData['timestamp']),
+      attachment: attachment,
       isDeleted: isDeletedMsg,
-      expiresAt: msgData['expiresAt'] is Timestamp
-          ? msgData['expiresAt'] as Timestamp
-          : (msgData['expiresAt'] is Map && (msgData['expiresAt']['_seconds'] != null || msgData['expiresAt']['seconds'] != null)
-              ? Timestamp(
-                  (msgData['expiresAt']['_seconds'] ?? msgData['expiresAt']['seconds']) as int,
-                  (msgData['expiresAt']['_nanoseconds'] ?? msgData['expiresAt']['nanoseconds'] ?? 0) as int,
-                )
-              : null),
-      disappearingDuration: msgData['disappearingDuration'] as String?,
+      expiresAt: _safeExpiresAt(msgData['expiresAt']),
+      disappearingDuration: msgData['disappearingDuration'] is String
+          ? msgData['disappearingDuration'] as String
+          : null,
       replyTo: parsedReplyTo,
-      invoiceId: msgData['invoiceId'] as String?,
+      invoiceId: rawInvoice == null ? null : _safeText(rawInvoice),
     );
   }
 
@@ -216,11 +277,24 @@ class SystemMessage {
   });
 
   factory SystemMessage.fromMap(Map<String, dynamic> msgData) {
+    final targetId = _safeText(msgData['targetId']);
+    final actionText = _safeText(msgData['action']);
+    MessageAction? action;
+    for (final candidate in MessageAction.values) {
+      if (candidate.value == actionText) {
+        action = candidate;
+        break;
+      }
+    }
+    if (targetId.isEmpty || action == null) {
+      throw const FormatException('Malformed system message');
+    }
     return SystemMessage(
-      targetId: msgData['targetId'],
-      action: MessageAction.fromValue(msgData['action']),
-      update: msgData['update'],
-      senderId: msgData['senderId'],
+      targetId: targetId,
+      action: action,
+      update: _safeText(msgData['update']),
+      senderId:
+          msgData['senderId'] == null ? null : _safeText(msgData['senderId']),
     );
   }
 

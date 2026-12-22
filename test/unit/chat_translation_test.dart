@@ -94,11 +94,11 @@ void main() {
 
     test('Bangladeshi phone numbers infer peer language as bn, not en', () {
       expect(
-          CallRepository.inferPeerLanguageCode('phone_+8801721013902', 'Baba'),
+          CallRepository.inferPeerLanguageCode('phone_+8801712345678', 'Baba'),
           equals('bn'));
       expect(
           CallRepository.inferPeerLanguageCode('some_id', 'Baba',
-              phone: '01721013902'),
+              phone: '01712345678'),
           equals('bn'));
       expect(
           CallRepository.inferPeerLanguageCode('some_id', 'Baba',
@@ -109,9 +109,9 @@ void main() {
     test(
         'Peer translation settings resolves Bangla to Bangla and disables AI translation when languages match',
         () async {
-      const peerId = 'phone_+8801721013902';
+      const peerId = 'phone_+8801712345678';
       const peerName = 'Baba';
-      const peerPhone = '01721013902';
+      const peerPhone = '01712345678';
 
       // Simulate saving preferences in In-Chat AI Live Translation sheet (Bangla to Bangla)
       final prefixes = CallRepository.getCandidatePrefixes(peerId, peerName,

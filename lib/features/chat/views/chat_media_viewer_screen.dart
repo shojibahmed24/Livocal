@@ -12,6 +12,7 @@ import 'package:livocal/shared/repositories/download_service.dart';
 import 'package:livocal/shared/repositories/isar_db.dart';
 import 'package:livocal/shared/security/media_url_guard.dart';
 import 'package:livocal/shared/services/private_file_service.dart';
+import 'package:livocal/shared/services/screen_security.dart';
 import 'package:livocal/shared/ui/livocal_app_bar.dart';
 import 'package:livocal/theme/text_theme.dart';
 import 'package:livocal/shared/utils/snackbars.dart';
@@ -46,10 +47,17 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
   @override
   void initState() {
     super.initState();
+    ScreenSecurity.enable();
     PrivateFileService.authHeaders().then((headers) {
       if (mounted) setState(() => _privateHeaders = headers);
     });
     _loadAllMedia();
+  }
+
+  @override
+  void dispose() {
+    ScreenSecurity.disable();
+    super.dispose();
   }
 
   Future<void> _loadAllMedia() async {

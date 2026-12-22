@@ -147,24 +147,34 @@ class FirebaseFirestoreRepo {
               SharedPref.instance.setString('client_device_id', deviceId);
             }
 
+            final rawProcessed = docData['processedBy'];
             final processedBy =
-                List<dynamic>.from(docData['processedBy'] ?? []);
+                rawProcessed is List ? List<dynamic>.from(rawProcessed) : <dynamic>[];
             if (!processedBy.contains(deviceId)) {
-              final msg = SystemMessage.fromMap(docData);
-              switch (msg.action) {
-                case MessageAction.statusUpdate:
-                  IsarDb.updateMessage(
-                    msg.targetId,
-                    status: MessageStatus.fromValue(msg.update),
-                  );
-                  break;
-              }
-              docChange.doc.reference.update({
-                'processedBy': FieldValue.arrayUnion([deviceId]),
-              }).catchError((e) {
+              try {
+                final msg = SystemMessage.fromMap(docData);
+                switch (msg.action) {
+                  case MessageAction.statusUpdate:
+                    if (MessageStatus.values
+                            .any((e) => e.value == msg.update) &&
+                        msg.targetId.isNotEmpty) {
+                      IsarDb.updateMessage(
+                        msg.targetId,
+                        status: MessageStatus.tryFromValue(msg.update),
+                      );
+                    }
+                    break;
+                }
+                docChange.doc.reference.update({
+                  'processedBy': FieldValue.arrayUnion([deviceId]),
+                }).catchError((e) {
+                  debugPrint(
+                      'FirebaseFirestoreRepo update processedBy error: $e');
+                });
+              } catch (e) {
                 debugPrint(
-                    'FirebaseFirestoreRepo update processedBy error: $e');
-              });
+                    '[FirebaseFirestoreRepo] Ignoring malformed system message: $e');
+              }
             }
             continue;
           }
@@ -184,8 +194,9 @@ class FirebaseFirestoreRepo {
               expDate = expiresAtRaw.toDate();
             } else if (expiresAtRaw is Map) {
               final sec = expiresAtRaw['_seconds'] ?? expiresAtRaw['seconds'];
-              if (sec is int)
-                expDate = DateTime.fromMillisecondsSinceEpoch(sec * 1000);
+              if (sec is num) {
+                expDate = DateTime.fromMillisecondsSinceEpoch(sec.toInt() * 1000);
+              }
             }
             if (expDate != null && expDate.isBefore(DateTime.now())) {
               docChange.doc.reference.delete().catchError((_) {});
@@ -202,8 +213,15 @@ class FirebaseFirestoreRepo {
             continue;
           }
 
-          // Real messages are preserved so multi-device sync and message history never get lost
-          messages.add(Message.fromMap(docData));
+          // Real messages are preserved so multi-device sync and message history never get lost.
+          // Malformed docs are skipped instead of breaking the whole sync stream.
+          try {
+            final parsed = Message.fromMap(docData);
+            if (parsed.id.isNotEmpty) messages.add(parsed);
+          } catch (e) {
+            debugPrint(
+                '[FirebaseFirestoreRepo] Ignoring malformed message doc ${docChange.doc.id}: $e');
+          }
         }
 
         return messages;

@@ -3,7 +3,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fba;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:phone_number/phone_number.dart';
 import 'package:livocal/features/auth/data/repositories/auth_repository.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
 import 'package:livocal/features/auth/views/auth_complete.dart';
@@ -77,7 +76,7 @@ class LoginController extends StateNotifier<Country> {
   LoginController(this.ref) : super(ref.read(defaultCountryProvider));
 
   final AutoDisposeStateNotifierProviderRef ref;
-  late PhoneNumberEditingController phoneNumberController;
+  late TextEditingController phoneNumberController;
   late final TextEditingController phoneCodeController;
   late final TextEditingController passwordController = TextEditingController();
 
@@ -85,11 +84,7 @@ class LoginController extends StateNotifier<Country> {
     phoneCodeController = TextEditingController(
       text: state.phoneCode,
     );
-    phoneNumberController = PhoneNumberEditingController(
-      PhoneNumberUtil(),
-      regionCode: state.countryCode,
-      behavior: PhoneInputBehavior.strict,
-    );
+    phoneNumberController = TextEditingController();
 
     phoneNumberController.addListener(phoneNumberListener);
   }
@@ -108,7 +103,7 @@ class LoginController extends StateNotifier<Country> {
   ]) async {
     if (state == country) return;
 
-    await _formatPhoneNumber(country.countryCode);
+    await _formatPhoneNumber(country.phoneCode);
     state = country;
     try {
       await SharedPref.instance
@@ -122,21 +117,21 @@ class LoginController extends StateNotifier<Country> {
     phoneCodeController.text = phoneCode;
   }
 
-  Future<void> _formatPhoneNumber(String countryCode) async {
-    final formattedPhoneNumber = await PhoneNumberUtil().format(
-        phoneNumberController.text
-            .replaceAll('-', '')
-            .replaceAll('(', '')
-            .replaceAll(')', '')
-            .replaceAll(' ', ''),
-        countryCode);
-
-    phoneNumberController.dispose();
-    phoneNumberController = PhoneNumberEditingController(
-      PhoneNumberUtil(),
-      text: formattedPhoneNumber,
-      regionCode: countryCode,
-      behavior: PhoneInputBehavior.strict,
+  Future<void> _formatPhoneNumber(String dialCode) async {
+    final current = phoneNumberController.text;
+    if (current.trim().isEmpty) return;
+    final parts = PhoneNormalizer.parse(
+      countryCode: dialCode,
+      input: current,
+    );
+    if (parts == null) return;
+    phoneNumberController.value = TextEditingValue(
+      text: parts.e164.startsWith('+$dialCode') ? parts.number : parts.e164,
+      selection: TextSelection.collapsed(
+        offset: parts.e164.startsWith('+$dialCode')
+            ? parts.number.length
+            : parts.e164.length,
+      ),
     );
   }
 
@@ -186,7 +181,7 @@ class LoginController extends StateNotifier<Country> {
   }
 
   void onNextBtnPressed(context) async {
-    // Accept both `01775-290702` and `+8801775290702`: one canonical E.164
+    // Accept both `01712-345678` and `+8801712345678`: one canonical E.164
     // value is used for validation, Firebase Auth and the stored Phone.
     final parts = PhoneNormalizer.parse(
       countryCode: state.phoneCode,
@@ -195,23 +190,11 @@ class LoginController extends StateNotifier<Country> {
     final String phoneNumberWithCode = parts?.e164 ??
         '+${state.phoneCode.trim()} ${phoneNumberController.text.trim()}';
 
-    bool isValidPhoneNumber = parts != null;
-    if (isValidPhoneNumber) {
-      try {
-        isValidPhoneNumber = await PhoneNumberUtil().validate(parts.e164);
-      } catch (e, st) {
-        debugPrint('[LoginController] PhoneNumberUtil validate error: $e\n$st');
-        isValidPhoneNumber = false;
-      }
-    }
-
+    var isValidPhoneNumber = parts != null;
     String errorMsg = '';
     if (state.name == 'No such country') {
       errorMsg = _t('invalidCountryCode');
-
-      if (isValidPhoneNumber) {
-        isValidPhoneNumber = !isValidPhoneNumber;
-      }
+      isValidPhoneNumber = false;
     }
 
     if (!isValidPhoneNumber) {

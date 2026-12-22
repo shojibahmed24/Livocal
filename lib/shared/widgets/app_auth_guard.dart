@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/app_lock_state.dart';
 import 'package:livocal/shared/utils/secure_pin_service.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
@@ -179,7 +180,7 @@ class AppAuthGuardState extends State<AppAuthGuard>
         unsupported = true;
       } else {
         authenticated = await _auth.authenticate(
-          localizedReason: 'Please unlock Livocal to access your chats',
+          localizedReason: AppStrings.current('pinReason'),
           biometricOnly: false,
           persistAcrossBackgrounding: true,
         );
@@ -208,7 +209,10 @@ class AppAuthGuardState extends State<AppAuthGuard>
     _lockoutTimer?.cancel();
     setState(() {
       _lockoutSeconds = seconds;
-      _pinError = 'Too many attempts. Locked out for $_lockoutSeconds s.';
+      _pinError = AppStrings.current(
+        'tooManyAttemptsLocked',
+        args: {'seconds': '$seconds'},
+      );
       _enteredPin = '';
     });
     _lockoutTimer = Timer.periodic(const Duration(seconds: 1), (t) {
@@ -226,7 +230,10 @@ class AppAuthGuardState extends State<AppAuthGuard>
       } else {
         setState(() {
           _lockoutSeconds = remaining;
-          _pinError = 'Too many attempts. Locked out for $_lockoutSeconds s.';
+          _pinError = AppStrings.current(
+            'tooManyAttemptsLocked',
+            args: {'seconds': '$remaining'},
+          );
         });
       }
     });
@@ -285,7 +292,7 @@ class AppAuthGuardState extends State<AppAuthGuard>
           _startLockoutTimer(remaining);
         } else {
           setState(() {
-            _pinError = 'Incorrect PIN. Please try again.';
+            _pinError = AppStrings.current('incorrectPinTryAgain');
             _enteredPin = '';
           });
         }
@@ -318,6 +325,14 @@ class AppAuthGuardState extends State<AppAuthGuard>
         alignment: Alignment.center,
         child: child,
       ),
+    );
+  }
+
+  String _lockT(BuildContext context, String key, {Map<String, String>? args}) {
+    return AppStrings.get(
+      key,
+      Localizations.localeOf(context).languageCode,
+      args: args,
     );
   }
 
@@ -372,7 +387,7 @@ class AppAuthGuardState extends State<AppAuthGuard>
 
                 // Title
                 Text(
-                  'Livocal Locked',
+                  _lockT(context, 'appLockedTitle'),
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
@@ -382,8 +397,8 @@ class AppAuthGuardState extends State<AppAuthGuard>
                 const SizedBox(height: 6),
                 Text(
                   _twoStepEnabled
-                      ? 'Enter your 6-digit Two-Step PIN'
-                      : 'Authenticate with fingerprint or biometrics',
+                      ? _lockT(context, 'enterPinPrompt')
+                      : _lockT(context, 'biometricPrompt'),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13,
@@ -459,7 +474,7 @@ class AppAuthGuardState extends State<AppAuthGuard>
 
                   const SizedBox(height: 8),
 
-                  // Bank-Grade Custom Numeric Keypad (4 rows)
+                  // Custom numeric keypad (4 rows)
                   SizedBox(
                     width: 270,
                     child: Column(
@@ -584,7 +599,10 @@ class AppAuthGuardState extends State<AppAuthGuard>
                           ? null
                           : () => _verifyPin(_enteredPin),
                       child: Text(
-                        _lockoutSeconds > 0 ? 'Locked (${_lockoutSeconds}s)' : 'Unlock',
+                        _lockoutSeconds > 0
+                            ? _lockT(context, 'lockedSeconds',
+                                args: {'seconds': '$_lockoutSeconds'})
+                            : _lockT(context, 'unlock'),
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -626,7 +644,7 @@ class AppAuthGuardState extends State<AppAuthGuard>
                           userId: userId,
                         );
                       },
-                      child: const Text('Forgot PIN? Sign out'),
+                      child: Text(_lockT(context, 'forgotPinSignOut')),
                     ),
                   ),
                 ],
@@ -644,9 +662,9 @@ class AppAuthGuardState extends State<AppAuthGuard>
                     ),
                     onPressed: _authenticate,
                     icon: const Icon(Icons.fingerprint_rounded),
-                    label: const Text(
-                      'Unlock with Biometrics',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    label: Text(
+                      _lockT(context, 'unlockWithBiometrics'),
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],

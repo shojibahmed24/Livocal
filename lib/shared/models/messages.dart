@@ -21,6 +21,7 @@ class StoredMessage {
 
   @Index()
   DateTime timestamp;
+  DateTime? expiresAt;
   EmbeddedAttachment? attachment;
   EmbeddedReplyTo? replyTo;
 
@@ -35,6 +36,7 @@ class StoredMessage {
     required this.receiverId,
     required this.timestamp,
     required this.status,
+    this.expiresAt,
     this.attachment,
     this.replyTo,
   });
