@@ -535,12 +535,12 @@ class CallController extends StateNotifier<CallControllerState> {
         },
       );
       FlutterCallkitIncoming.activeCalls().then((calls) {
-        if (calls is List && calls.isNotEmpty) {
+        if (calls.isNotEmpty) {
           final activeCall = calls.first;
-          final callId = activeCall['id'] as String?;
-          final isAccepted = activeCall['isAccepted'] == true;
+          final callId = activeCall.id;
+          final isAccepted = activeCall.isAccepted;
           // Guard: Only connect if user explicitly tapped the native green Accept button on CallKit notification
-          if (isAccepted && callId != null && callId.isNotEmpty) {
+          if (isAccepted && callId.isNotEmpty) {
             debugPrint(
                 '[CallController] Resuming accepted CallKit call $callId on app launch');
             if (callId.startsWith('room_')) {

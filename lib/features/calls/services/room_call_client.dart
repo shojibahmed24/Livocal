@@ -8,7 +8,6 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 
-import 'package:livocal/features/calls/services/call_audio_pipeline.dart';
 import 'package:livocal/shared/constants/app_config.dart';
 
 enum RoomCallStatus { connecting, waiting, connected, ended, failed }
@@ -28,6 +27,7 @@ class RoomCallClient {
   bool _muted = false;
   bool _speakerOn = true;
   final List<RTCIceCandidate> _pendingCandidates = [];
+  Future<void> _signalQueue = Future<void>.value();
 
   Stream<RoomCallStatus> get statusStream => _statusController.stream;
   RoomCallStatus get status => _status;
@@ -36,11 +36,16 @@ class RoomCallClient {
 
   Future<void> start({required String hostToken}) async {
     _closed = false;
+    _signalQueue = Future<void>.value();
+    _pendingCandidates.clear();
     _setStatus(RoomCallStatus.connecting);
     try {
-      final audioPipeline = CallAudioPipeline();
-      await audioPipeline.configureVoiceSession(defaultToSpeaker: true);
-      Helper.setSpeakerphoneOn(true);
+      await _configureVoiceSession();
+      try {
+        Helper.setSpeakerphoneOn(true);
+      } catch (e) {
+        debugPrint('[RoomCallClient] speaker setup failed: $e');
+      }
 
       final mic = await Permission.microphone.request();
       if (!mic.isGranted) {
@@ -52,8 +57,7 @@ class RoomCallClient {
           'echoCancellation': true,
           'noiseSuppression': true,
           'autoGainControl': true,
-          'sampleRate': 48000,
-          'channelCount': 1,
+          'highpassFilter': true,
         },
         'video': false,
       });
@@ -95,6 +99,35 @@ class RoomCallClient {
     }
   }
 
+  Future<void> _configureVoiceSession() async {
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(
+        AudioSessionConfiguration(
+          avAudioSessionCategory: AVAudioSessionCategory.playAndRecord,
+          avAudioSessionCategoryOptions:
+              AVAudioSessionCategoryOptions.allowBluetooth |
+                  AVAudioSessionCategoryOptions.defaultToSpeaker,
+          avAudioSessionMode: AVAudioSessionMode.voiceChat,
+          avAudioSessionRouteSharingPolicy:
+              AVAudioSessionRouteSharingPolicy.defaultPolicy,
+          avAudioSessionSetActiveOptions: AVAudioSessionSetActiveOptions.none,
+          androidAudioAttributes: const AndroidAudioAttributes(
+            contentType: AndroidAudioContentType.speech,
+            flags: AndroidAudioFlags.none,
+            usage: AndroidAudioUsage.voiceCommunication,
+          ),
+          androidAudioFocusGainType: AndroidAudioFocusGainType.gain,
+          androidWillPauseWhenDucked: false,
+        ),
+      );
+      await session.setActive(true);
+    } catch (e) {
+      // Audio-session setup is best-effort; WebRTC owns the actual call audio.
+      debugPrint('[RoomCallClient] audio session setup failed: $e');
+    }
+  }
+
   Future<Map<String, dynamic>> _iceConfiguration() async {
     try {
       final response = await http
@@ -131,7 +164,15 @@ class RoomCallClient {
     _setStatus(RoomCallStatus.waiting);
 
     socket.listen(
-      (data) => _handleMessage(data),
+      (data) {
+        _signalQueue = _signalQueue.then((_) async {
+          try {
+            await _handleMessage(data);
+          } catch (e, st) {
+            debugPrint('[RoomCallClient] signal handling error: $e\n$st');
+          }
+        });
+      },
       onDone: () {
         if (!_closed) _setStatus(RoomCallStatus.ended);
       },
@@ -190,11 +231,15 @@ class RoomCallClient {
             candidate['sdpMid']?.toString(),
             (candidate['sdpMLineIndex'] as num?)?.toInt(),
           );
-          final remote = await pc.getRemoteDescription();
-          if (remote == null) {
-            _pendingCandidates.add(rtcCandidate);
-          } else {
-            await pc.addCandidate(rtcCandidate);
+          try {
+            final remote = await pc.getRemoteDescription();
+            if (remote == null) {
+              _pendingCandidates.add(rtcCandidate);
+            } else {
+              await pc.addCandidate(rtcCandidate);
+            }
+          } catch (e) {
+            debugPrint('[RoomCallClient] ICE candidate add failed: $e');
           }
         }
         break;
@@ -259,6 +304,7 @@ class RoomCallClient {
   }
 
   Future<void> _cleanup() async {
+    _pendingCandidates.clear();
     try {
       final session = await AudioSession.instance;
       await session.setActive(false);

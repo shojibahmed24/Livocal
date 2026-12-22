@@ -12206,6 +12206,34 @@ roomWss.on('connection', async (socket, request) => {
     }
     room[role] = socket;
 
+    let closed = false;
+    const targetFor = () => (role === 'host' ? room.guest : room.host);
+
+    // Attach listeners before any await so messages sent immediately after the
+    // socket opens are queued by the server instead of being lost while room
+    // metadata or buyer links are loaded.
+    socket.on('message', (data) => {
+      const target = targetFor();
+      if (target && target.readyState === WebSocket.OPEN) {
+        target.send(data.toString());
+      }
+    });
+
+    socket.on('close', () => {
+      closed = true;
+      if (room[role] === socket) room[role] = null;
+      if (role === 'guest' && room.buyerCallId) {
+        const callId = room.buyerCallId;
+        room.buyerCallId = null;
+        endBuyerCall({ firestore: firestoreDb, callId });
+      }
+      const target = role === 'host' ? room.guest : room.host;
+      if (target && target.readyState === WebSocket.OPEN) {
+        target.send(JSON.stringify({ type: 'peer-left' }));
+      }
+      if (!room.host && !room.guest) joinRooms.delete(info.roomId);
+    });
+
     if (role === 'guest') {
       room.buyerUid = '';
       room.buyerName = '';
@@ -12216,9 +12244,7 @@ roomWss.on('connection', async (socket, request) => {
           token,
         });
         if (buyerLink?.buyerUid) {
-          room.buyerUid = buyerLink.buyerUid;
-          room.buyerName = buyerLink.buyerName || '';
-          room.buyerCallId = await startBuyerCall({
+          const buyerCallId = await startBuyerCall({
             firestore: firestoreDb,
             buyerUid: buyerLink.buyerUid,
             buyerName: buyerLink.buyerName,
@@ -12226,19 +12252,33 @@ roomWss.on('connection', async (socket, request) => {
             hostName: room.hostName,
             roomId: room.roomId,
           });
+          if (closed) {
+            if (buyerCallId) {
+              endBuyerCall({ firestore: firestoreDb, callId: buyerCallId });
+            }
+          } else {
+            room.buyerUid = buyerLink.buyerUid;
+            room.buyerName = buyerLink.buyerName || '';
+            room.buyerCallId = buyerCallId;
+          }
         }
       } catch (buyerErr) {
         console.warn('[GuestRoom] buyer call link failed:', buyerErr.message);
       }
     }
 
+    // Tell each side when the other is already present. The guest waits for
+    // host-ready before making its offer, so an offer is never sent while no
+    // host socket exists (and the host's ICE/answer cannot race the offer).
     const other = role === 'host' ? room.guest : room.host;
     if (other && other.readyState === WebSocket.OPEN) {
-      other.send(
-        JSON.stringify({
-          type: role === 'guest' ? 'peer-joined' : 'host-ready',
-        })
-      );
+      if (role === 'guest') {
+        other.send(JSON.stringify({ type: 'peer-joined' }));
+        socket.send(JSON.stringify({ type: 'host-ready' }));
+      } else {
+        other.send(JSON.stringify({ type: 'host-ready' }));
+        socket.send(JSON.stringify({ type: 'peer-joined' }));
+      }
     }
 
     // Buyer joined: ring the freelancer's phone like a normal incoming call.
@@ -12247,26 +12287,6 @@ roomWss.on('connection', async (socket, request) => {
     if (role === 'guest') {
       sendRoomIncomingCallPush(room).catch(() => {});
     }
-
-    socket.on('message', (data) => {
-      const target = role === 'host' ? room.guest : room.host;
-      if (target && target.readyState === WebSocket.OPEN) {
-        target.send(data.toString());
-      }
-    });
-
-    socket.on('close', () => {
-      if (room[role] === socket) room[role] = null;
-      if (role === 'guest' && room.buyerCallId) {
-        endBuyerCall({ firestore: firestoreDb, callId: room.buyerCallId });
-        room.buyerCallId = null;
-      }
-      const target = role === 'host' ? room.guest : room.host;
-      if (target && target.readyState === WebSocket.OPEN) {
-        target.send(JSON.stringify({ type: 'peer-left' }));
-      }
-      if (!room.host && !room.guest) joinRooms.delete(info.roomId);
-    });
   } catch (err) {
     console.error('[GuestRoom] ws error:', err.message);
     socket.close(1011, 'error');

@@ -42,41 +42,43 @@ class CallKitService {
     _callKitSubscription =
         FlutterCallkitIncoming.onEvent.listen((CallEvent? event) {
       if (event == null) return;
-      debugPrint('CallKit Event: ${event.event} - Body: ${event.body}');
+      final callId = eventCallId(event);
+      if (callId == null || callId.isEmpty) return;
+      debugPrint('CallKit Event: ${event.eventName} - id: $callId');
 
-      final callId = event.body?['id']?.toString() ?? '';
-
-      switch (event.event) {
-        case Event.actionCallAccept:
-          debugPrint('User accepted call from CallKit: $callId');
-          onCallAccepted?.call(callId);
-          break;
-        case Event.actionCallStart:
-          // Android sends this when the user taps the incoming-call
-          // notification body (not only the green Accept button).
-          debugPrint('Call started from CallKit notification: $callId');
-          onCallAccepted?.call(callId);
-          break;
-        case Event.actionCallDecline:
-          debugPrint('User declined call from CallKit: $callId');
-          onCallDeclined?.call(callId);
-          break;
-        case Event.actionCallTimeout:
-          debugPrint('Call timed out in CallKit: $callId');
-          onCallTimeout?.call(callId);
-          break;
-        case Event.actionCallEnded:
-          debugPrint('Call ended in CallKit: $callId');
-          onCallEnded?.call(callId);
-          break;
-        case Event.actionCallCallback:
-          debugPrint('Call back tapped from CallKit: $callId');
-          onCallCallback?.call(callId, event.body);
-          break;
-        default:
-          break;
+      if (event is CallEventActionCallAccept) {
+        debugPrint('User accepted call from CallKit: $callId');
+        onCallAccepted?.call(callId);
+      } else if (event is CallEventActionCallStart) {
+        // Android sends this when the user taps the incoming-call
+        // notification body (not only the green Accept button).
+        debugPrint('Call started from CallKit notification: $callId');
+        onCallAccepted?.call(callId);
+      } else if (event is CallEventActionCallDecline) {
+        debugPrint('User declined call from CallKit: $callId');
+        onCallDeclined?.call(callId);
+      } else if (event is CallEventActionCallTimeout) {
+        debugPrint('Call timed out in CallKit: $callId');
+        onCallTimeout?.call(callId);
+      } else if (event is CallEventActionCallEnded) {
+        debugPrint('Call ended in CallKit: $callId');
+        onCallEnded?.call(callId);
+      } else if (event is CallEventActionCallCallback) {
+        debugPrint('Call back tapped from CallKit: $callId');
+        onCallCallback?.call(callId, null);
       }
     });
+  }
+
+  /// Extracts the call id from the typed CallKit 3.x event model.
+  static String? eventCallId(CallEvent? event) {
+    if (event is CallEventActionCallAccept) return event.callKitParams.id;
+    if (event is CallEventActionCallStart) return event.callKitParams.id;
+    if (event is CallEventActionCallDecline) return event.callKitParams.id;
+    if (event is CallEventActionCallTimeout) return event.id;
+    if (event is CallEventActionCallEnded) return event.callKitParams.id;
+    if (event is CallEventActionCallCallback) return event.id;
+    return null;
   }
 
   /// Displays full-screen native incoming call UI (works even when phone is locked or app is in background)
@@ -147,8 +149,6 @@ class CallKitService {
       handle: callerPhone,
       type: 0, // 0: Audio Call, 1: Video Call
       duration: 30000,
-      textAccept: AppStrings.current('acceptCall'),
-      textDecline: AppStrings.current('declineCall'),
       missedCallNotification: NotificationParams(
         showNotification: false,
         isShowCallback: false,
@@ -178,6 +178,8 @@ class CallKitService {
                 : 'Livocal Incoming Calls'),
         missedCallNotificationChannelName: 'Livocal Missed Calls',
         isShowFullLockedScreen: !isMuted,
+        textAccept: AppStrings.current('acceptCall'),
+        textDecline: AppStrings.current('declineCall'),
       ),
       ios: IOSParams(
         iconName: 'AppIcon',

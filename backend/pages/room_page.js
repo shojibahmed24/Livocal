@@ -279,6 +279,7 @@ export function renderRoomPage({
   var peerName = ${JSON.stringify(peerName || '')};
   var T = ${JSON.stringify(strings)};
   var ws = null, pc = null, localStream = null, started = false;
+  var signalQueue = Promise.resolve();
   var statusEl = document.getElementById('status');
   var errEl = document.getElementById('err');
   var remoteAudio = document.getElementById('remote');
@@ -327,33 +328,23 @@ export function renderRoomPage({
       ws.onopen = function () {
         hangBtn.disabled = false;
         startBtn.style.display = 'none';
-        setStatus(T.waiting);
-        if (ROLE === 'guest') sendOffer();
-      };
-      ws.onmessage = async function (event) {
-        var msg = JSON.parse(event.data);
-        if (msg.type === 'peer-joined' && ROLE === 'host') {
-          setStatus(T.guestJoined);
-        } else if (msg.type === 'host-ready' && ROLE === 'guest') {
-          sendOffer();
-        } else if (msg.type === 'offer' && ROLE === 'host') {
-          await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-          var answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          ws.send(JSON.stringify({ type: 'answer', sdp: answer }));
-        } else if (msg.type === 'answer' && ROLE === 'guest') {
-          await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-        } else if (msg.type === 'ice' && msg.candidate) {
-          try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch (e) {}
-        } else if (msg.type === 'peer-left') {
-          setStatus(T.otherLeft);
-        } else if (msg.type === 'host-declined') {
-          fail(msg.message || T.hostUnavailable);
-          hangup();
-          setStatus(T.notAnswered);
-        } else if (msg.type === 'full') {
-          fail(T.roomFull);
+        if (ROLE === 'guest') {
+          // The host may not be online yet. Show ringing now and wait for
+          // host-ready before creating/sending the offer so it is never lost.
+          setStatus(T.ringing);
+        } else {
+          setStatus(T.waiting);
         }
+      };
+      ws.onmessage = function (event) {
+        // Serialize signaling messages: the answer must be applied before the
+        // host's trickled ICE candidates, otherwise addIceCandidate throws and
+        // drops them (which made calls connect then immediately fail).
+        signalQueue = signalQueue
+          .then(function () { return handleSignal(JSON.parse(event.data)); })
+          .catch(function (err) {
+            fail(String(err && err.message ? err.message : err));
+          });
       };
       ws.onclose = function () {
         started = false;
@@ -365,6 +356,32 @@ export function renderRoomPage({
       setStatus(T.failed);
       started = false;
       showStartButton();
+    }
+  }
+
+  async function handleSignal(msg) {
+    if (!pc) return;
+    if (msg.type === 'peer-joined' && ROLE === 'host') {
+      setStatus(T.guestJoined);
+    } else if (msg.type === 'host-ready' && ROLE === 'guest') {
+      await sendOffer();
+    } else if (msg.type === 'offer' && ROLE === 'host') {
+      await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+      var answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      ws.send(JSON.stringify({ type: 'answer', sdp: answer }));
+    } else if (msg.type === 'answer' && ROLE === 'guest') {
+      await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+    } else if (msg.type === 'ice' && msg.candidate) {
+      await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+    } else if (msg.type === 'peer-left') {
+      setStatus(T.otherLeft);
+    } else if (msg.type === 'host-declined') {
+      fail(msg.message || T.hostUnavailable);
+      hangup();
+      setStatus(T.notAnswered);
+    } else if (msg.type === 'full') {
+      fail(T.roomFull);
     }
   }
 
