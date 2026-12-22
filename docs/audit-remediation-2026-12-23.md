@@ -11,7 +11,7 @@ Branch: `fix/full-audit-remediation` (not pushed, not merged, not deployed).
 | Auth/data/media | C1/A1, H2–H10, R1–R24, B11–B21/B24/B28 | `e6ce027`, `d4de48b`, `1788705` |
 | Flutter P0 | H11–H17/A2–A8 | `88a4fa4` |
 | Flutter P1/P2 | A10–A25, call races/CallKit, QR, WebView, cache, FCM, localization | `c8efa86`, `9667a0d` |
-| Supply chain/release | S1–S3, S6, S8, S11–S16, MPL notice, action SHA pins, full audit clean | `a80aa70`, follow-up residual commit |
+| Supply chain/release | S1–S3, S6, S8, S11–S16, MPL notice, action SHA pins, full audit clean | `a80aa70`, `6ddeea8` |
 
 Key changes include CSP/nonce enforcement and externalized JS, server-owned
 media deletion checks, transactional free-trial device/phone binding, strict
