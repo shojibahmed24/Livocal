@@ -13,6 +13,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(
+  new URL('../pages/legal_docs.js', import.meta.url),
+  'utf8'
+);
+const serverSource = fs.readFileSync(
   new URL('../server.js', import.meta.url),
   'utf8'
 );
@@ -105,7 +109,12 @@ assert.match(
 assert.doesNotMatch(
   source,
   /Azure|AZURE_|Microsoft Azure Speech/,
-  'privacy policy and server copy must not mention Azure'
+  'privacy policy copy must not mention Azure'
+);
+assert.doesNotMatch(
+  serverSource,
+  /Azure|AZURE_|Microsoft Azure Speech/,
+  'server copy must not mention Azure'
 );
 
 console.log(

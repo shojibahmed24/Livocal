@@ -62,10 +62,15 @@ assert.ok(adminJs.includes('if (/^[=+\\-@\\t\\r]/.test(s)) s = "\'" + s;'), 'adm
 
 const waitlistRoute = server.slice(
   server.indexOf("app.get('/admin/waitlist'"),
-  server.indexOf("app.get('/admin/waitlist'") + 2600
+  server.indexOf("app.get('/admin/waitlist'") + 600
 );
-assert.doesNotMatch(waitlistRoute, /<script>/, 'admin waitlist has no inline script under strict CSP');
-assert.ok(waitlistRoute.includes('/admin/waitlist.js'), 'admin waitlist loads external script');
+assert.ok(
+  waitlistRoute.includes('renderAdminWaitlistPage()'),
+  'admin waitlist route renders externalized page module'
+);
+const waitlistPage = read('../pages/admin_waitlist.js');
+assert.doesNotMatch(waitlistPage, /<script>/, 'admin waitlist has no inline script under strict CSP');
+assert.ok(waitlistPage.includes('/admin/waitlist.js'), 'admin waitlist loads external script');
 assert.ok(fs.existsSync(new URL('../public/admin/waitlist.js', import.meta.url)));
 const waitlistJs = read('../public/admin/waitlist.js');
 assert.ok(waitlistJs.includes('if (/^[=+\\-@\\t\\r]/.test(s)) s = "\'" + s;'), 'waitlist CSV neutralises formulas');
@@ -94,7 +99,8 @@ assert.ok(buyerPages.includes('/buyer-assets/buyer.js'));
 assert.ok(fs.existsSync(new URL('../public/buyer/buyer.js', import.meta.url)));
 
 assert.doesNotMatch(server, /onclick="setLang/, 'privacy language toggle is externalized');
-assert.ok(server.includes('/site/legal.js'), 'privacy page loads external language script');
+const legalDocs = read('../pages/legal_docs.js');
+assert.ok(legalDocs.includes('/site/legal.js'), 'privacy page loads external language script');
 assert.ok(!server.includes('function setLang(lang) {'), 'privacy inline lang script removed');
 
 const profile = read('../pages/profile_page.js');

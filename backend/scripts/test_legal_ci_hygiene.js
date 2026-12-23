@@ -4,15 +4,19 @@ import fs from 'node:fs';
 
 const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
 const buyer = fs.readFileSync(new URL('../pages/buyer_pages.js', import.meta.url), 'utf8');
+const legalDocs = fs.readFileSync(
+  new URL('../pages/legal_docs.js', import.meta.url),
+  'utf8'
+);
 
 // Terms/privacy honesty (W11) and hashed contact matching disclosure.
-assert.ok(server.includes('Purchased minutes can be transferred to other Livocal users'));
-assert.ok(!server.includes('Minutes are non-transferable and expire as shown at purchase'));
+assert.ok(legalDocs.includes('Purchased minutes can be transferred to other Livocal users'));
+assert.ok(!legalDocs.includes('Minutes are non-transferable and expire as shown at purchase'));
 assert.ok(server.includes("import { csvCell } from './services/admin/csv.js';"));
 assert.ok(!server.includes('function csvCell(value)'));
-assert.ok(server.includes('hashed with SHA-256 on your device before matching'));
-assert.ok(!server.includes('Data Protection Officer'));
-assert.ok(server.includes('governed by the laws of Bangladesh'));
+assert.ok(legalDocs.includes('hashed with SHA-256 on your device before matching'));
+assert.ok(!legalDocs.includes('Data Protection Officer'));
+assert.ok(legalDocs.includes('governed by the laws of Bangladesh'));
 assert.ok(server.includes('/.well-known/apple-app-site-association'));
 assert.ok(server.includes("const join = verifyJoinToken(String(req.query.token || ''));"));
 
