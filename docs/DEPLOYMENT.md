@@ -99,6 +99,10 @@ Deploying rules is required for:
 
 ## 3. App build
 
+Toolchain: Flutter 3.47.7, Dart 3.13+, AGP 9.2.1, Gradle 9.4.1, Kotlin 2.4.0,
+compileSdk 37, Java 17 for Gradle builds. Backend Firebase emulators use JDK 25
+(see README prerequisites).
+
 Normal build:
 
 ```bash

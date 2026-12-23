@@ -180,10 +180,12 @@ User-to-user P2P payments are a separate flow and must stay clearly non-purchasa
 
 ## 8. iOS decision (owner)
 
-Current iOS state: deployment target 11.0, no PushKit/CallKit native setup, no
+Current iOS state: deployment target 13.0, no PushKit/CallKit native setup, no
 macOS CI. `ios/Podfile` no longer pins old git tags (PhoneNumberKit/Firebase);
 `ios/Podfile.lock` was removed and must be regenerated with `pod install` on a
-Mac before an iOS build.
+Mac before an iOS build. Android now builds with AGP 9.2.1 / Gradle 9.4.1 /
+Kotlin 2.4.0 / compileSdk 37; a few plugins still trigger Flutter's future
+built-in-Kotlin migration warning.
 Either:
 
 - **Android first:** remove iOS release claims, keep the folder for later; or

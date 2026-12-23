@@ -12,6 +12,7 @@ Branch: `fix/full-audit-remediation` (not pushed, not merged, not deployed).
 | Flutter P0 | H11–H17/A2–A8 | `88a4fa4` |
 | Flutter P1/P2 | A10–A25, call races/CallKit, QR, WebView, cache, FCM, localization | `c8efa86`, `9667a0d` |
 | Supply chain/release | S1–S3, S6, S8, S11–S16, MPL notice, action SHA pins, full audit clean | `a80aa70`, `6ddeea8` |
+| Dependencies/toolchain | S7, S13 direct upgrades; Android SDK/Gradle/AGP/Kotlin; API migrations | `2584618` |
 
 Key changes include CSP/nonce enforcement and externalized JS, server-owned
 media deletion checks, transactional free-trial device/phone binding, strict
@@ -29,12 +30,17 @@ the current relay.
 - Emulator: Firestore rules, Storage rules (`test_storage_rules_emulator.js`),
   call-end, and HTTP billing suites pass against the local emulator on JDK 25
   (alternate ports used where the default port was occupied).
-- Flutter: `flutter analyze --no-fatal-infos` reports no errors/warnings (only
-  existing info lints), `flutter test` passes 326 tests (1 skipped).
-- Android: `flutter build apk --debug` succeeds (`0.2.1+45`, 2026-12-23); merged
-  manifest has no `AD_ID`/`ACCESS_ADSERVICES_*` permissions.
-- Debug APK copied for device testing to
-  `C:\Users\rajsh\Desktop\Livocal-APKs\Livocal-v45-debug-2026-12-23.apk`.
+- Flutter: all direct packages upgraded to current majors (Firebase 5/7/14/17,
+  flutter_webrtc 1.8, Riverpod 3.5, file_picker 13, flutter_contacts 2.6,
+  emoji_picker_flutter 5, share_plus 13, open_filex 5); `flutter analyze
+  --no-fatal-infos` reports no errors/warnings, `flutter test` passes 326 tests
+  (1 skipped).
+- Android: `flutter build apk --debug` succeeds with AGP 9.2.1 / Gradle 9.4.1 /
+  Kotlin 2.4.0 / compileSdk 37 (`0.2.1+45`, 2026-12-23); merged manifest has no
+  `AD_ID`/`ACCESS_ADSERVICES_*` permissions and no dependency-check suppression.
+- Debug APKs copied for device testing:
+  `C:\Users\rajsh\Desktop\Livocal-APKs\Livocal-v45-debug-2026-12-23.apk` and
+  `C:\Users\rajsh\Desktop\Livocal-APKs\Livocal-deps-debug-2026-12-23.apk`.
 
 ## Still owner/live-verification work (not claimable as done)
 
@@ -49,8 +55,12 @@ the current relay.
   browser call, background ring/CallKit, and logcat).
 - GitHub governance: protect `main`, require reviews/checks, and resolve the
   remaining Dependabot PRs (workflow action refs are now pinned by commit SHA).
-- Dependency migration: major Flutter/Firebase/WebRTC upgrades and iOS/macOS
-  validation are intentionally staged separately from this security pass
-  (`phone_number` was removed; `ios/Podfile.lock` must be regenerated on macOS
-  with `pod install`). Certificate pin renewal before `2027-03-31` remains on
-  the release calendar.
+- Remaining code hardening: Dart `PinnedTls` still anchors to bundled trusted
+  CA pins rather than SPKI pins; native pin renewal before `2027-03-31` remains
+  on the release calendar. P3 monolith refactor/localization-file split and
+  broader accessibility/copy cleanup remain maintainability work.
+- iOS validation still needs macOS: deployment target is now 13.0, `Podfile`
+  uses no old git-tag pins, and `Podfile.lock` was removed (run `pod install` on
+  a Mac). Some Android plugins still emit Flutter's future built-in-Kotlin
+  warning, and a few transitive/dev packages remain behind current constraints
+  (see `flutter pub outdated`).
