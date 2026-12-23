@@ -150,7 +150,12 @@ const day = new Date(now).toISOString().slice(0, 10);
 
 // Static guardrails for the backend reliability batch.
 const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
-assert.ok(server.includes('FORBIDDEN_INPUT_KEYS'), 'prototype-key input guard exists');
+const inputGuard = fs.readFileSync(
+  new URL('../services/http/input_guard.js', import.meta.url),
+  'utf8'
+);
+assert.ok(inputGuard.includes('FORBIDDEN_INPUT_KEYS'), 'prototype-key input guard exists');
+assert.ok(server.includes('hasForbiddenInputKey'), 'server uses prototype-key input guard');
 assert.ok(server.includes('payload_too_large'), 'oversized bodies map to 4xx');
 assert.ok(server.includes('invalid_json'), 'malformed JSON maps to 4xx');
 assert.ok(server.includes('requireFreshAuth'), 'fresh-auth middleware exists');

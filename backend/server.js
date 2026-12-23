@@ -275,6 +275,14 @@ import { renderMessageLinkPage } from './pages/message_link_page.js';
 import { renderAddContactPage } from './pages/add_contact_page.js';
 import { renderInvoicePage } from './pages/invoice_page.js';
 import { renderProposalPage } from './pages/proposal_page.js';
+import { hasForbiddenInputKey } from './services/http/input_guard.js';
+import {
+  buyerRescheduleErrorKey,
+  dateIso,
+  dateValue,
+  maskAdminPhone,
+} from './services/buyer/formatting.js';
+import { paidOpenRouterModel } from './services/ai/models.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -372,15 +380,6 @@ const TEXT_MODEL =
 
 // Proposal writing: OpenRouter when configured, else Gemini.
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY?.trim() || '';
-// Paid DeepSeek is the only proposal/summary model allowed in production.
-// A free OpenRouter endpoint must never process client text: free tiers can be
-// rate-limited and may use submitted content for model improvement.
-const PAID_AI_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
-function paidOpenRouterModel(value) {
-  const model = String(value || '').trim();
-  if (!model || /:free$/i.test(model)) return PAID_AI_MODEL;
-  return model;
-}
 const OPENROUTER_MODEL = paidOpenRouterModel(process.env.OPENROUTER_MODEL);
 const SUMMARY_MODEL = paidOpenRouterModel(
   process.env.OPENROUTER_SUMMARY_MODEL
@@ -1485,21 +1484,6 @@ app.use(cors({
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false, limit: '64kb' }));
 
-// Reject prototype-pollution style keys and malformed parser input before any
-// route can walk request data. JSON `__proto__`, `constructor` and `prototype`
-// keys are only ever sent by hostile clients, never by the app.
-const FORBIDDEN_INPUT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-function hasForbiddenInputKey(value, depth = 0) {
-  if (!value || typeof value !== 'object' || depth > 12) return false;
-  if (Array.isArray(value)) {
-    return value.some((item) => hasForbiddenInputKey(item, depth + 1));
-  }
-  for (const key of Object.keys(value)) {
-    if (FORBIDDEN_INPUT_KEYS.has(key)) return true;
-    if (hasForbiddenInputKey(value[key], depth + 1)) return true;
-  }
-  return false;
-}
 app.use((req, res, next) => {
   if (
     hasForbiddenInputKey(req.body) ||
@@ -4237,23 +4221,6 @@ function resolveBuyerLanguage(req, res, profile = null) {
   return 'en';
 }
 
-function dateValue(value) {
-  if (!value) return 0;
-  if (typeof value.toMillis === 'function') return value.toMillis();
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function dateIso(value) {
-  const ms = dateValue(value);
-  return ms ? new Date(ms).toISOString() : '';
-}
-
-function maskAdminPhone(value) {
-  const text = String(value || '').trim();
-  return text ? `••••${text.slice(-4)}` : '';
-}
-
 async function emailRechargeReceipt({
   uid,
   minutes,
@@ -4929,20 +4896,6 @@ app.post('/buyer/bookings/:id/cancel', requireBuyerPage, buyerWriteLimiter, asyn
     return res.status(500).send('error');
   }
 });
-
-function buyerRescheduleErrorKey(reason) {
-  return (
-    {
-      invalid_time: 'rescheduleInvalidTime',
-      too_soon: 'rescheduleTooSoon',
-      slot_taken: 'slotTaken',
-      cancelled: 'bookingCancelledTitle',
-      pending: 'rescheduleAlreadyPending',
-      past: 'reschedulePast',
-      duration: 'rescheduleInvalidTime',
-    }[reason] || 'rescheduleInvalidTime'
-  );
-}
 
 app.post(
   '/buyer/bookings/:id/reschedule',
