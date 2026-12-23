@@ -4,9 +4,11 @@ import fs from 'node:fs';
 const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
 const server = read('../server.js');
 
-assert.match(server, /function setAdminCsp\(res\)/);
-assert.match(server, /function setBuyerCsp\(res\)/);
-assert.match(server, /function setPublicCsp\(res\)/);
+const csp = read('../services/http/csp.js');
+assert.match(csp, /function setAdminCsp\(res\)/);
+assert.match(csp, /function setBuyerCsp\(res\)/);
+assert.match(csp, /function setPublicCsp\(res\)/);
+assert.match(server, /from '\.\/services\/http\/csp\.js'/);
 assert.match(
   server,
   /req\.path === '\/admin'[\s\S]{0,160}setAdminCsp\(res\)/,

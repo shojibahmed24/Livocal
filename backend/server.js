@@ -228,6 +228,7 @@ import { deployStorageRules } from './services/deploy_storage_rules.js';
 import { attachWsUpgradeRouter } from './services/ws_upgrade_router.js';
 import { requestClientIp } from './services/http/client_ip.js';
 import { jsonSafe } from './services/http/json_safe.js';
+import { setPublicCsp, setAdminCsp, setBuyerCsp, setNonceCsp } from './services/http/csp.js';
 import {
   validateBinancePayId,
   validateBscAddress,
@@ -1210,86 +1211,6 @@ function publicOrigin(req) {
   const configured = String(process.env.PUBLIC_ORIGIN || '').trim();
   if (configured) return configured.replace(/\/+$/, '');
   return CANONICAL_ORIGIN;
-}
-
-/** CSP for server-rendered pages that have no inline JavaScript. Pages with
- * inline handlers/scripts are intentionally excluded until they are migrated
- * to external files with nonces.
- */
-function setPublicCsp(res) {
-  res.setHeader(
-    'Content-Security-Policy',
-    [
-      "default-src 'self'",
-      "img-src 'self' data: https:",
-      "style-src 'self' 'unsafe-inline'",
-      "script-src 'self'",
-      "font-src 'self' data:",
-      "connect-src 'self'",
-      "object-src 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-      "frame-ancestors 'self'",
-    ].join('; ')
-  );
-}
-
-/** Strict CSP for /admin (JS externalized, no third-party fonts). */
-function setAdminCsp(res) {
-  res.setHeader(
-    'Content-Security-Policy',
-    [
-      "default-src 'self'",
-      "img-src 'self' data: https:",
-      "style-src 'self' 'unsafe-inline'",
-      "script-src 'self'",
-      "font-src 'self' data:",
-      "connect-src 'self'",
-      "object-src 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-      "frame-ancestors 'none'",
-    ].join('; ')
-  );
-}
-
-/** Strict CSP for buyer portal pages (JS externalized). */
-function setBuyerCsp(res) {
-  res.setHeader(
-    'Content-Security-Policy',
-    [
-      "default-src 'self'",
-      "img-src 'self' data: https:",
-      "style-src 'self'",
-      "script-src 'self'",
-      "font-src 'self' data:",
-      "connect-src 'self'",
-      "object-src 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-      "frame-ancestors 'self'",
-    ].join('; ')
-  );
-}
-
-/** CSP for pages that still carry one inline <script> block (nonce-based). */
-function setNonceCsp(res) {
-  const nonce = res.locals.cspNonce || '';
-  res.setHeader(
-    'Content-Security-Policy',
-    [
-      "default-src 'self'",
-      "img-src 'self' data: https:",
-      "style-src 'self' 'unsafe-inline'",
-      `script-src 'self' 'nonce-${nonce}'`,
-      "font-src 'self' data:",
-      "connect-src 'self' ws: wss:",
-      "object-src 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-      "frame-ancestors 'self'",
-    ].join('; ')
-  );
 }
 
 app.use((req, res, next) => {
