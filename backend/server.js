@@ -72,6 +72,7 @@ import {
 import { createMediaCleanupJobs } from './services/media_cleanup_jobs.js';
 import { createPushService } from './services/notifications/push.js';
 import { createSupabaseBucketHealth } from './services/health/supabase_bucket.js';
+import { createMeteredIceService } from './services/turn/metered_ice.js';
 import { resolveAdminUserUid } from './services/admin/resolve_user.js';
 import {
   ADMIN_LOGIN_WINDOW_MS,
@@ -555,28 +556,9 @@ const INLINE_MEDIA_EXTENSIONS = new Set([
 // servers per request instead of shipping static credentials to every client.
 // Falls back to the static TURN_URL/TURN_SECRET setup when absent.
 const METERED_API_KEY = process.env.METERED_API_KEY?.trim() || '';
-const METERED_DOMAIN = (process.env.METERED_DOMAIN?.trim() || 'livocal.metered.live')
-    .replace(/^https?:\/\//, '')
-    .replace(/\/$/, '');
-let meteredIceCache = { at: 0, servers: null };
-
-async function fetchMeteredIceServers() {
-  const now = Date.now();
-  if (meteredIceCache.servers && now - meteredIceCache.at < 10 * 60 * 1000) {
-    return meteredIceCache.servers;
-  }
-  const res = await fetch(
-    `https://${METERED_DOMAIN}/api/v1/turn/credentials?apiKey=${encodeURIComponent(METERED_API_KEY)}`,
-    { signal: AbortSignal.timeout(6000) }
-  );
-  if (!res.ok) throw new Error(`Metered HTTP ${res.status}`);
-  const list = await res.json();
-  if (!Array.isArray(list) || list.length === 0) {
-    throw new Error('Metered returned no TURN servers');
-  }
-  meteredIceCache = { at: now, servers: list };
-  return list;
-}
+const { fetchMeteredIceServers } = createMeteredIceService({
+  apiKey: METERED_API_KEY,
+});
 
 // Concurrent WebSocket session tracking per user UID & per IP (Rate Limiting)
 const activeUserSessions = new Map();
