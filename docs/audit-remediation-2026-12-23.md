@@ -77,9 +77,11 @@ the current relay.
   direct unit coverage, and AI summary/proposal parsing/fallback helpers moved
   to `services/ai/parsing.js` with unit tests, and public privacy/terms/admin
   waitlist page templates moved to `pages/legal_docs.js` and
-  `pages/admin_waitlist.js`. Full ARB/intl migration and the rest of the
-  `server.js` route split remain staged for further dedicated steps with full
-  regression validation.
+  `pages/admin_waitlist.js`, and share/deep-link pages (`/m`, `/add`, invoice,
+  proposal) moved to `pages/message_link_page.js`, `add_contact_page.js`,
+  `invoice_page.js`, `proposal_page.js`. Full ARB/intl migration and the rest of
+  the `server.js` route split remain staged for further dedicated steps with
+  full regression validation.
 - iOS validation still needs macOS: deployment target is now 13.0, `Podfile`
   uses no old git-tag pins, and `Podfile.lock` was removed (run `pod install` on
   a Mac). Some Android plugins still emit Flutter's future built-in-Kotlin

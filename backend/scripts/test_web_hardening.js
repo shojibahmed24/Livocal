@@ -54,20 +54,26 @@ const bookRoute = serverSource.slice(bookRouteStart, bookRouteEnd);
 assert.match(bookRoute, /setNonceCsp\(res\)/, '/book/:slug sets nonce CSP');
 assert.match(bookRoute, /nonce:\s*res\.locals\.cspNonce/, '/book/:slug passes CSP nonce');
 
-for (const [label, startMarker, endMarker] of [
-  ['invoice', "app.get('/i/:token'", '// Public proposal view'],
-  ['proposal', "app.get('/pr/:token'", '// Daily booking digest'],
+for (const [label, startMarker, endMarker, pageFile] of [
+  ['invoice', "app.get('/i/:token'", '// Public proposal view', '../pages/invoice_page.js'],
+  ['proposal', "app.get('/pr/:token'", '// Daily booking digest', '../pages/proposal_page.js'],
 ]) {
   const start = serverSource.indexOf(startMarker);
   const end = serverSource.indexOf(endMarker, start + 1);
   assert.ok(start > 0 && end > start, `${label} route found`);
   const route = serverSource.slice(start, end);
+  const pageSource = fs.readFileSync(new URL(pageFile, import.meta.url), 'utf8');
   assert.ok(
-    !route.includes('onclick="window.print()"'),
+    !route.includes('onclick="window.print()"') &&
+      !pageSource.includes('onclick="window.print()"'),
     `${label} has no CSP-blocked inline onclick print handler`
   );
   assert.match(route, /setNonceCsp\(res\)/, `${label} uses nonce CSP for its print script`);
-  assert.match(route, /<script nonce="\$\{esc\(nonce\)\}">/, `${label} print script carries nonce`);
+  assert.match(
+    pageSource,
+    /<script nonce="\$\{esc\(nonce\)\}">/,
+    `${label} print script carries nonce`
+  );
   assert.match(
     route,
     /Cache-Control',\s*'private, no-store'/,

@@ -271,6 +271,10 @@ import {
 } from './services/ai/parsing.js';
 import { renderPrivacyPage, renderTermsPage } from './pages/legal_docs.js';
 import { renderAdminWaitlistPage } from './pages/admin_waitlist.js';
+import { renderMessageLinkPage } from './pages/message_link_page.js';
+import { renderAddContactPage } from './pages/add_contact_page.js';
+import { renderInvoicePage } from './pages/invoice_page.js';
+import { renderProposalPage } from './pages/proposal_page.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2899,28 +2903,7 @@ app.get('/m/:slug', async (req, res) => {
     const slug = esc(host.slug);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
-    return res.send(`<!DOCTYPE html>
-<html lang="en"><head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Message ${name} — Livocal</title>
-<style>
-  body{margin:0;background:#04070d;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:20px}
-  .card{max-width:420px;width:100%;background:#0c1424;border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:24px;text-align:center}
-  h1{font-size:20px;margin:0 0 8px} p{color:#8b98ad;font-size:13px;line-height:1.6}
-  .btn{display:block;margin-top:14px;padding:13px;border-radius:12px;text-decoration:none;font-weight:800;font-size:13.5px}
-  .primary{background:#34d399;color:#04120c} .ghost{border:1px solid rgba(255,255,255,.15);color:#f1f5f9}
-</style></head><body>
-<div class="card">
-  <h1>Message ${name}</h1>
-  <p>Opening Livocal… If nothing happens, install/open the Livocal app.</p>
-  <a class="btn primary" href="livocal://chat/${slug}">Open in Livocal</a>
-  <a class="btn ghost" href="/u/${slug}">View profile</a>
-  <a class="btn ghost" href="/book/${slug}">Book a call instead</a>
-</div>
-<script nonce="${esc(nonce)}">
-  setTimeout(function(){ location.href = 'livocal://chat/${slug}'; }, 150);
-</script>
-</body></html>`);
+    return res.send(renderMessageLinkPage({ name, slug, esc, nonce }));
   } catch (err) {
     console.error('[Message] page error:', err.message);
     return res.status(500).send('error');
@@ -3636,28 +3619,7 @@ app.get('/add/:contact', (req, res) => {
   setPublicCsp(res);
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Cache-Control', 'public, max-age=300');
-  res.type('html').send(`<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Open in Livocal</title>
-<style>
-  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#04070d;color:#f2f6fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Bengali',sans-serif}
-  .card{max-width:420px;margin:20px;padding:28px;border-radius:20px;background:#0b1422;border:1px solid rgba(255,255,255,.08);text-align:center}
-  h1{font-size:22px;margin:0 0 8px}
-  p{color:#8fa0b6;font-size:14px;line-height:1.5}
-  a.btn{display:inline-block;margin-top:12px;padding:13px 20px;border-radius:12px;background:#34d399;color:#04120c;font-weight:800;text-decoration:none}
-</style>
-</head>
-<body>
-<div class="card">
-  <h1>Connect on Livocal</h1>
-  <p>Open the Livocal app to start a chat with this contact.</p>
-  <a class="btn" href="livocal://chat?phone=${digits}">Open in Livocal</a>
-</div>
-</body>
-</html>`);
+  res.type('html').send(renderAddContactPage({ digits }));
 });
 
 app.get('/p/:slug', (req, res) => {
@@ -5385,88 +5347,7 @@ app.get('/i/:token', async (req, res) => {
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.send(`<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="robots" content="noindex, nofollow">
-<title>${esc(inv.number || 'Invoice')} — ${esc(inv.ownerName || 'Livocal')}</title>
-<style>
-  *{box-sizing:border-box}
-  body{margin:0;background:#eef2f7;color:#0b1220;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Bengali',sans-serif;line-height:1.55}
-  .sheet{max-width:760px;margin:24px auto;background:#fff;border-radius:14px;padding:32px;box-shadow:0 12px 40px rgba(15,40,70,.12)}
-  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
-  h1{font-size:24px;margin:0;color:#0f766e;letter-spacing:-.3px}
-  .muted{color:#64748b;font-size:12px}
-  .badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:10px;font-weight:800;text-transform:uppercase;border:1px solid #cbd5e1;background:#f8fafc}
-  .parties{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:22px 0}
-  table{width:100%;border-collapse:collapse;margin-top:8px}
-  th,td{padding:9px 8px;border-bottom:1px solid #e2e8f0;font-size:12.5px;text-align:left}
-  th{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#64748b}
-  .num{text-align:right}
-  .totals{margin-left:auto;width:260px;margin-top:14px}
-  .totals .row{display:flex;justify-content:space-between;padding:4px 0;font-size:12.5px}
-  .totals .grand{border-top:1px solid #cbd5e1;margin-top:6px;padding-top:8px;font-weight:800;font-size:15px;color:#0f766e}
-  .notes{margin-top:18px;font-size:12px;color:#475569}
-  .actions{margin-top:22px;display:flex;gap:10px}
-  .btn{padding:10px 16px;border-radius:10px;border:0;background:#0f9d76;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;text-decoration:none}
-  footer{margin-top:24px;text-align:center;color:#94a3b8;font-size:10.5px}
-  @media(max-width:600px){.sheet{margin:10px;padding:20px}.parties{grid-template-columns:1fr}.totals{width:100%}}
-  @media print{body{background:#fff}.sheet{box-shadow:none;margin:0;border-radius:0;padding:0}.actions{display:none}}
-</style>
-</head>
-<body>
-<div class="sheet">
-  <div class="top">
-    <div>
-      <h1>INVOICE</h1>
-      <div class="muted">${esc(inv.number || '')}</div>
-    </div>
-    <div style="text-align:right">
-      <span class="badge">${esc(status)}</span>
-      ${due ? `<div class="muted" style="margin-top:6px">Due ${esc(due)}</div>` : ''}
-    </div>
-  </div>
-
-  <div class="parties">
-    <div>
-      <div class="muted">From</div>
-      <strong>${esc(inv.ownerName || 'Freelancer')}</strong>
-      <div class="muted">Livocal</div>
-    </div>
-    <div>
-      <div class="muted">Bill to</div>
-      <strong>${esc(inv.clientName || 'Client')}</strong>
-    </div>
-  </div>
-
-  <table>
-    <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
-    <tbody>${items}</tbody>
-  </table>
-
-  <div class="totals">
-    <div class="row"><span>Subtotal</span><span>${money(subtotal)}</span></div>
-    ${Number(inv.taxPct) > 0 ? `<div class="row"><span>Tax ${esc(inv.taxPct)}%</span><span>${money(subtotal * Number(inv.taxPct) / 100)}</span></div>` : ''}
-    ${Number(inv.discount) > 0 ? `<div class="row"><span>Discount</span><span>- ${money(inv.discount)}</span></div>` : ''}
-    <div class="row grand"><span>Total</span><span>${money(inv.total)}</span></div>
-  </div>
-
-  ${inv.notes ? `<div class="notes"><strong>Notes:</strong> ${esc(inv.notes)}</div>` : ''}
-
-  <div class="actions">
-    <button class="btn" type="button" data-print>Print / Save PDF</button>
-  </div>
-  <footer>Powered by Livocal · live voice translation for freelancers</footer>
-</div>
-<script nonce="${esc(nonce)}">
-  document.querySelectorAll('[data-print]').forEach(function (button) {
-    button.addEventListener('click', function () { window.print(); });
-  });
-</script>
-</body>
-</html>`);
+    return res.send(renderInvoicePage({ inv, status, due, items, subtotal, money, esc, nonce }));
   } catch (err) {
     console.error('[Invoice] page error:', err.message);
     return res.status(500).send('error');
@@ -5498,53 +5379,7 @@ app.get('/pr/:token', async (req, res) => {
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.send(`<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="robots" content="noindex, nofollow">
-<title>Proposal — ${esc(p.ownerName || 'Freelancer')}</title>
-<style>
-  *{box-sizing:border-box}
-  body{margin:0;background:#eef2f7;color:#0b1220;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Bengali',sans-serif;line-height:1.6}
-  .sheet{max-width:780px;margin:24px auto;background:#fff;border-radius:14px;padding:34px;box-shadow:0 12px 40px rgba(15,40,70,.12)}
-  .top{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;border-bottom:2px solid #0f766e;padding-bottom:14px}
-  h1{font-size:22px;margin:0;color:#0f766e}
-  .muted{color:#64748b;font-size:12px}
-  h2{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#0f766e;margin:18px 0 6px}
-  p{margin:0;font-size:13px}
-  section{border-bottom:1px solid #e2e8f0;padding-bottom:12px}
-  .actions{margin:16px 0}
-  .btn{border:0;background:#0f9d76;color:#fff;border-radius:10px;padding:10px 16px;font-weight:800;font-size:12.5px;cursor:pointer}
-  footer{margin-top:20px;text-align:center;color:#94a3b8;font-size:10.5px}
-  @media(max-width:600px){.sheet{margin:10px;padding:20px}}
-  @media print{body{background:#fff}.sheet{box-shadow:none;margin:0;border-radius:0;padding:0}.actions{display:none}}
-</style>
-</head>
-<body>
-<div class="sheet">
-  <div class="actions"><button class="btn" type="button" data-print>Print / Save PDF</button></div>
-  <div class="top">
-    <div>
-      <h1>${esc(p.headline || 'Proposal')}</h1>
-      <div class="muted">Prepared for ${esc(p.clientName || 'Client')}</div>
-    </div>
-    <div class="muted" style="text-align:right">${esc(p.ownerName || 'Freelancer')}</div>
-  </div>
-  ${section('Scope', p.scope)}
-  ${section('Timeline', p.timeline)}
-  ${section('Price', p.price)}
-  ${section('Terms', p.terms)}
-  <footer>Powered by Livocal · live voice translation for freelancers</footer>
-</div>
-<script nonce="${esc(nonce)}">
-  document.querySelectorAll('[data-print]').forEach(function (button) {
-    button.addEventListener('click', function () { window.print(); });
-  });
-</script>
-</body>
-</html>`);
+    return res.send(renderProposalPage({ p, esc, section, nonce }));
   } catch (err) {
     console.error('[Proposal] page error:', err.message);
     return res.status(500).send('error');

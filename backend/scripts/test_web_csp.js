@@ -77,10 +77,19 @@ assert.ok(waitlistJs.includes('if (/^[=+\\-@\\t\\r]/.test(s)) s = "\'" + s;'), '
 
 const messageRoute = server.slice(
   server.indexOf("app.get('/m/:slug'"),
-  server.indexOf("app.get('/m/:slug'") + 3200
+  server.indexOf("app.get('/m/:slug'") + 1200
 );
 assert.ok(messageRoute.includes('setNonceCsp(res)'), 'message deep-link page sets nonce CSP');
-assert.match(messageRoute, /<script nonce="\$\{esc\(nonce\)\}">/, 'message page script is nonce-bound');
+assert.ok(
+  messageRoute.includes('renderMessageLinkPage({ name, slug, esc, nonce })'),
+  'message deep-link page renders from module'
+);
+const messagePage = read('../pages/message_link_page.js');
+assert.match(
+  messagePage,
+  /<script nonce="\$\{esc\(nonce\)\}">/,
+  'message page script is nonce-bound'
+);
 
 const adminSecurity = read('../pages/admin_security.js');
 assert.doesNotMatch(adminSecurity, /onclick=/);
