@@ -233,15 +233,15 @@ import { normalizeUsername } from './services/profiles/username.js';
 import {
   bookingWeekday,
   expandWindows,
-  fmtHm,
   hostDateString,
   hostTimeZone,
-  parseHm,
-  shortName,
-  timeZoneOffsetMs,
-  ymd,
-  zonedToUtc,
 } from './services/booking/time.js';
+import {
+  computeBookingDays,
+  loadHostBySlug,
+  loadRecentReviews,
+} from './services/booking/public.js';
+import { shouldCountProfileView } from './services/profiles/view_throttle.js';
 import {
   deletePhoneIndex,
   lookupPhoneIndexes,
@@ -2612,8 +2612,6 @@ const ProposalShareSchema = z.object({
   terms: z.string().max(2000).optional(),
 });
 
-const profileViewThrottle = new Map();
-const PROFILE_VIEW_THROTTLE_MAX = 5000;
 const profilePageLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 120,
@@ -2623,25 +2621,6 @@ const profilePageLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many requests, please try again later.' },
 });
-
-function shouldCountProfileView(ip, nowMs = Date.now()) {
-  if (!ip) return false;
-  const seen = profileViewThrottle.get(ip) || 0;
-  if (nowMs - seen <= 10 * 60 * 1000) return false;
-  profileViewThrottle.set(ip, nowMs);
-  if (profileViewThrottle.size > PROFILE_VIEW_THROTTLE_MAX) {
-    const cutoff = nowMs - 10 * 60 * 1000;
-    for (const [key, at] of profileViewThrottle) {
-      if (at <= cutoff) profileViewThrottle.delete(key);
-    }
-    while (profileViewThrottle.size > PROFILE_VIEW_THROTTLE_MAX) {
-      const oldest = profileViewThrottle.keys().next().value;
-      if (oldest === undefined) break;
-      profileViewThrottle.delete(oldest);
-    }
-  }
-  return true;
-}
 
 function shareToken() {
   return crypto.randomBytes(16).toString('hex');
@@ -2841,7 +2820,7 @@ app.get('/api/public/profile/:slug', async (req, res) => {
 app.get('/cv/:slug', profilePageLimiter, async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   try {
-    const host = await loadHostBySlug(req.params.slug);
+    const host = await loadHostBySlug(firestoreDb, req.params.slug);
     if (!host) return res.status(404).send('Not found');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=60');
@@ -2861,7 +2840,7 @@ app.get('/cv/:slug', profilePageLimiter, async (req, res) => {
 app.get('/api/public/uid/:slug', authenticateRequest, async (req, res) => {
   if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
   try {
-    const host = await loadHostBySlug(req.params.slug);
+    const host = await loadHostBySlug(firestoreDb, req.params.slug);
     if (!host) return res.status(404).json({ error: 'not_found' });
     return res.json({
       uid: host.uid,
@@ -2879,7 +2858,7 @@ app.get('/m/:slug', async (req, res) => {
   setNonceCsp(res);
   const nonce = res.locals.cspNonce || '';
   try {
-    const host = await loadHostBySlug(req.params.slug);
+    const host = await loadHostBySlug(firestoreDb, req.params.slug);
     if (!host) return res.status(404).send('Not found');
     const esc = (value) =>
       String(value == null ? '' : value)
@@ -3284,7 +3263,7 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
 app.get('/app/:slug', profilePageLimiter, async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   try {
-    const host = await loadHostBySlug(req.params.slug);
+    const host = await loadHostBySlug(firestoreDb, req.params.slug);
     if (!host) return res.status(404).send('Not found');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=120');
@@ -3432,7 +3411,7 @@ function roomLang(req) {
 app.get('/room/:slug', async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   try {
-    const host = await loadHostBySlug(req.params.slug);
+    const host = await loadHostBySlug(firestoreDb, req.params.slug);
     if (!host) return res.status(404).send('Not found');
     const room = await getOrCreateJoinRoom(
       req.params.slug,
@@ -3481,7 +3460,7 @@ app.get('/room/:slug', async (req, res) => {
 app.get('/api/room/:slug', apiLimiter, authenticateRequest, async (req, res) => {
   if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
   try {
-    const host = await loadHostBySlug(req.params.slug);
+    const host = await loadHostBySlug(firestoreDb, req.params.slug);
     if (!host) return res.status(404).json({ error: 'not_found' });
     if (host.uid !== req.user.uid) {
       return res.status(403).json({ error: 'not_room_owner' });
@@ -3548,7 +3527,7 @@ const guestCallEntryLimiter = rateLimit({
 app.get('/call/:slug', guestCallEntryLimiter, apiLimiter, async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   try {
-    const host = await loadHostBySlug(req.params.slug);
+    const host = await loadHostBySlug(firestoreDb, req.params.slug);
     if (!host) return res.status(404).send('Not found');
     const room = await getOrCreateJoinRoom(
       req.params.slug,
@@ -3642,8 +3621,8 @@ app.get('/u/:slug', profilePageLimiter, async (req, res) => {
       // Analytics must never break the page.
     }
     const [days, reviews] = await Promise.all([
-      computeBookingDays(uid).catch(() => []),
-      loadRecentReviews(uid).catch(() => []),
+      computeBookingDays(firestoreDb, uid).catch(() => []),
+      loadRecentReviews(firestoreDb, uid).catch(() => []),
     ]);
 
     let buyerProfile = null;
@@ -3691,135 +3670,13 @@ const bookingLimiter = rateLimit({
   message: { error: 'Too many booking attempts, please try again later.' },
 });
 
-async function loadHostBySlug(rawSlug) {
-  if (!firestoreDb) return null;
-  const slug = String(rawSlug || '').trim().toLowerCase();
-  if (!/^[a-z0-9-]{3,32}$/.test(slug)) return null;
-  const claim = await firestoreDb.collection('profiles_slug').doc(slug).get();
-  const uid = claim.exists ? (claim.data()?.uid || '') : '';
-  if (!uid) return null;
-  const snap = await firestoreDb.collection('profiles').doc(uid).get();
-  if (!snap.exists) return null;
-  const profile = snap.data() || {};
-  if (profile.published !== true) return null;
-  return { uid, slug, profile };
-}
-
-async function computeBookingDays(uid) {
-  const availSnap = await firestoreDb
-    .collection('users')
-    .doc(uid)
-    .collection('availability')
-    .get();
-  const availability = {};
-  availSnap.docs.forEach((doc) => {
-    availability[doc.id] = doc.data();
-  });
-
-  const bookingsSnap = await firestoreDb
-    .collection('bookings')
-    .where('hostUid', '==', uid)
-    .get();
-  const booked = bookingsSnap.docs
-    .map((doc) => doc.data())
-    .filter((row) => row.status !== 'cancelled')
-    .map((row) => ({ start: Date.parse(row.startAt), end: Date.parse(row.endAt) }))
-    .filter((row) => Number.isFinite(row.start) && Number.isFinite(row.end));
-
-  const days = [];
-  const now = new Date();
-  // Enumerate host-local calendar days, not the server's UTC days.
-  const todayParts = hostDateString(now, hostTimeZone(availability))
-    .split('-')
-    .map(Number);
-
-  for (let i = 0; i < 14; i++) {
-    const date = new Date(
-      Date.UTC(todayParts[0], todayParts[1] - 1, todayParts[2] + i)
-    );
-    const config = availability[String(bookingWeekday(date))];
-    if (!config || config.enabled !== true) continue;
-
-    const timeZone = config.timezone || 'UTC';
-    const slots = expandWindows(config, ymd(date), timeZone, 60)
-      .filter((slot) => slot.startAt.getTime() > Date.now())
-      .filter(
-        (slot) =>
-          !booked.some(
-            (row) =>
-              row.start < slot.endAt.getTime() &&
-              row.end > slot.startAt.getTime()
-          )
-      )
-      .map((slot) => ({
-        start: slot.start,
-        end: slot.end,
-        startAt: slot.startAt.toISOString(),
-        endAt: slot.endAt.toISOString(),
-      }));
-    if (slots.length > 0) {
-      days.push({
-        date: ymd(date),
-        label: date.toLocaleDateString('en-GB', {
-          day: '2-digit',
-          month: 'short',
-          weekday: 'short',
-          timeZone: 'UTC',
-        }),
-        slots: slots.map((slot) => ({
-          start: slot.start,
-          end: slot.end,
-          startAt: slot.startAt,
-          endAt: slot.endAt,
-        })),
-      });
-    }
-  }
-  return days;
-}
-
-async function loadRecentReviews(uid) {
-  const snap = await firestoreDb
-    .collection('reviews')
-    .where('targetUid', '==', uid)
-    .get();
-  const rows = snap.docs
-    .map((doc) => doc.data())
-    .filter((row) => Number(row.rating) > 0)
-    .sort((a, b) =>
-      String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
-    )
-    .slice(0, 3);
-
-  const reviews = [];
-  for (const row of rows) {
-    let name = 'Client';
-    try {
-      const userSnap = await firestoreDb
-        .collection('users')
-        .doc(String(row.raterUid))
-        .get();
-      if (userSnap.exists) {
-        name = shortName(userSnap.data()?.name || '');
-      }
-    } catch (err) {
-      // Name is optional.
-    }
-    reviews.push({
-      name,
-      rating: Number(row.rating) || 5,
-      comment: row.comment || '',
-    });
-  }
-  return reviews;
-}
 
 app.get('/api/public/availability/:slug', async (req, res) => {
   if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
   try {
-    const host = await loadHostBySlug(req.params.slug);
+    const host = await loadHostBySlug(firestoreDb, req.params.slug);
     if (!host) return res.status(404).json({ error: 'not_found' });
-    const days = await computeBookingDays(host.uid);
+    const days = await computeBookingDays(firestoreDb, host.uid);
     res.setHeader('Cache-Control', 'no-store');
     return res.json({ displayName: host.profile.displayName || '', days });
   } catch (err) {
@@ -3831,9 +3688,9 @@ app.get('/api/public/availability/:slug', async (req, res) => {
 app.get('/book/:slug', profilePageLimiter, async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   try {
-    const host = await loadHostBySlug(req.params.slug);
+    const host = await loadHostBySlug(firestoreDb, req.params.slug);
     if (!host) return res.status(404).send('Not found');
-    const days = await computeBookingDays(host.uid);
+    const days = await computeBookingDays(firestoreDb, host.uid);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     setNonceCsp(res);
@@ -3854,7 +3711,7 @@ app.get('/book/:slug', profilePageLimiter, async (req, res) => {
 app.get('/book/:slug/:bookingId.ics', async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
   try {
-    const host = await loadHostBySlug(req.params.slug);
+    const host = await loadHostBySlug(firestoreDb, req.params.slug);
     if (!host) return res.status(404).send('Not found');
     const bookingSnap = await firestoreDb
       .collection('bookings')
@@ -3884,7 +3741,7 @@ app.get('/book/:slug/:bookingId.ics', async (req, res) => {
 app.post('/api/public/book/:slug', bookingLimiter, async (req, res) => {
   if (!firestoreDb) return res.status(503).json({ error: 'unavailable' });
   try {
-    const host = await loadHostBySlug(req.params.slug);
+    const host = await loadHostBySlug(firestoreDb, req.params.slug);
     if (!host) return res.status(404).json({ error: 'not_found' });
 
     const body = req.body || {};
