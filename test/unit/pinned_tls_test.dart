@@ -4,9 +4,16 @@ import 'package:livocal/shared/services/pinned_tls.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('loads the GTS pin set from bundled assets', (tester) async {
+  testWidgets('loads the WE1 intermediate pin set from bundled assets', (
+    tester,
+  ) async {
     await PinnedTls.init();
     expect(PinnedTls.contextOrNull, isNotNull);
+    expect(PinnedTls.pinnedAnchorAsset, 'assets/certs/gts_we1.pem');
+    expect(
+      PinnedTls.gtsWe1SpkiSha256Base64,
+      'kIdp6NNEd8wsugYyyIYFsi1ylMCED3hZbSR8ZFsa/A4=',
+    );
   });
 
   test('pins only Livocal API hosts', () {

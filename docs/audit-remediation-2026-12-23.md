@@ -32,9 +32,10 @@ the current relay.
   (alternate ports used where the default port was occupied).
 - Flutter: all direct packages upgraded to current majors (Firebase 5/7/14/17,
   flutter_webrtc 1.8, Riverpod 3.5, file_picker 13, flutter_contacts 2.6,
-  emoji_picker_flutter 5, share_plus 13, open_filex 5); `flutter analyze
+  emoji_picker_flutter 5, share_plus 13, open_filex 5); `flutter pub upgrade`
+  refreshed 23 further packages within constraints; `flutter analyze
   --no-fatal-infos` reports no errors/warnings, `flutter test` passes 326 tests
-  (1 skipped).
+  (1 skipped); live pinned TLS test passes.
 - Android: `flutter build apk --debug` succeeds with AGP 9.2.1 / Gradle 9.4.1 /
   Kotlin 2.4.0 / compileSdk 37 (`0.2.1+45`, 2026-12-23); merged manifest has no
   `AD_ID`/`ACCESS_ADSERVICES_*` permissions and no dependency-check suppression.
@@ -55,12 +56,19 @@ the current relay.
   browser call, background ring/CallKit, and logcat).
 - GitHub governance: protect `main`, require reviews/checks, and resolve the
   remaining Dependabot PRs (workflow action refs are now pinned by commit SHA).
-- Remaining code hardening: Dart `PinnedTls` still anchors to bundled trusted
-  CA pins rather than SPKI pins; native pin renewal before `2027-03-31` remains
-  on the release calendar. P3 monolith refactor/localization-file split and
-  broader accessibility/copy cleanup remain maintainability work.
+- `PinnedTls` now anchors Livocal API traffic to the exact GTS WE1
+  intermediate certificate (`assets/certs/gts_we1.pem`, SPKI
+  `kIdp6NNEd8wsugYyyIYFsi1ylMCED3hZbSR8ZFsa/A4=`) instead of broad public CA
+  roots; leaf SPKI hard-pinning is intentionally not used because automatic
+  leaf renewal would lock users out. Live `package:http` test against
+  `https://livocal.app/health` passes with the pinned context.
+- Remaining maintainability work: P3 monolith/localization refactor
+  (`server.js` ~15k lines, `app_localizations.dart` ~10.9k lines, manual maps
+  vs ARB/intl) is intentionally deferred to a dedicated branch with full
+  visual/regression validation rather than risked mechanically here.
 - iOS validation still needs macOS: deployment target is now 13.0, `Podfile`
   uses no old git-tag pins, and `Podfile.lock` was removed (run `pod install` on
   a Mac). Some Android plugins still emit Flutter's future built-in-Kotlin
-  warning, and a few transitive/dev packages remain behind current constraints
-  (see `flutter pub outdated`).
+  warning (their current upstream releases apply KGP), and `build_runner` stays
+  at 2.4.13 because `isar_generator` constrains `build`/`analyzer`; see
+  `flutter pub outdated` for the remaining transitive/dev constraints.

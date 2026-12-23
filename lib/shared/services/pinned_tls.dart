@@ -5,13 +5,24 @@ import 'package:flutter/services.dart';
 
 /// Certificate pinning for Livocal API traffic.
 ///
-/// The native Android network-security-config pins the same Google Trust
-/// Services intermediate/root. Flutter's `dart:io` stack (and therefore
-/// `package:http`) ignores that config, so this override installs a
-/// host-aware TLS factory: only `livocal.app` / `www.livocal.app` use the
-/// pinned CA set, while Firebase/Cloudinary keep the platform trust store.
+/// The native Android network-security-config pins the leaf, Google Trust
+/// Services WE1 intermediate and Root R4. Flutter's `dart:io` stack (and
+/// `package:http`) ignores that config, so this override installs a host-aware
+/// TLS factory. Only `livocal.app` / `www.livocal.app` use the pinned GTS WE1
+/// intermediate certificate as their trust anchor; Firebase/Cloudinary keep
+/// the platform trust store.
+///
+/// Anchoring the exact WE1 intermediate (SPKI
+/// `kIdp6NNEd8wsugYyyIYFsi1ylMCED3hZbSR8ZFsa/A4=`) is stronger than trusting
+/// public CA roots while still surviving leaf-certificate renewals. Hard-pinning
+/// the leaf SPKI alone would lock users out as soon as the server renews its
+/// TLS certificate.
 class PinnedTls {
   PinnedTls._();
+
+  static const String pinnedAnchorAsset = 'assets/certs/gts_we1.pem';
+  static const String gtsWe1SpkiSha256Base64 =
+      'kIdp6NNEd8wsugYyyIYFsi1ylMCED3hZbSR8ZFsa/A4=';
 
   static SecurityContext? _context;
 
@@ -33,21 +44,13 @@ class PinnedTls {
 
   static Future<void> init() async {
     try {
-      final root = await rootBundle.load('assets/certs/gts_root_r4.pem');
-      final intermediate = await rootBundle.load('assets/certs/gts_we1.pem');
-      final globalSign = await rootBundle.load(
-        'assets/certs/globalsign_root_ca.pem',
-      );
+      final intermediate = await rootBundle.load(pinnedAnchorAsset);
       final context = SecurityContext(withTrustedRoots: false);
-      context.setTrustedCertificatesBytes(root.buffer.asUint8List());
       context.setTrustedCertificatesBytes(
         intermediate.buffer.asUint8List(),
       );
-      context.setTrustedCertificatesBytes(
-        globalSign.buffer.asUint8List(),
-      );
       _context = context;
-      debugPrint('[PinnedTls] loaded GTS WE1 + Root R4 pins');
+      debugPrint('[PinnedTls] loaded pinned WE1 intermediate anchor');
     } catch (e) {
       debugPrint('[PinnedTls] init failed: $e');
       _context = null;

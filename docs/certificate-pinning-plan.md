@@ -31,9 +31,15 @@ pins (normal CA trust) until a new build is shipped.
 
 Android network-security-config pinning applies to native/OkHttp traffic.
 Flutter's `dart:io` HTTP/WebSocket stack uses BoringSSL and its own trust
-store, so this config is not a complete pin for every Dart request. Treat it
-as defence-in-depth; a future Dart `HttpClient`/WebSocket wrapper can enforce
-the same pins for Dart traffic.
+store; `PinnedTls` / `PinnedHttpOverrides` therefore anchors Livocal API hosts
+(`livocal.app`, `www.livocal.app`) to the exact **GTS WE1 intermediate**
+certificate (`assets/certs/gts_we1.pem`, SPKI
+`kIdp6NNEd8wsugYyyIYFsi1ylMCED3hZbSR8ZFsa/A4=`). This is stronger than trusting
+public CA roots and survives automatic leaf-certificate renewal (leaf SPKI
+hard-pinning would lock users out when the server renews its leaf key).
+Non-Livocal hosts use the platform trust store. When GTS rotates the WE1
+intermediate, update `assets/certs/gts_we1.pem` and `gtsWe1SpkiSha256Base64`
+in `lib/shared/services/pinned_tls.dart` before renewal.
 
 ## Root / Magisk detection
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 
 const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
@@ -48,6 +49,35 @@ assert.ok(
 assert.ok(
   /kotlin\.incremental=false/.test(gradleProps),
   'Kotlin incremental disabled for cross-drive Windows cache safety'
+);
+
+// Dart TLS pinning anchors the exact GTS WE1 intermediate (not public roots).
+const we1 = new crypto.X509Certificate(
+  fs.readFileSync(new URL('../../assets/certs/gts_we1.pem', import.meta.url))
+);
+const we1Spki = crypto
+  .createHash('sha256')
+  .update(we1.publicKey.export({ type: 'spki', format: 'der' }))
+  .digest('base64');
+const pinnedTls = fs.readFileSync(
+  new URL('../../lib/shared/services/pinned_tls.dart', import.meta.url),
+  'utf8'
+);
+assert.ok(
+  pinnedTls.includes(`'${we1Spki}'`),
+  'Dart PinnedTls SPKI constant must match gts_we1.pem'
+);
+assert.ok(
+  pinnedTls.includes("rootBundle.load(pinnedAnchorAsset)"),
+  'PinnedTls must load only its pinned intermediate anchor'
+);
+assert.ok(
+  !pinnedTls.includes("rootBundle.load('assets/certs/globalsign_root_ca.pem')"),
+  'PinnedTls must not trust the broad GlobalSign root'
+);
+assert.ok(
+  !pinnedTls.includes("rootBundle.load('assets/certs/gts_root_r4.pem')"),
+  'PinnedTls must not fall back to root CA trust'
 );
 
 // Supply chain: no discontinued phone_number package, Docker/Node 22 aligned.

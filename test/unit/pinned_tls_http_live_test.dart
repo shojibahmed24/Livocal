@@ -10,13 +10,16 @@ void main() {
   testWidgets(
     'pinned package:http client reaches the Livocal health endpoint',
     (tester) async {
-      await PinnedTls.init();
-      HttpOverrides.global = PinnedHttpOverrides();
-      final response = await http
-          .get(Uri.parse('https://livocal.app/health'))
-          .timeout(const Duration(seconds: 20));
-      expect(response.statusCode, 200);
+      await tester.runAsync(() async {
+        await PinnedTls.init();
+        HttpOverrides.global = PinnedHttpOverrides();
+        final response = await http
+            .get(Uri.parse('https://livocal.app/health'))
+            .timeout(const Duration(seconds: 20));
+        expect(response.statusCode, 200);
+      });
     },
-    skip: true, // Manual network check: dart run tool/check_pinning_factory.dart
+    skip: Platform.environment['RUN_LIVE_TLS_TEST'] != '1',
+    timeout: const Timeout(Duration(seconds: 60)),
   );
 }

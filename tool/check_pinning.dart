@@ -3,9 +3,7 @@ import 'dart:io';
 
 Future<void> main() async {
   final context = SecurityContext(withTrustedRoots: false)
-    ..setTrustedCertificates('assets/certs/gts_we1.pem')
-    ..setTrustedCertificates('assets/certs/gts_root_r4.pem')
-    ..setTrustedCertificates('assets/certs/globalsign_root_ca.pem');
+    ..setTrustedCertificates('assets/certs/gts_we1.pem');
   final client = HttpClient(context: context);
   try {
     final request = await client.getUrl(Uri.parse('https://livocal.app/health'));
