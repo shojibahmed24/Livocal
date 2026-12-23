@@ -14,6 +14,7 @@ import 'package:livocal/shared/utils/abc.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:uuid/uuid.dart';
 import 'package:livocal/shared/utils/navigator_key.dart';
 import 'package:livocal/features/calls/views/active_call_screen.dart';

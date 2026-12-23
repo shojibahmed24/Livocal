@@ -21,7 +21,7 @@ abstract class AuthenticationRepository {
     required String newPassword,
   });
 
-  Future<void> signInWithPhone(BuildContext context, ProviderRef ref,
+  Future<void> signInWithPhone(BuildContext context, Ref ref,
       String phoneNumber, void Function(String code) onCodeSent);
 
   Future<bool> registerUser(Map<String, dynamic> userData);

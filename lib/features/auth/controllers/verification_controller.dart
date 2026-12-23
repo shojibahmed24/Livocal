@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fba;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:livocal/features/auth/data/repositories/auth_repository.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
 import 'package:livocal/features/auth/views/auth_complete.dart';
@@ -21,14 +22,14 @@ const _resendFactor = 5;
 const _resendInitial = 60;
 
 final resendTimerControllerProvider =
-    AutoDisposeStateNotifierProvider<ResendTimerController, int>(
+    StateNotifierProvider.autoDispose<ResendTimerController, int>(
   (ref) => ResendTimerController(ref),
 );
 
 class ResendTimerController extends StateNotifier<int> {
   ResendTimerController(this.ref) : super(_resendInitial);
 
-  AutoDisposeStateNotifierProviderRef ref;
+  Ref ref;
   int _resendCount = 1;
   Timer _resendTimer = Timer(Duration.zero, () {});
   int get resendCount => _resendCount;
@@ -83,7 +84,7 @@ final verificationControllerProvider = Provider<VerificationController>(
 class VerificationController {
   VerificationController(this.ref);
 
-  ProviderRef ref;
+  Ref ref;
   String _verificationCode = '';
 
   String _t(String key, {Map<String, String>? args}) {

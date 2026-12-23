@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
 import 'package:livocal/features/auth/views/create_password.dart';
@@ -28,7 +29,7 @@ final userDetailsControllerProvider =
 class UserDetailsController extends StateNotifier<File?> {
   UserDetailsController(this.ref) : super(null);
 
-  final AutoDisposeStateNotifierProviderRef ref;
+  final Ref ref;
   late final TextEditingController _usernameController;
 
   String _t(String key) =>

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:livocal/theme/theme.dart';
 import 'package:livocal/features/chat/controllers/chat_controller.dart';
@@ -755,7 +756,7 @@ class _FadeInThumbnailState extends State<FadeInThumbnail> {
 }
 
 final galleryStateProvider =
-    AutoDisposeStateNotifierProvider<GalleryStateController, GalleryState>(
+    StateNotifierProvider.autoDispose<GalleryStateController, GalleryState>(
   (ref) => GalleryStateController(),
 );
 

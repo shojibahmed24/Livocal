@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_sound/flutter_sound.dart';
 import 'package:logger/logger.dart';
 import 'package:mime/mime.dart';
@@ -117,7 +118,7 @@ class ChatStateNotifier extends StateNotifier<ChatState> {
           ),
         );
 
-  final AutoDisposeStateNotifierProviderRef ref;
+  final Ref ref;
 
   void setReplyingMessage(Message? message) {
     state = state.copyWith(replyingMessage: message);

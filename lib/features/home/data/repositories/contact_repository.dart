@@ -4,7 +4,12 @@ import 'dart:ui' show RootIsolateToken;
 import 'package:firebase_auth/firebase_auth.dart' as auth;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show BackgroundIsolateBinaryMessenger;
-import 'package:flutter_contacts/flutter_contacts.dart' show FlutterContacts;
+import 'package:flutter_contacts/flutter_contacts.dart'
+    show
+        ContactProperty,
+        FlutterContacts,
+        PermissionStatus,
+        PermissionType;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:livocal/shared/constants/app_config.dart';
@@ -37,18 +42,14 @@ Future<List<DeviceContactRow>> _readContactsOnWorker() async {
 
   return Isolate.run(() async {
     BackgroundIsolateBinaryMessenger.ensureInitialized(token);
-    final contacts = await FlutterContacts.getContacts(
-      withProperties: true,
-      withThumbnail: false,
-      withPhoto: false,
-      withGroups: false,
-      withAccounts: false,
-      sorted: false,
+    final contacts = await FlutterContacts.getAll(
+      properties: const {ContactProperty.name, ContactProperty.phone},
     );
     return contacts
         .map((contact) => DeviceContactRow(
-              id: contact.id,
-              name: contact.displayName,
+              id: contact.id ?? '',
+              name: contact.displayName ??
+                  (contact.phones.isNotEmpty ? contact.phones.first.number : ''),
               phones: contact.phones
                   .map((phone) => phone.number)
                   .toList(growable: false),
@@ -60,16 +61,18 @@ Future<List<DeviceContactRow>> _readContactsOnWorker() async {
 final contactsRepositoryProvider = Provider((ref) => ContactsRepository(ref));
 
 class ContactsRepository {
-  final ProviderRef ref;
+  final Ref ref;
 
   ContactsRepository(this.ref);
 
   Future<void> openContacts() async {
-    FlutterContacts.openExternalPick();
+    await FlutterContacts.native.showPicker(
+      properties: const {ContactProperty.name, ContactProperty.phone},
+    );
   }
 
   Future<void> createNewContact() async {
-    FlutterContacts.openExternalInsert();
+    await FlutterContacts.native.showCreator();
   }
 
   /// Asks for read access to the device address book.
@@ -78,7 +81,10 @@ class ContactsRepository {
   /// silent denial previously produced an empty contact list with no way back.
   Future<bool> requestPermission() async {
     try {
-      return await FlutterContacts.requestPermission(readonly: true);
+      final status =
+          await FlutterContacts.permissions.request(PermissionType.read);
+      return status == PermissionStatus.granted ||
+          status == PermissionStatus.limited;
     } catch (e) {
       debugPrint('[ContactsRepository] requestPermission error: $e');
       return false;
@@ -87,11 +93,12 @@ class ContactsRepository {
 
   Future<Contact?> getContactByPhone(String phoneNumber) async {
     try {
-      final hasPermission =
-          await FlutterContacts.requestPermission(readonly: true);
+      final hasPermission = await requestPermission();
       if (!hasPermission) return null;
 
-      final contacts = await FlutterContacts.getContacts(withProperties: true);
+      final contacts = await FlutterContacts.getAll(
+        properties: const {ContactProperty.name, ContactProperty.phone},
+      );
 
       for (var contact in contacts) {
         for (var phone in contact.phones) {
@@ -103,8 +110,8 @@ class ContactsRepository {
 
           if (phoneNumberWithoutFormatting.contains(phoneNumber)) {
             return Contact(
-              contactId: contact.id,
-              displayName: contact.displayName,
+              contactId: contact.id ?? '',
+              displayName: contact.displayName ?? phoneNumber,
               phoneNumber: phoneNumber,
             );
           }
@@ -130,11 +137,12 @@ class ContactsRepository {
   }) async {
     final result = <Contact>[];
     try {
-      final hasPermission =
-          await FlutterContacts.requestPermission(readonly: true);
+      final hasPermission = await requestPermission();
       if (!hasPermission) return result;
 
-      final contacts = await FlutterContacts.getContacts(withProperties: true);
+      final contacts = await FlutterContacts.getAll(
+        properties: const {ContactProperty.name, ContactProperty.phone},
+      );
 
       // 1. Build a list of raw contacts and collect all normalized phone numbers
       final rawEntries = <_RawContactEntry>[];
@@ -145,8 +153,11 @@ class ContactsRepository {
           final normalized = _normalize(phone.number);
           if (normalized.isEmpty) continue;
           rawEntries.add(_RawContactEntry(
-            contactId: contact.id,
-            displayName: contact.displayName,
+            contactId: contact.id ?? '',
+            displayName: contact.displayName ??
+                (contact.phones.isNotEmpty
+                    ? contact.phones.first.number
+                    : phone.number),
             rawPhoneNumber: phone.number,
             normalizedPhone: normalized,
           ));
@@ -391,8 +402,7 @@ class ContactsRepository {
   Future<List<Contact>> getDeviceContacts({required User self}) async {
     final result = <Contact>[];
     try {
-      final hasPermission =
-          await FlutterContacts.requestPermission(readonly: true);
+      final hasPermission = await requestPermission();
       if (!hasPermission) return result;
 
       List<DeviceContactRow> rows;
@@ -400,18 +410,16 @@ class ContactsRepository {
         rows = await _readContactsOnWorker();
       } catch (e) {
         debugPrint('[ContactsRepository] worker read failed ($e), inline read');
-        final contacts = await FlutterContacts.getContacts(
-          withProperties: true,
-          withThumbnail: false,
-          withPhoto: false,
-          withGroups: false,
-          withAccounts: false,
-          sorted: false,
+        final contacts = await FlutterContacts.getAll(
+          properties: const {ContactProperty.name, ContactProperty.phone},
         );
         rows = contacts
             .map((contact) => DeviceContactRow(
-                  id: contact.id,
-                  name: contact.displayName,
+                  id: contact.id ?? '',
+                  name: contact.displayName ??
+                      (contact.phones.isNotEmpty
+                          ? contact.phones.first.number
+                          : ''),
                   phones: contact.phones
                       .map((phone) => phone.number)
                       .toList(growable: false),

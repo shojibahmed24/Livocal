@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fba;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:livocal/features/auth/data/repositories/auth_repository.dart';
 import 'package:livocal/features/auth/domain/auth_service.dart';
 import 'package:livocal/features/auth/views/auth_complete.dart';
@@ -75,7 +76,7 @@ final loginControllerProvider =
 class LoginController extends StateNotifier<Country> {
   LoginController(this.ref) : super(ref.read(defaultCountryProvider));
 
-  final AutoDisposeStateNotifierProviderRef ref;
+  final Ref ref;
   late TextEditingController phoneNumberController;
   late final TextEditingController phoneCodeController;
   late final TextEditingController passwordController = TextEditingController();
@@ -506,7 +507,7 @@ final countryPickerControllerProvider =
 
 class CountryPickerController extends StateNotifier<List<Country>> {
   CountryPickerController(this.ref) : super(countriesList);
-  final AutoDisposeStateNotifierProviderRef ref;
+  final Ref ref;
   late final TextEditingController searchController;
   late final List<Country> _countries;
 

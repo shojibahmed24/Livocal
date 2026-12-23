@@ -7,7 +7,7 @@ allprojects {
         resolutionStrategy.eachDependency { DependencyResolveDetails details ->
             if (details.requested.group == 'org.jetbrains.kotlin') {
                 if (details.requested.name.startsWith('kotlin-stdlib')) {
-                    details.useVersion '1.9.24'
+                    details.useVersion '2.4.0'
                 }
             }
         }
@@ -20,33 +20,10 @@ subprojects {
 }
 subprojects {
     project.evaluationDependsOn(':app')
-}
-
-subprojects {
-    project.plugins.withId("com.android.library") {
-        if (project.extensions.findByName("android") != null) {
-            def androidExt = project.extensions.findByName("android")
-            if (!androidExt.hasProperty("namespace") || androidExt.namespace == null) {
-                def pkg = project.group as String
-                if (!pkg || pkg == "unspecified") {
-                    pkg = "com.example.${project.name.replace('-', '_')}"
-                }
-                androidExt.namespace = pkg
-            }
-            androidExt.compileSdkVersion = 36
-            androidExt.compileOptions {
-                sourceCompatibility JavaVersion.VERSION_17
-                targetCompatibility JavaVersion.VERSION_17
-            }
-        }
-    }
     tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
         kotlinOptions {
             jvmTarget = "17"
         }
-    }
-    tasks.matching { it.name.contains("AarMetadata") }.configureEach {
-        enabled = false
     }
 }
 

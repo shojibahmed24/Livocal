@@ -186,7 +186,7 @@ class _CustomEmojiPickerState extends ConsumerState<CustomEmojiPicker> {
     return EmojiPicker(
       textEditingController: widget.textController,
       onEmojiSelected: (_, emoji) => widget.afterEmojiPlaced?.call(emoji),
-      customWidget: (config, state) {
+      customWidget: (config, state, showSearchBar) {
         return Container(
           color: colorTheme.backgroundColor,
           child: Column(
@@ -358,6 +358,7 @@ class _CustomEmojiPickerState extends ConsumerState<CustomEmojiPicker> {
                           child: EmojiCell.fromConfig(
                             emoji: emojiWrapper.emoji,
                             emojiSize: emojiFontSize,
+                            emojiBoxSize: emojiSize,
                             config: config,
                             onEmojiSelected: (category, emoji) {
                               state.onEmojiSelected(category, emoji);
@@ -371,9 +372,10 @@ class _CustomEmojiPickerState extends ConsumerState<CustomEmojiPicker> {
                       margin: EdgeInsets.only(bottom: rowGap),
                       height: emojiSize,
                       child: Row(
-                        mainAxisAlignment: emojiRow.length < config.columns
-                            ? MainAxisAlignment.start
-                            : MainAxisAlignment.spaceBetween,
+                        mainAxisAlignment:
+                            emojiRow.length < config.emojiViewConfig.columns
+                                ? MainAxisAlignment.start
+                                : MainAxisAlignment.spaceBetween,
                         children: emojiRow,
                       ),
                     );
@@ -407,7 +409,8 @@ class _CustomEmojiPickerState extends ConsumerState<CustomEmojiPicker> {
                                     foregroundColor: iconColor,
                                     radius: 16,
                                     child: Icon(
-                                      config.getIconForCategory(
+                                      _categoryIcon(
+                                        config,
                                         categoryEmoji.category,
                                       ),
                                       size: 20,
@@ -425,9 +428,35 @@ class _CustomEmojiPickerState extends ConsumerState<CustomEmojiPicker> {
         );
       },
       config: Config(
-        columns: columnCount,
-        emojiSizeMax: emojiFontSize,
+        emojiViewConfig: EmojiViewConfig(
+          columns: columnCount,
+          emojiSizeMax: emojiFontSize,
+        ),
       ),
     );
+  }
+
+  IconData _categoryIcon(Config config, Category category) {
+    final icons = config.categoryViewConfig.categoryIcons;
+    switch (category) {
+      case Category.RECENT:
+        return icons.recentIcon;
+      case Category.SMILEYS:
+        return icons.smileyIcon;
+      case Category.ANIMALS:
+        return icons.animalIcon;
+      case Category.FOODS:
+        return icons.foodIcon;
+      case Category.ACTIVITIES:
+        return icons.activityIcon;
+      case Category.TRAVEL:
+        return icons.travelIcon;
+      case Category.OBJECTS:
+        return icons.objectIcon;
+      case Category.SYMBOLS:
+        return icons.symbolIcon;
+      case Category.FLAGS:
+        return icons.flagIcon;
+    }
   }
 }

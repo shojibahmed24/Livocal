@@ -19,7 +19,7 @@ import 'package:livocal/shared/utils/snackbars.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/storage_paths.dart';
 import 'package:livocal/theme/app_colors.dart';
-import 'package:open_file_plus/open_file_plus.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 
 class ChatMediaViewerScreen extends ConsumerStatefulWidget {
@@ -429,7 +429,7 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
       final file = File(localPath);
 
       if (await file.exists()) {
-        final result = await OpenFile.open(localPath);
+        final result = await OpenFilex.open(localPath);
         if (result.type != ResultType.done && mounted) {
           if (result.type == ResultType.noAppToOpen) {
             await Share.shareXFiles([XFile(localPath)], text: fileName);
@@ -463,7 +463,7 @@ class _ChatMediaViewerScreenState extends ConsumerState<ChatMediaViewerScreen> {
             path: localPath,
             onDownloadComplete: () async {
               if (mounted) {
-                final result = await OpenFile.open(localPath);
+                final result = await OpenFilex.open(localPath);
                 if (result.type != ResultType.done && mounted) {
                   if (result.type == ResultType.noAppToOpen) {
                     await Share.shareXFiles([XFile(localPath)], text: fileName);

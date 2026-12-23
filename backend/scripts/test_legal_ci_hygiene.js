@@ -29,6 +29,26 @@ const info = fs.readFileSync(new URL('../../ios/Runner/Info.plist', import.meta.
 assert.ok(info.includes('<string>livocal</string>'));
 assert.ok(info.includes('NSFaceIDUsageDescription'));
 assert.ok(!info.includes('<string>voip</string>'));
+const rootGradle = fs.readFileSync(
+  new URL('../../android/build.gradle', import.meta.url),
+  'utf8'
+);
+assert.ok(
+  !/AarMetadata/.test(rootGradle),
+  'Android build must not disable AarMetadata dependency checks'
+);
+const gradleProps = fs.readFileSync(
+  new URL('../../android/gradle.properties', import.meta.url),
+  'utf8'
+);
+assert.ok(
+  !/skipDependencyChecks/.test(gradleProps),
+  'Android gradle.properties must not skip dependency checks'
+);
+assert.ok(
+  /kotlin\.incremental=false/.test(gradleProps),
+  'Kotlin incremental disabled for cross-drive Windows cache safety'
+);
 
 // Supply chain: no discontinued phone_number package, Docker/Node 22 aligned.
 const pubspec = fs.readFileSync(new URL('../../pubspec.yaml', import.meta.url), 'utf8');

@@ -43,30 +43,22 @@ Future<List<File>?> pickFiles({
   required FileType type,
 }) async {
   try {
-    FilePickerResult? result = await FilePicker.platform.pickFiles(
-      type: type,
-      allowCompression: false,
-      allowMultiple: true,
-      withData: true,
-    );
+    final result = await FilePicker.pickFiles(type: type);
 
-    if (result == null) {
-      debugPrint('[pickFiles] result=null');
+    if (result.isEmpty) {
+      debugPrint('[pickFiles] result=empty');
       return null;
     }
-    debugPrint(
-      '[pickFiles] count=${result.files.length} '
-      '${result.files.map((f) => '${f.name}|path=${f.path}|bytes=${f.bytes?.length}').join(', ')}',
-    );
+    debugPrint('[pickFiles] count=${result.length}');
     final files = <File>[];
-    for (final picked in result.files) {
+    for (final picked in result) {
       final path = picked.path;
       if (path != null && path.isNotEmpty && File(path).existsSync()) {
         files.add(File(path));
         continue;
       }
-      final bytes = picked.bytes;
-      if (bytes == null || bytes.isEmpty) continue;
+      final bytes = await picked.readAsBytes();
+      if (bytes.isEmpty) continue;
       final safeName = picked.name.replaceAll(RegExp(r'[^\w.\- ]'), '_');
       final temp = File('${Directory.systemTemp.path}/$safeName');
       await temp.writeAsBytes(bytes, flush: true);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_sound/flutter_sound.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livocal/features/chat/views/widgets/recording_visualiser.dart';
 import 'package:livocal/shared/utils/app_localizations.dart';
@@ -28,7 +29,7 @@ class VoiceRecorderField extends ConsumerWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              StreamBuilder(
+              StreamBuilder<RecordingDisposition>(
                 stream:
                     ref.read(chatControllerProvider).soundRecorder.onProgress,
                 builder: (context, snapshot) {

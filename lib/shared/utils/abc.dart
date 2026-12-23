@@ -142,7 +142,14 @@ Future<bool> isConnected() async {
 
 Future<Contact?> pickContact() async {
   if (!await hasPermission(Permission.contacts)) return null;
-  return await FlutterContacts.openExternalPick();
+  try {
+    return await FlutterContacts.native.showPicker(
+      properties: const {ContactProperty.name, ContactProperty.phone},
+    );
+  } catch (e) {
+    debugPrint('[Contacts] pickContact error: $e');
+    return null;
+  }
 }
 
 Future<bool> hasPermission(Permission permission) async {

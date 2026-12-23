@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:livocal/shared/utils/shared_pref.dart';
 import 'package:livocal/theme/app_tokens.dart';
 import 'package:livocal/theme/color_theme.dart';

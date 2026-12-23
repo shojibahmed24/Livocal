@@ -7,7 +7,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:open_file_plus/open_file_plus.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:livocal/features/chat/views/widgets/attachment_renderers.dart';
 import 'package:livocal/features/chat/views/widgets/painters.dart';
 import 'package:livocal/features/chat/views/widgets/progress_btn.dart';
@@ -1044,7 +1044,7 @@ class _AttachedDocumentViewerState
     return GestureDetector(
       onTap: () async {
         if (!widget.doesAttachmentExist) return;
-        await OpenFile.open(file!.path);
+        await OpenFilex.open(file!.path);
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

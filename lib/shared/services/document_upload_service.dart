@@ -54,21 +54,18 @@ class DocumentUploadService {
   ];
 
   static Future<PickedDocument?> pick() async {
-    final result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: allowedExtensions,
-      withData: true,
     );
-    final files = result?.files ?? const [];
-    if (files.isEmpty) return null;
-    final file = files.first;
+    if (result.isEmpty) return null;
+    final file = result.first;
     final ext = (file.extension ?? '').toLowerCase();
     if (!allowedExtensions.contains(ext)) {
       throw const DocumentUploadException('unsupported');
     }
-    final bytes = file.bytes ??
-        (file.path != null ? await File(file.path!).readAsBytes() : null);
-    if (bytes == null || bytes.isEmpty) {
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty) {
       throw const DocumentUploadException('empty');
     }
     if (bytes.length > maxBytes) {

@@ -283,13 +283,12 @@ class _NotificationsSettingsScreenState
                   label: Text(AppStrings.tr(ref, 'chooseAudioFromPhone')),
                   onPressed: () async {
                     await RingtoneManager().stopPreview();
-                    final result = await FilePicker.platform.pickFiles(
+                    final result = await FilePicker.pickFile(
                       type: FileType.audio,
-                      allowMultiple: false,
                     );
-                    if (result != null && result.files.single.path != null) {
-                      final path = result.files.single.path!;
-                      final name = result.files.single.name;
+                    if (result != null && result.path != null) {
+                      final path = result.path!;
+                      final name = result.name;
                       setDialogState(() {
                         customPath = path;
                         currentSelection = 'custom';

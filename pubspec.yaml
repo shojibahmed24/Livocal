@@ -4,7 +4,7 @@ publish_to: "none"
 version: 0.2.1+45
 
 environment:
-  sdk: ">=3.0.0"
+  sdk: ">=3.13.0 <4.0.0"
 
 dependencies:
   flutter:
@@ -12,80 +12,72 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
-  cupertino_icons: ^1.0.2
-  firebase_auth: 4.20.0
-  flutter_riverpod: ^2.3.2
-  firebase_core: ^2.32.0
-  firebase_crashlytics: ^3.5.7
-  cloud_firestore: ^4.17.5
-  file_picker: ^8.1.4
+  cupertino_icons: ^2.0.0
+  firebase_auth: ^7.2.0
+  flutter_riverpod: ^3.5.0
+  firebase_core: ^5.3.0
+  firebase_crashlytics: ^6.2.0
+  cloud_firestore: ^7.3.0
+  file_picker: ^13.6.3
   image_picker: ^1.0.0
   country_picker: ^2.0.20
-  permission_handler: ^11.4.0
+  permission_handler: ^13.1.1
   shared_preferences: ^2.0.20
   intl: ^0.20.2
-  emoji_picker_flutter: ^1.5.2
-  flutter_keyboard_visibility: ^6.0.0
-  uuid: ^3.0.7
-  share_plus: ^7.2.2
+  emoji_picker_flutter: ^5.0.1
+  flutter_keyboard_visibility: ^7.0.1
+  uuid: ^4.7.0
+  share_plus: ^13.3.1
   url_launcher: ^6.1.10
-  flutter_contacts: ^1.1.6
-  cached_network_image: ^3.2.3
+  flutter_contacts: ^2.6.4
+  cached_network_image: ^4.1.2
   connectivity_plus: ^7.3.2
   path_provider: ^2.0.15
-  firebase_storage: ^11.6.5
+  firebase_storage: ^14.2.0
   flutter_emoji: ^2.4.0
   video_player: ^2.7.0
-  mime: ^1.0.6
-  open_file_plus: ^3.4.1
+  mime: ^2.1.0
+  open_filex: ^5.0.0
   logger: ^2.4.0
   isar: ^3.1.0+1
   isar_flutter_libs: ^3.1.0+1
-  firebase_messaging: ^14.7.10
-  http: ^1.1.0
+  firebase_messaging: ^17.2.0
+  http: ^1.7.0
   visibility_detector: ^0.4.0+2
-  image: ^4.0.17
-  audioplayers: ^5.1.0
+  image: ^4.13.1
+  audioplayers: ^6.8.1
   flutter_sound: ^9.30.0
   audio_session: ^0.2.4
-  camera: ^0.10.5+3
+  camera: ^0.12.2
   photo_manager: ^3.0.0-dev.2
-  flutter_webrtc: 0.12.5
+  flutter_webrtc: ^1.8.0
   flutter_callkit_incoming: ^3.1.6
-  flutter_secure_storage: ^10.3.4
-  local_auth: ^3.0.2
-  device_info_plus: ^12.4.0
+  flutter_secure_storage: ^11.2.0
+  local_auth: ^3.0.4
+  device_info_plus: ^13.3.0
   crypto: ^3.0.3
-  firebase_app_check: ^0.2.2
-  package_info_plus: ^9.0.1
-  pdf: ^3.12.0
-  flutter_local_notifications: 22.3.3
+  firebase_app_check: ^0.5.3
+  package_info_plus: ^10.2.2
+  pdf: ^3.14.0
+  flutter_local_notifications: ^23.2.0
   timezone: ^0.11.2
   flutter_timezone: ^5.1.1
   qr_flutter: ^4.1.0
   app_links: ^7.2.2
   webview_flutter: ^4.14.1
   webview_flutter_android: ^4.14.1
-  in_app_purchase: ^3.3.1
-  firebase_analytics: ^10.10.7
+  in_app_purchase: ^3.3.2
+  firebase_analytics: ^13.2.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
 
-  flutter_lints: ^3.0.1
+  flutter_lints: ^6.0.0
   isar_generator: ^3.1.0+1
   build_runner: ^2.4.6
   flutter_native_splash: ^2.3.2
-  flutter_launcher_icons: ^0.13.1
-
-dependency_overrides:
-  archive: ^3.6.1
-  web: ^0.5.1
-  flutter_plugin_android_lifecycle: ^2.0.35
-  camera_android: ^0.10.9
-  image_picker_android: ^0.8.12
-  image: 4.1.4
+  flutter_launcher_icons: ^0.14.4
 
 # The following section is specific to Flutter packages.
 flutter:

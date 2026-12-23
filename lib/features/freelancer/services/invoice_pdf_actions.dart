@@ -1,4 +1,4 @@
-import 'package:open_file_plus/open_file_plus.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:livocal/features/freelancer/models/invoice.dart';
@@ -20,7 +20,7 @@ class InvoicePdfActions {
       fromName: fromName,
       t: t,
     );
-    await OpenFile.open(file.path);
+    await OpenFilex.open(file.path);
   }
 
   static Future<void> share({

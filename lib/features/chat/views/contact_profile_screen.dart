@@ -965,16 +965,19 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
 
   Future<void> _editContact() async {
     try {
-      final hasPermission =
-          await fc.FlutterContacts.requestPermission(readonly: true);
+      final status =
+          await fc.FlutterContacts.permissions.request(fc.PermissionType.read);
+      final hasPermission = status == fc.PermissionStatus.granted ||
+          status == fc.PermissionStatus.limited;
       fc.Contact? matched;
 
       if (hasPermission) {
         final digitsOnly = widget.other.phone
             .getFormattedNumber()
             .replaceAll(RegExp(r'\D'), '');
-        final contacts =
-            await fc.FlutterContacts.getContacts(withProperties: true);
+        final contacts = await fc.FlutterContacts.getAll(
+          properties: const {fc.ContactProperty.name, fc.ContactProperty.phone},
+        );
 
         for (final c in contacts) {
           for (final p in c.phones) {
@@ -989,14 +992,14 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
         }
       }
 
-      if (matched != null) {
-        await fc.FlutterContacts.openExternalEdit(matched.id);
+      if (matched != null && matched.id != null) {
+        await fc.FlutterContacts.native.showEditor(matched.id!);
       } else {
         final newContact = fc.Contact(
           name: fc.Name(first: widget.contactName),
-          phones: [fc.Phone(widget.other.phone.getFormattedNumber())],
+          phones: [fc.Phone(number: widget.other.phone.getFormattedNumber())],
         );
-        await fc.FlutterContacts.openExternalInsert(newContact);
+        await fc.FlutterContacts.native.showCreator(contact: newContact);
       }
     } catch (e) {
       debugPrint('[ContactProfileScreen] _editContact error: $e');
@@ -1012,16 +1015,19 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
 
   Future<void> _viewInAddressBook() async {
     try {
-      final hasPermission =
-          await fc.FlutterContacts.requestPermission(readonly: true);
+      final status =
+          await fc.FlutterContacts.permissions.request(fc.PermissionType.read);
+      final hasPermission = status == fc.PermissionStatus.granted ||
+          status == fc.PermissionStatus.limited;
       fc.Contact? matched;
 
       if (hasPermission) {
         final digitsOnly = widget.other.phone
             .getFormattedNumber()
             .replaceAll(RegExp(r'\D'), '');
-        final contacts =
-            await fc.FlutterContacts.getContacts(withProperties: true);
+        final contacts = await fc.FlutterContacts.getAll(
+          properties: const {fc.ContactProperty.name, fc.ContactProperty.phone},
+        );
 
         for (final c in contacts) {
           for (final p in c.phones) {
@@ -1036,8 +1042,8 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
         }
       }
 
-      if (matched != null) {
-        await fc.FlutterContacts.openExternalView(matched.id);
+      if (matched != null && matched.id != null) {
+        await fc.FlutterContacts.native.showViewer(matched.id!);
       } else {
         if (mounted) {
           showAppDialog(
@@ -1065,9 +1071,12 @@ class _ContactProfileScreenState extends ConsumerState<ContactProfileScreen> {
                   Navigator.pop(context);
                   final newContact = fc.Contact(
                     name: fc.Name(first: widget.contactName),
-                    phones: [fc.Phone(widget.other.phone.getFormattedNumber())],
+                    phones: [
+                      fc.Phone(number: widget.other.phone.getFormattedNumber()),
+                    ],
                   );
-                  await fc.FlutterContacts.openExternalInsert(newContact);
+                  await fc.FlutterContacts.native
+                      .showCreator(contact: newContact);
                 },
               ),
             ],

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
-import 'package:open_file_plus/open_file_plus.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:video_player/video_player.dart';
 import 'package:livocal/shared/utils/abc.dart';
 import 'package:livocal/shared/utils/text_safe.dart';
@@ -315,7 +315,7 @@ class DocumentViewer extends StatelessWidget {
         ? compactView
         : GestureDetector(
             onTap: () async {
-              await OpenFile.open(document.path);
+              await OpenFilex.open(document.path);
             },
             child: Center(
                 child: Column(

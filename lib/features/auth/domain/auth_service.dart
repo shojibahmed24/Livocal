@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide User;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -36,10 +37,10 @@ final authControllerProvider = Provider((ref) {
   return AuthController(ref: ref);
 });
 
-final verificationCodeProvider = StateProvider((ref) => '');
+final verificationCodeProvider = StateProvider<String>((ref) => '');
 
 class AuthController {
-  final ProviderRef ref;
+  final Ref ref;
   final FirebaseAuthRepository authRepository;
 
   AuthController({required this.ref})

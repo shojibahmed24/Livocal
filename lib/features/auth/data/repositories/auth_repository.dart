@@ -312,7 +312,7 @@ class FirebaseAuthRepository implements AuthenticationRepository {
   @override
   Future<void> signInWithPhone(
     BuildContext context,
-    ProviderRef ref,
+    Ref ref,
     String phoneNumber,
     void Function(String code) onCodeSent,
   ) async {

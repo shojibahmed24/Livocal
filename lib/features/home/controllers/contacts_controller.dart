@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -67,7 +68,7 @@ class ContactPickerController extends StateNotifier<List<Contact>> {
   late List<Contact> _contacts;
 
   final TextEditingController searchController = TextEditingController();
-  final AutoDisposeStateNotifierProviderRef ref;
+  final Ref ref;
   bool contactsRefreshing = false;
 
   ContactPickerController(this.ref) : super([]);
