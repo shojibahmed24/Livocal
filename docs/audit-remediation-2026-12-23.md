@@ -111,10 +111,13 @@ the current relay.
   to `services/health/detail.js`, guest-room tokens/registry service to
   `services/rooms/join_rooms.js`, guest-room incoming-call push helper to
   `services/rooms/room_push.js`, request body validation middleware to
-  `services/http/validate_body.js`, and Firebase auth middleware/account
-  re-auth/password/OTP helper service to `services/auth/helpers.js`. Full
-  ARB/intl migration and the rest of the `server.js` route split remain staged
-  for further dedicated steps with full regression validation.
+  `services/http/validate_body.js`, Firebase auth middleware/account
+  re-auth/password/OTP helper service to `services/auth/helpers.js`, upload
+  quota guard to `services/http/upload_quota.js`, room language resolution to
+  `services/rooms/room_lang.js`, and owned-media filter to
+  `services/media/owned_filter.js`. Full ARB/intl migration and the rest of the
+  `server.js` route split remain staged for further dedicated steps with full
+  regression validation.
 - CI fixes for the P3 branch: the add-contact static security test now checks
   the extracted page module, and `android/build.gradle` supplies AGP 9
   namespace/compileSdk metadata for legacy `isar_flutter_libs` on clean pub

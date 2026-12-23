@@ -238,6 +238,9 @@ import { requestClientIp } from './services/http/client_ip.js';
 import { jsonSafe } from './services/http/json_safe.js';
 import { validateBody } from './services/http/validate_body.js';
 import { createAuthHelpers } from './services/auth/helpers.js';
+import { createUploadQuotaGuard } from './services/http/upload_quota.js';
+import { roomLang } from './services/rooms/room_lang.js';
+import { createOwnedMediaFilter } from './services/media/owned_filter.js';
 import { setPublicCsp, setAdminCsp, setBuyerCsp, setNonceCsp } from './services/http/csp.js';
 import {
   validateBinancePayId,
@@ -456,26 +459,7 @@ const MEDIA_FOLDERS = new Set([
 // Cheap abuse guard: a signed-in account may upload at most 100 files/day.
 // In-memory on purpose; a restart resets it, but it stops a single client from
 // burning the Cloudinary/Supabase quota in a loop.
-const uploadUsage = new Map();
-const UPLOAD_DAILY_LIMIT = 100;
-function uploadQuotaGuard(req, res, next) {
-  const uid = req.user?.uid;
-  if (!uid) return res.status(401).json({ error: 'unauthorized' });
-  const day = new Date().toISOString().slice(0, 10);
-  let usage = uploadUsage.get(uid);
-  if (!usage || usage.day !== day) {
-    usage = { day, count: 0 };
-    uploadUsage.set(uid, usage);
-  }
-  if (usage.count >= UPLOAD_DAILY_LIMIT) {
-    return res.status(429).json({
-      error: 'UPLOAD_QUOTA_EXCEEDED',
-      message: 'Daily upload limit reached. Try again tomorrow.',
-    });
-  }
-  usage.count += 1;
-  return next();
-}
+const { uploadQuotaGuard } = createUploadQuotaGuard();
 
 // Private chat attachments live in a private Supabase Storage bucket and are
 // streamed only to authenticated participants.
@@ -2692,18 +2676,6 @@ app.post('/api/public/landing-event', eventLimiter, async (req, res) => {
   }
   return res.status(204).end();
 });
-
-const ROOM_LANGS = new Set(['en', 'bn', 'hi', 'ar', 'es', 'fr', 'de']);
-function roomLang(req) {
-  const query = String(req.query.lang || '').toLowerCase();
-  if (ROOM_LANGS.has(query)) return query;
-  const accept = String(req.headers['accept-language'] || '').toLowerCase();
-  for (const part of accept.split(',')) {
-    const code = part.split(';')[0].trim().slice(0, 2);
-    if (ROOM_LANGS.has(code)) return code;
-  }
-  return 'en';
-}
 
 app.get('/room/:slug', async (req, res) => {
   if (!firestoreDb) return res.status(503).send('unavailable');
@@ -10112,21 +10084,10 @@ app.post(
  * last (point of no return). If any owned-data step fails we keep the Auth
  * user so the client can safely retry.
  */
-async function filterOwnedMediaUrls(uid, urls) {
-  const owned = [];
-  for (const url of urls) {
-    if (
-      await isMediaOwnedByUid({
-        firestore: firestoreDb,
-        uid,
-        url,
-      })
-    ) {
-      owned.push(url);
-    }
-  }
-  return owned;
-}
+const { filterOwnedMediaUrls } = createOwnedMediaFilter({
+  getFirestore: () => firestoreDb,
+  isMediaOwnedByUid,
+});
 
 app.post(
   '/api/account/delete',
