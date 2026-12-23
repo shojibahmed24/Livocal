@@ -236,6 +236,8 @@ import { deployStorageRules } from './services/deploy_storage_rules.js';
 import { attachWsUpgradeRouter } from './services/ws_upgrade_router.js';
 import { requestClientIp } from './services/http/client_ip.js';
 import { jsonSafe } from './services/http/json_safe.js';
+import { validateBody } from './services/http/validate_body.js';
+import { createAuthHelpers } from './services/auth/helpers.js';
 import { setPublicCsp, setAdminCsp, setBuyerCsp, setNonceCsp } from './services/http/csp.js';
 import {
   validateBinancePayId,
@@ -1247,20 +1249,6 @@ const CallSummarySchema = z.object({
     .max(300),
 });
 
-function validateBody(schema) {
-  return (req, res, next) => {
-    const parsed = schema.safeParse(req.body);
-    if (!parsed.success) {
-      return res.status(400).json({
-        error: 'Validation failed',
-        details: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`),
-      });
-    }
-    req.body = parsed.data;
-    next();
-  };
-}
-
 // Rate limit: 300 requests per 15 min per IP on API endpoints
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -1326,17 +1314,28 @@ const APP_CHECK_PROTECTED_PATHS = new Set([
   '/api/turn-credentials',
 ]);
 
-async function verifyAppCheckToken(rawToken) {
-  if (!rawToken || typeof rawToken !== 'string' || rawToken.length < 20) {
-    return { ok: false, reason: 'missing' };
-  }
-  try {
-    await getAppCheck().verifyToken(rawToken.trim());
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, reason: err.message };
-  }
-}
+const {
+  verifyAppCheckToken,
+  authenticateRequest,
+  passwordDoc,
+  requireFreshAuth,
+  requireAccountReauth,
+  hasPassword,
+  findAuthUserByPhone,
+  createPasswordChallenge,
+  sendOtpError,
+} = createAuthHelpers({
+  getFirestore: () => firestoreDb,
+  getAuthService: () => authService,
+  getAppCheck: () => getAppCheck(),
+  verifyAuthFreshness,
+  verifyAccountReauth,
+  verifyPassword,
+  verifySecondFactor: (uid, code) => verifySecondFactor(uid, code),
+  isTwoFactorEnabled: (uid) => isTwoFactorEnabled(uid),
+  fieldTimestamp: Timestamp,
+  twoFactorChallenges: TWO_FACTOR_CHALLENGES,
+});
 
 app.use(async (req, res, next) => {
   if (!APP_CHECK_ENFORCE) return next();
@@ -1447,38 +1446,6 @@ const otpVerifyLimiter = rateLimit({
   message: { error: 'OTP_RATE_LIMIT', message: 'Too many verification attempts. Try again later.' },
 });
 
-/**
- * Strict Firebase ID Token Authentication Middleware.
- * No hardcoded secrets, no x-api-secret fallback, no environment bypass.
- */
-async function authenticateRequest(req, res, next) {
-  const authHeader = req.headers['authorization'];
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({
-      error: 'Missing or malformed Authorization header. Bearer Firebase ID token is required.',
-    });
-  }
-
-  const token = authHeader.substring(7).trim();
-  if (!token) {
-    return res.status(401).json({ error: 'Empty Bearer token provided.' });
-  }
-
-  if (!authService) {
-    console.error('[Auth] Cannot verify ID token: Firebase Auth service is not initialized.');
-    return res.status(503).json({ error: 'Firebase Auth service is unavailable on the server.' });
-  }
-
-  try {
-    const decoded = await authService.verifyIdToken(token);
-    req.user = decoded; // { uid: string, phone_number?: string, email?: string, ... }
-    return next();
-  } catch (err) {
-    console.warn('[Auth] Firebase ID Token invalid or expired:', err.message);
-    return res.status(401).json({ error: 'Unauthorized: Invalid or expired Firebase ID token.' });
-  }
-}
-
 // Health & Status endpoint (Sanitized)
 
 const { ensureSupabaseBucket, checkSupabaseBucket } = createSupabaseBucketHealth({
@@ -1528,22 +1495,6 @@ app.get('/api/ops/health-detail', apiLimiter, async (req, res) => {
 });
 
 // ── Phone OTP (Twilio global / SMS Bangladesh local) ───────────────────────
-function sendOtpError(res, err) {
-  const status = Number(err?.status) || 500;
-  const body = {
-    error: err?.code || 'OTP_ERROR',
-    message:
-      status >= 500
-        ? 'OTP service is temporarily unavailable.'
-        : err?.message || 'OTP request failed.',
-  };
-  if (err?.retryAfter) body.retryAfter = err.retryAfter;
-  if (status >= 500) {
-    console.error('[OTP] request failed:', err?.code || 'UNKNOWN', err?.message);
-  }
-  return res.status(status).json(body);
-}
-
 app.post('/api/auth/otp/send', otpSendLimiter, async (req, res) => {
   if (!firestoreDb) {
     return res.status(503).json({ error: 'OTP_UNAVAILABLE' });
@@ -1617,7 +1568,7 @@ app.post('/api/auth/otp/verify', otpVerifyLimiter, async (req, res) => {
 });
 
 // ── Phone + password login (no SMS after registration) ─────────────────────
-const AUTH_PASSWORDS = 'auth_passwords';
+
 const passwordLoginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
@@ -1638,79 +1589,6 @@ const passwordSetLimiter = rateLimit({
     message: 'Too many password changes. Try again later.',
   },
 });
-
-function passwordDoc(uid) {
-  return firestoreDb.collection(AUTH_PASSWORDS).doc(uid);
-}
-
-/**
- * High-risk account actions must prove possession of a password or TOTP code,
- * not just a Firebase session. Legacy OTP-only accounts are tagged and allowed.
- */
-function requireFreshAuth(req, res, next) {
-  const freshness = verifyAuthFreshness(req.user);
-  if (!freshness.ok) {
-    return res
-      .status(freshness.status || 401)
-      .json({ error: freshness.error || 'REAUTH_REQUIRED' });
-  }
-  return next();
-}
-
-async function requireAccountReauth(uid, body) {
-  const snap = await passwordDoc(uid).get();
-  const passwordData = snap.exists ? snap.data() : null;
-  return verifyAccountReauth({
-    uid,
-    passwordData,
-    twoFactorEnabled: await isTwoFactorEnabled(uid),
-    currentPassword: body?.currentPassword,
-    totpCode: body?.totpCode,
-    verifyPasswordFn: verifyPassword,
-    verifySecondFactorFn: verifySecondFactor,
-  });
-}
-
-async function hasPassword(uid) {
-  if (!firestoreDb || !uid) return false;
-  try {
-    const snap = await passwordDoc(uid).get();
-    return Boolean(snap.data()?.passwordHash);
-  } catch {
-    return false;
-  }
-}
-
-async function findAuthUserByPhone(phone) {
-  try {
-    return await authService.getUserByPhoneNumber(phone);
-  } catch (err) {
-    if (
-      err.code !== 'auth/user-not-found' &&
-      err.code !== 'auth/operation-not-allowed'
-    ) {
-      throw err;
-    }
-  }
-  const fallbackUid = `phone_${phone.replace(/\D/g, '')}`;
-  try {
-    return await authService.getUser(fallbackUid);
-  } catch (err) {
-    if (err.code === 'auth/user-not-found') return null;
-    throw err;
-  }
-}
-
-async function createPasswordChallenge(uid) {
-  const challengeId = crypto.randomUUID();
-  await firestoreDb.collection(TWO_FACTOR_CHALLENGES).doc(challengeId).set({
-    uid,
-    used: false,
-    expiresAt: Timestamp.fromMillis(Date.now() + 5 * 60 * 1000),
-    createdAt: new Date().toISOString(),
-  });
-  return challengeId;
-}
 
 app.post(
   '/api/auth/password/set',
