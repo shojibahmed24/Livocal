@@ -71,10 +71,12 @@ the current relay.
   aware `requestClientIp` resolver extracted to `services/http/client_ip.js`
   with spoofing regression tests, booking availability/time helpers moved to
   `services/booking/time.js`, and admin feedback filtering/note sanitization
-  moved to `services/admin/feedback.js` / `services/validation.js`, each with
-  direct unit coverage. Full ARB/intl migration and the rest of the `server.js`
-  route split remain staged for further dedicated steps with full regression
-  validation.
+  moved to `services/admin/feedback.js` / `services/validation.js`, plus
+  address/secret/username/JSON-safe helpers moved to `services/crypto`,
+  `services/security`, `services/profiles` and `services/http`, each with
+  direct unit coverage. Full ARB/intl migration and the rest of the
+  `server.js` route split remain staged for further dedicated steps with full
+  regression validation.
 - iOS validation still needs macOS: deployment target is now 13.0, `Podfile`
   uses no old git-tag pins, and `Podfile.lock` was removed (run `pod install` on
   a Mac). Some Android plugins still emit Flutter's future built-in-Kotlin
