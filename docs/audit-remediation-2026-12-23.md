@@ -67,9 +67,11 @@ the current relay.
   ~10.9k lines to lookup/notifier logic with the data maps split into
   `localization/core_maps.dart`, `phase_maps.dart` and `patch_maps.dart`
   (canonical merged-map SHA-256 verified unchanged), and `server.js` now reuses
-  `services/admin/csv.js` `csvCell` instead of a duplicate. Full ARB/intl
-  migration and the rest of the `server.js` route split remain staged for
-  further dedicated steps with full regression validation.
+  `services/admin/csv.js` `csvCell` instead of a duplicate, plus the Cloudflare-
+  aware `requestClientIp` resolver extracted to `services/http/client_ip.js`
+  with spoofing regression tests. Full ARB/intl migration and the rest of the
+  `server.js` route split remain staged for further dedicated steps with full
+  regression validation.
 - iOS validation still needs macOS: deployment target is now 13.0, `Podfile`
   uses no old git-tag pins, and `Podfile.lock` was removed (run `pod install` on
   a Mac). Some Android plugins still emit Flutter's future built-in-Kotlin

@@ -215,7 +215,7 @@ import { summarizeLedgerRows } from './services/billing/ledger_metrics.js';
 import { deployFirestoreRules } from './services/deploy_rules.js';
 import { deployStorageRules } from './services/deploy_storage_rules.js';
 import { attachWsUpgradeRouter } from './services/ws_upgrade_router.js';
-import { isCloudflareIp } from './services/cloudflare_ips.js';
+import { requestClientIp } from './services/http/client_ip.js';
 import {
   deletePhoneIndex,
   lookupPhoneIndexes,
@@ -645,22 +645,6 @@ process.on('unhandledRejection', (reason) => {
   reportError({ source: 'unhandledRejection', error: reason });
 });
 
-// Cloudflare sits in front of Render. Prefer its connecting-IP header so one
-// visitor cannot exhaust an IP bucket shared by the proxy edge.
-function requestClientIp(req) {
-  const remote = String(req.socket?.remoteAddress || '').replace(
-    /^::ffff:/,
-    ''
-  );
-  const cf = String(req.headers['cf-connecting-ip'] || '').trim();
-  // Only trust Cloudflare's header when the TCP peer is actually a Cloudflare
-  // edge address; a direct Render request can spoof any header.
-  if (cf && isCloudflareIp(remote)) return cf;
-  const forwarded = String(req.headers['x-forwarded-for'] || '')
-    .split(',')[0]
-    .trim();
-  return forwarded || remote || String(req.ip || 'unknown');
-}
 app.use(helmet({
   contentSecurityPolicy: false,
 }));
