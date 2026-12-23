@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livocal/features/status/services/status_audience.dart';
+import 'package:livocal/shared/utils/app_localizations.dart';
 import 'package:livocal/shared/utils/app_lock_state.dart';
 import 'package:livocal/shared/utils/phone_normalizer.dart';
 
@@ -261,13 +262,16 @@ void main() {
 
   test('French localization broken strings are repaired and lock UI localized',
       () {
-    final loc = File('lib/shared/utils/app_localizations.dart')
-        .readAsStringSync();
-    expect(loc.contains('Infos sur l’application'), isTrue);
-    expect(loc.contains('Paramètres d’appel'), isTrue);
-    expect(loc.contains('Exiger l’authentification biométrique'), isTrue);
-    expect(loc.contains('_lockValues'), isTrue);
-    expect(loc.contains('appLockedTitle'), isTrue);
+    final fr = AppStrings.localizedValues['fr']!;
+    expect(fr.values.any((v) => v.contains('Infos sur l’application')), isTrue);
+    expect(fr.values.any((v) => v.contains('Paramètres d’appel')), isTrue);
+    expect(
+      fr.values.any(
+        (v) => v.contains('Exiger l’authentification biométrique'),
+      ),
+      isTrue,
+    );
+    expect(fr.containsKey('appLockedTitle'), isTrue);
     final guard = File('lib/shared/widgets/app_auth_guard.dart')
         .readAsStringSync();
     expect(guard.contains("_lockT(context, 'appLockedTitle')"), isTrue);

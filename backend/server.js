@@ -15,6 +15,7 @@ import { renderErrorPage } from './pages/error_pages.js';
 import { renderPricingPage } from './pages/pricing_page.js';
 import { safeBuyerNext } from './services/http/safe_redirect.js';
 import { buildExport } from './services/admin/export.js';
+import { csvCell } from './services/admin/csv.js';
 import { reverseRecharge, ReverseError } from './services/billing/reverse.js';
 import {
   bookingEmail,
@@ -1059,13 +1060,6 @@ function filterAdminFeedback(feedback, { query = '', status = 'all' } = {}) {
     return [item.message, item.userId, item.phoneMasked, item.platform, item.appVersion, item.id]
       .some((value) => String(value || '').toLowerCase().includes(q));
   });
-}
-
-function csvCell(value) {
-  let text = String(value == null ? '' : value);
-  // Neutralise spreadsheet formula injection before quoting.
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
 }
 
 app.get('/admin/support/feedback.csv', async (req, res) => {

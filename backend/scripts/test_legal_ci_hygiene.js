@@ -8,6 +8,8 @@ const buyer = fs.readFileSync(new URL('../pages/buyer_pages.js', import.meta.url
 // Terms/privacy honesty (W11) and hashed contact matching disclosure.
 assert.ok(server.includes('Purchased minutes can be transferred to other Livocal users'));
 assert.ok(!server.includes('Minutes are non-transferable and expire as shown at purchase'));
+assert.ok(server.includes("import { csvCell } from './services/admin/csv.js';"));
+assert.ok(!server.includes('function csvCell(value)'));
 assert.ok(server.includes('hashed with SHA-256 on your device before matching'));
 assert.ok(!server.includes('Data Protection Officer'));
 assert.ok(server.includes('governed by the laws of Bangladesh'));
