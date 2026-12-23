@@ -5,10 +5,14 @@ const serverSource = fs.readFileSync(
   new URL('../server.js', import.meta.url),
   'utf8'
 );
-const start = serverSource.indexOf('async function claimBuyerBookings(');
-const end = serverSource.indexOf('async function listSavedFreelancers', start);
+const activitySource = fs.readFileSync(
+  new URL('../services/buyer/activity.js', import.meta.url),
+  'utf8'
+);
+const start = activitySource.indexOf('async function claimBuyerBookings(');
+const end = activitySource.indexOf('async function listSavedFreelancers', start);
 assert.ok(start > 0 && end > start, 'claimBuyerBookings block found');
-const claimBlock = serverSource.slice(start, end);
+const claimBlock = activitySource.slice(start, end);
 assert.ok(
   claimBlock.includes('buyerPhoneHash') &&
     !claimBlock.includes('guestEmail') &&
@@ -18,6 +22,10 @@ assert.ok(
 assert.ok(
   claimBlock.includes("where('buyerPhoneHash', '==', profile.phoneHash)"),
   'booking claim query is scoped to verified phone hash'
+);
+assert.ok(
+  serverSource.includes('createBuyerActivityService({ getFirestore: () => firestoreDb })'),
+  'server wires buyer activity service to Firestore'
 );
 // Every buyer booking mutation route must enforce buyerUid ownership.
 for (const route of [

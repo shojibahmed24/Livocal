@@ -90,7 +90,11 @@ the current relay.
   expired disappearing-message/status cleanup jobs to
   `services/media_cleanup_jobs.js`, admin phone/UID resolution to
   `services/admin/resolve_user.js`, and admin login-failure tracking to
-  `services/admin/login_guard.js`. Full ARB/intl migration and the rest of
+  `services/admin/login_guard.js`, billing pack/deposit gateway catalog
+  caching to `services/billing/catalog.js`, FCM token lookup/multicast push
+  and dead-token pruning to `services/notifications/push.js`, and buyer
+  booking/receipt/saved-freelancer/support loaders to
+  `services/buyer/activity.js`. Full ARB/intl migration and the rest of
   the `server.js` route split remain staged for further dedicated steps with
   full regression validation.
 - iOS validation still needs macOS: deployment target is now 13.0, `Podfile`
