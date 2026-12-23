@@ -78,6 +78,7 @@ import {
   createAdminLoginGuard,
 } from './services/admin/login_guard.js';
 import { createAdminRequestAuth } from './services/admin/request_auth.js';
+import { createAdminLoaders } from './services/admin/loaders.js';
 import { purgeAccountRecords } from './services/account_cleanup.js';
 import { canReviewCompletedCall } from './services/review_eligibility.js';
 import { isAppCheckProtectedPath } from './services/app_check_gate.js';
@@ -914,45 +915,9 @@ app.post(
   }
 );
 
-async function loadAdminFeedback(limit = 300) {
-  if (!firestoreDb) return [];
-  const feedbackSnap = await firestoreDb.collection('feedback').limit(limit).get();
-  return feedbackSnap.docs
-    .map((doc) => {
-      const data = doc.data() || {};
-      const phone = String(data.phoneNumber || '');
-      const createdAt =
-        data.createdAt?.toDate?.().toISOString?.() ||
-        (typeof data.createdAt === 'string' ? data.createdAt : '');
-      return {
-        id: doc.id,
-        ...data,
-        createdAt,
-        phoneMasked: phone.length >= 4 ? `••••${phone.slice(-4)}` : '',
-      };
-    })
-    .sort(
-      (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
-    );
-}
-
-async function loadAdminReports(limit = 300) {
-  if (!firestoreDb) return [];
-  const snap = await firestoreDb.collection('reports').limit(limit).get();
-  return snap.docs
-    .map((doc) => {
-      const data = doc.data() || {};
-      const timestamp =
-        data.timestamp?.toDate?.().toISOString?.() ||
-        data.createdAt?.toDate?.().toISOString?.() ||
-        (typeof data.timestamp === 'string' ? data.timestamp : '') ||
-        (typeof data.createdAt === 'string' ? data.createdAt : '');
-      return { id: doc.id, ...data, timestamp };
-    })
-    .sort(
-      (a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0)
-    );
-}
+const { loadAdminFeedback, loadAdminReports } = createAdminLoaders({
+  getFirestore: () => firestoreDb,
+});
 
 app.get('/admin/support/feedback.csv', async (req, res) => {
   if (!process.env.ADMIN_SECRET) return res.status(404).end();
