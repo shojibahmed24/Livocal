@@ -16,6 +16,8 @@ import { renderPricingPage } from './pages/pricing_page.js';
 import { safeBuyerNext } from './services/http/safe_redirect.js';
 import { buildExport } from './services/admin/export.js';
 import { csvCell } from './services/admin/csv.js';
+import { filterAdminFeedback } from './services/admin/feedback.js';
+import { sanitizeBoundedNote } from './services/validation.js';
 import { reverseRecharge, ReverseError } from './services/billing/reverse.js';
 import {
   bookingEmail,
@@ -531,11 +533,6 @@ async function fetchMeteredIceServers() {
   return list;
 }
 
-function sanitizeBoundedNote(val, maxLen = 500) {
-  if (val === undefined || val === null) return '';
-  return String(val).trim().slice(0, maxLen);
-}
-
 // Concurrent WebSocket session tracking per user UID & per IP (Rate Limiting)
 const activeUserSessions = new Map();
 const ipWsConnections = new Map();
@@ -1045,17 +1042,6 @@ async function loadAdminReports(limit = 300) {
     .sort(
       (a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0)
     );
-}
-
-function filterAdminFeedback(feedback, { query = '', status = 'all' } = {}) {
-  const q = String(query || '').trim().toLowerCase();
-  return (feedback || []).filter((item) => {
-    const itemStatus = String(item.status || 'open').toLowerCase();
-    if (status !== 'all' && itemStatus !== status) return false;
-    if (!q) return true;
-    return [item.message, item.userId, item.phoneMasked, item.platform, item.appVersion, item.id]
-      .some((value) => String(value || '').toLowerCase().includes(q));
-  });
 }
 
 app.get('/admin/support/feedback.csv', async (req, res) => {
