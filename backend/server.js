@@ -80,6 +80,9 @@ import {
 import { createAdminRequestAuth } from './services/admin/request_auth.js';
 import { createAdminLoaders } from './services/admin/loaders.js';
 import { createAdminUiAuth } from './services/admin/ui_auth.js';
+import { createPaymentPiiMigration } from './services/account/payment_pii_migration.js';
+import { createBookingReminderJob } from './services/booking/reminders.js';
+import { createPublicOrigin } from './services/http/public_origin.js';
 import { purgeAccountRecords } from './services/account_cleanup.js';
 import { canReviewCompletedCall } from './services/review_eligibility.js';
 import { isAppCheckProtectedPath } from './services/app_check_gate.js';
@@ -1123,13 +1126,7 @@ const CANONICAL_HOST = CANONICAL_ORIGIN.replace(/^https?:\/\//i, '').toLowerCase
 const RENDER_HOST_SUFFIX = '.onrender.com';
 
 /** Absolute origin used for every link we hand to users. */
-function publicOrigin(req) {
-  // Never trust the request Host header for canonical/OG/share links: use the
-  // configured public origin so a spoofed Host cannot poison links or caches.
-  const configured = String(process.env.PUBLIC_ORIGIN || '').trim();
-  if (configured) return configured.replace(/\/+$/, '');
-  return CANONICAL_ORIGIN;
-}
+const publicOrigin = createPublicOrigin({ canonicalOrigin: CANONICAL_ORIGIN });
 
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
@@ -12791,84 +12788,9 @@ wss.on('connection', (clientWs, req) => {
   }
 });
 
-/**
- * Automatically checks and runs one-time User Payment PII Isolation Migration on server boot.
- * Scans all /users documents, moves any legacy financial addresses to
- * users/{userId}/wallet/payment_settings, and scrubs them from the parent user doc.
- * Tracks completion state in _system_migrations/payment_pii_isolation.
- */
-async function autoRunPaymentPiiMigrationOnBoot() {
-  if (!firestoreDb) return;
-
-  const PAYMENT_FIELDS = [
-    'binancePayId',
-    'cryptoUsdtTrc20',
-    'cryptoUsdtBep20',
-    'bkashNumber',
-    'nagadNumber',
-  ];
-
-  try {
-    const migrationRef = firestoreDb.collection('_system_migrations').doc('payment_pii_isolation');
-    const doc = await migrationRef.get();
-    if (doc.exists && doc.data() && doc.data().completed) {
-      console.log(`[Migration] User Payment PII isolation already completed on ${doc.data().completedAt}`);
-      return;
-    }
-
-    console.log('[Migration] Checking and running one-time User Payment PII Isolation Migration on boot...');
-    const usersSnapshot = await firestoreDb.collection('users').get();
-    let scannedUsers = 0;
-    let migratedUsers = 0;
-    let scrubbedUsers = 0;
-
-    for (const userDoc of usersSnapshot.docs) {
-      scannedUsers++;
-      const userData = userDoc.data();
-      const paymentUpdates = {};
-      const deleteUpdates = {};
-      let hasLegacyPayment = false;
-
-      for (const field of PAYMENT_FIELDS) {
-        if (field in userData) {
-          hasLegacyPayment = true;
-          const val = userData[field];
-          if (typeof val === 'string' && val.trim().length > 0) {
-            paymentUpdates[field] = val.trim();
-          }
-          deleteUpdates[field] = FieldValue.delete();
-        }
-      }
-
-      if (hasLegacyPayment) {
-        const batch = firestoreDb.batch();
-        if (Object.keys(paymentUpdates).length > 0) {
-          const settingsRef = userDoc.ref.collection('wallet').doc('payment_settings');
-          paymentUpdates.updatedAt = new Date().toISOString();
-          paymentUpdates.migratedFromUserDoc = true;
-          batch.set(settingsRef, paymentUpdates, { merge: true });
-          migratedUsers++;
-        }
-        batch.update(userDoc.ref, deleteUpdates);
-        await batch.commit();
-        scrubbedUsers++;
-      }
-    }
-
-    await migrationRef.set({
-      completed: true,
-      completedAt: new Date().toISOString(),
-      scannedUsers,
-      migratedUsers,
-      scrubbedUsers,
-      triggeredBy: 'server_boot',
-    }, { merge: true });
-
-    console.log(`[Migration] Boot migration complete. Scanned: ${scannedUsers}, Migrated: ${migratedUsers}, Scrubbed: ${scrubbedUsers}`);
-  } catch (err) {
-    console.warn('[Migration] Note: Payment PII migration boot check skipped or error:', err.message);
-  }
-}
+const { autoRunPaymentPiiMigrationOnBoot } = createPaymentPiiMigration({
+  getFirestore: () => firestoreDb,
+});
 
 // Housekeeping: OTP documents expire after 5 minutes and are deleted on use,
 // but a periodic sweep keeps abandoned requests from accumulating.
@@ -12885,48 +12807,15 @@ setInterval(() => {
   }
 }, 10 * 60 * 1000).unref?.();
 
-async function runBookingReminderJob() {
-  if (!firestoreDb || !emailConfigured()) return;
-  const now = Date.now();
-  const horizon = now + 24 * 60 * 60 * 1000;
-  try {
-    const snap = await firestoreDb
-      .collection('bookings')
-      .where('status', '==', 'confirmed')
-      .limit(500)
-      .get();
-    for (const doc of snap.docs) {
-      const row = doc.data() || {};
-      const start = Date.parse(row.startAt);
-      if (!Number.isFinite(start) || start <= now || start > horizon) continue;
-      let to = isEmail(row.guestContact) ? row.guestContact : '';
-      let locale = row.locale || 'en';
-      if (!to && row.buyerUid) {
-        const contact = await buyerContact(firestoreDb, row.buyerUid);
-        to = contact.email;
-        locale = contact.locale || locale;
-      }
-      if (!to) continue;
-      const template = bookingReminderEmail({
-        hostName: row.hostName || 'Freelancer',
-        startAt: row.startAt,
-        link: publicUrl(`/buyer/bookings/${encodeURIComponent(doc.id)}`),
-        locale,
-      });
-      await sendEmailOnce({
-        firestore: firestoreDb,
-        dedupeKey: `booking_reminder_${doc.id}_${new Date(start).toISOString().slice(0, 10)}`,
-        to,
-        subject: template.subject,
-        html: template.html,
-        text: template.text,
-        tag: template.tag,
-      }).catch(() => {});
-    }
-  } catch (err) {
-    console.warn('[Email] booking reminder job failed:', err.message);
-  }
-}
+const { runBookingReminderJob } = createBookingReminderJob({
+  getFirestore: () => firestoreDb,
+  emailConfigured,
+  isEmail,
+  buyerContact,
+  bookingReminderEmail,
+  publicUrl,
+  sendEmailOnce,
+});
 
 async function runTranslationProbe() {
   const now = () => new Date().toISOString();

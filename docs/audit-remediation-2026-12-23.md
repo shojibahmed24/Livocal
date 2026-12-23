@@ -102,7 +102,10 @@ the current relay.
   `services/account/two_factor.js`, admin feedback/report loaders to
   `services/admin/loaders.js`, CSP header builders to `services/http/csp.js`,
   admin UI login/security/auth gate to `services/admin/ui_auth.js`, and buyer
-  web auth/language/login-page helpers to `services/buyer/web_auth.js`. Full
+  web auth/language/login-page helpers to `services/buyer/web_auth.js`,
+  boot payment-PII migration to `services/account/payment_pii_migration.js`,
+  booking reminder job to `services/booking/reminders.js`, and canonical
+  public-origin resolution to `services/http/public_origin.js`. Full
   ARB/intl migration and the rest of the `server.js` route split remain staged
   for further dedicated steps with full regression validation.
 - iOS validation still needs macOS: deployment target is now 13.0, `Podfile`
