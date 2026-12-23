@@ -71,6 +71,10 @@ import {
 } from './services/media_ownership.js';
 import { createMediaCleanupJobs } from './services/media_cleanup_jobs.js';
 import { resolveAdminUserUid } from './services/admin/resolve_user.js';
+import {
+  ADMIN_LOGIN_WINDOW_MS,
+  createAdminLoginGuard,
+} from './services/admin/login_guard.js';
 import { purgeAccountRecords } from './services/account_cleanup.js';
 import { canReviewCompletedCall } from './services/review_eligibility.js';
 import { isAppCheckProtectedPath } from './services/app_check_gate.js';
@@ -723,41 +727,11 @@ if (!ADMIN_TOTP_CONFIG_VALID) {
   }
 }
 
-// Five failed attempts from one IP in 15 minutes block further tries for
-// 15 minutes. Password and TOTP failures share the same counter.
-const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const ADMIN_LOGIN_MAX_FAILURES = 5;
-const adminLoginFailures = new Map();
-
-function adminLoginKey(req) {
-  return requestClientIp(req);
-}
-
-function adminLoginBlocked(req) {
-  const key = adminLoginKey(req);
-  const entry = adminLoginFailures.get(key);
-  if (!entry) return false;
-  if (Date.now() - entry.firstAt > ADMIN_LOGIN_WINDOW_MS) {
-    adminLoginFailures.delete(key);
-    return false;
-  }
-  return entry.count >= ADMIN_LOGIN_MAX_FAILURES;
-}
-
-function recordAdminLoginFailure(req) {
-  const key = adminLoginKey(req);
-  const now = Date.now();
-  const entry = adminLoginFailures.get(key);
-  if (!entry || now - entry.firstAt > ADMIN_LOGIN_WINDOW_MS) {
-    adminLoginFailures.set(key, { count: 1, firstAt: now });
-  } else {
-    entry.count += 1;
-  }
-}
-
-function clearAdminLoginFailures(req) {
-  adminLoginFailures.delete(adminLoginKey(req));
-}
+const {
+  adminLoginBlocked,
+  recordAdminLoginFailure,
+  clearAdminLoginFailures,
+} = createAdminLoginGuard({ getClientIp: requestClientIp });
 
 function currentAdminSession(req) {
   return verifyAdminSession(readCookie(req, ADMIN_SESSION_COOKIE));

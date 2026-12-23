@@ -88,8 +88,9 @@ the current relay.
   loaders plus bounded profile-view throttle to `services/booking/public.js`
   and `services/profiles/view_throttle.js` (with direct unit tests), and
   expired disappearing-message/status cleanup jobs to
-  `services/media_cleanup_jobs.js`, and admin phone/UID resolution to
-  `services/admin/resolve_user.js`. Full ARB/intl migration and the rest of
+  `services/media_cleanup_jobs.js`, admin phone/UID resolution to
+  `services/admin/resolve_user.js`, and admin login-failure tracking to
+  `services/admin/login_guard.js`. Full ARB/intl migration and the rest of
   the `server.js` route split remain staged for further dedicated steps with
   full regression validation.
 - iOS validation still needs macOS: deployment target is now 13.0, `Podfile`
