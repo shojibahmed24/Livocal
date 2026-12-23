@@ -77,6 +77,7 @@ import {
   ADMIN_LOGIN_WINDOW_MS,
   createAdminLoginGuard,
 } from './services/admin/login_guard.js';
+import { createAdminRequestAuth } from './services/admin/request_auth.js';
 import { purgeAccountRecords } from './services/account_cleanup.js';
 import { canReviewCompletedCall } from './services/review_eligibility.js';
 import { isAppCheckProtectedPath } from './services/app_check_gate.js';
@@ -104,12 +105,10 @@ import {
 } from './services/password/reset.js';
 import { verifyAccountReauth, verifyAuthFreshness } from './services/password/reauth.js';
 import {
-  ADMIN_CSRF_COOKIE,
   ADMIN_SESSION_CONFIGURED,
   ADMIN_SESSION_COOKIE,
   clearAdminSessionCookie,
   createAdminSession,
-  createCsrfToken,
   readCookie,
   setAdminSessionCookie,
   setCsrfCookie,
@@ -671,47 +670,12 @@ const {
   clearAdminLoginFailures,
 } = createAdminLoginGuard({ getClientIp: requestClientIp });
 
-function currentAdminSession(req) {
-  return verifyAdminSession(readCookie(req, ADMIN_SESSION_COOKIE));
-}
-
-function logAdminAuthEvent(req, event, result) {
-  if (!firestoreDb) return;
-  try {
-    firestoreDb
-      .collection('admin_audit')
-      .add({
-        event,
-        result,
-        method: req.method,
-        path: String(req.originalUrl || req.url || '').split('?')[0],
-        ip: req.ip || '',
-        at: new Date().toISOString(),
-        atMs: Date.now(),
-        ua: String(req.headers['user-agent'] || '').slice(0, 180),
-      })
-      .catch(() => {});
-  } catch (_) {}
-}
-
-function loginCsrf(req, res) {
-  const token = readCookie(req, ADMIN_CSRF_COOKIE) || createCsrfToken();
-  setCsrfCookie(req, res, token);
-  return token;
-}
-
-function requireAdminCsrf(req, res) {
-  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
-    return true;
-  }
-  const submitted = req.headers['x-csrf-token'] || req.body?.csrf;
-  if (verifyCsrf(req, submitted)) return true;
-  res.status(403).json({
-    error: 'csrf_failed',
-    message: 'CSRF token missing or invalid.',
-  });
-  return false;
-}
+const {
+  currentAdminSession,
+  logAdminAuthEvent,
+  loginCsrf,
+  requireAdminCsrf,
+} = createAdminRequestAuth({ getFirestore: () => firestoreDb });
 
 function sendAdminLoginPage(req, res, { status = 200, error = '' } = {}) {
   const csrfToken = loginCsrf(req, res);

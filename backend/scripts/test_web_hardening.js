@@ -123,6 +123,15 @@ assert.match(
 );
 assert.match(
   serverSource,
+  /createAdminRequestAuth\(\{ getFirestore: \(\) => firestoreDb \}\)/,
+  'server wires admin request auth helpers'
+);
+const requestAuthSource = fs.readFileSync(
+  new URL('../services/admin/request_auth.js', import.meta.url),
+  'utf8'
+);
+assert.match(
+  requestAuthSource,
   /function requireAdminCsrf\(req, res\)[\s\S]{0,500}verifyCsrf\(req, submitted\)/,
   'admin CSRF middleware validates double-submit token'
 );
