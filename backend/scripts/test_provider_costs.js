@@ -459,10 +459,14 @@ test('server billing rates, WS provider tracking and ledger writes are wired', (
   assert.match(ledgerMetricsSource, /providerMinuteCostUsd/);
   assert.match(ledgerMetricsSource, /deductedAtEnd/);
 
-  const resolveLedgerMatch = server.match(
-    /function resolveLedgerProviderCost\([\s\S]*?\n\}/
+  const providerCostsSource = fs.readFileSync(
+    new URL('../services/billing/provider_costs.js', import.meta.url),
+    'utf8'
   );
-  assert.ok(resolveLedgerMatch, 'resolveLedgerProviderCost must exist in server.js');
+  const resolveLedgerMatch = providerCostsSource.match(
+    /export function resolveLedgerProviderCost\([\s\S]*?\n\}/
+  );
+  assert.ok(resolveLedgerMatch, 'resolveLedgerProviderCost must exist in provider_costs.js');
   assert.match(resolveLedgerMatch[0], /resolveProviderCostUsd/);
   assert.doesNotMatch(resolveLedgerMatch[0], /Number\(raw\)/);
 });

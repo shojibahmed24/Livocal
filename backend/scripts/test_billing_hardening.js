@@ -55,7 +55,7 @@ assert.match(serverSource, /minutesDueForSession\(/);
 // optional client /api/wallet/call-end request.
 const finalizeStart = serverSource.indexOf('function finalizeBillingSession(key');
 const finalizeEnd = serverSource.indexOf(
-  'const SAFE_LANG_CODE_REGEX',
+  "wss.on('connection'",
   finalizeStart
 );
 assert.ok(finalizeStart > 0 && finalizeEnd > finalizeStart);

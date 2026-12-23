@@ -60,3 +60,13 @@ export function resolveProviderCostUsd(
   const parsed = parseProviderCostUsd(raw);
   return parsed !== null ? parsed : providerMinuteCostUsd(providerId, env);
 }
+
+export function resolveLedgerProviderCost(
+  record,
+  providerId = normalizeProviderId(record?.translationProvider || 'gemini')
+) {
+  return resolveProviderCostUsd(
+    record?.providerCostUsd ?? record?.geminiCostUsd,
+    providerId
+  );
+}
