@@ -70,6 +70,7 @@ import {
   recordMediaAsset,
 } from './services/media_ownership.js';
 import { createMediaCleanupJobs } from './services/media_cleanup_jobs.js';
+import { resolveAdminUserUid } from './services/admin/resolve_user.js';
 import { purgeAccountRecords } from './services/account_cleanup.js';
 import { canReviewCompletedCall } from './services/review_eligibility.js';
 import { isAppCheckProtectedPath } from './services/app_check_gate.js';
@@ -9011,55 +9012,7 @@ app.post('/api/admin/verify-onchain', authenticateAdmin, async (req, res) => {
   }
 });
 
-// Resolves the "phone or UID" field used by admin top-up tools. Phone numbers
-// live in Firebase Auth now (the shared users doc deliberately omits them).
-async function resolveAdminUserUid({ userId, phone }) {
-  const raw = String(userId || phone || '').trim();
-  if (!raw || !firestoreDb) return '';
 
-  // Direct UID, or a phone that happens to equal a document id.
-  const direct = await firestoreDb.collection('users').doc(raw).get();
-  if (direct.exists) return raw;
-
-  const digits = raw.replace(/\D/g, '');
-  if (digits.length < 7) return '';
-
-  const e164Candidates = new Set();
-  if (raw.startsWith('+')) e164Candidates.add(`+${digits}`);
-  if (digits.startsWith('880')) e164Candidates.add(`+${digits}`);
-  else if (digits.startsWith('0')) e164Candidates.add(`+880${digits.slice(1)}`);
-  else {
-    e164Candidates.add(`+880${digits}`);
-    e164Candidates.add(`+${digits}`);
-  }
-
-  if (authService) {
-    for (const e164 of e164Candidates) {
-      try {
-        const record = await authService.getUserByPhoneNumber(e164);
-        if (record?.uid) return record.uid;
-      } catch (_) {
-        // auth/user-not-found is expected for unknown numbers
-      }
-    }
-  }
-
-  // Legacy rows may still carry a phone field.
-  const values = new Set([raw, digits, ...e164Candidates]);
-  for (const value of values) {
-    for (const field of ['phone.number', 'phone.formattedNumber']) {
-      const query = await firestoreDb
-        .collection('users')
-        .where(field, '==', value)
-        .limit(1)
-        .get();
-      if (!query.empty) return query.docs[0].id;
-    }
-  }
-  return '';
-}
-
-// Admin Manual Top-up endpoint with Idempotency Protection
 app.post('/api/admin/wallet/topup', authenticateAdmin, async (req, res) => {
   const { phone, userId, minutes, amount, notes, adminName, idempotencyKey, transactionId } = req.body || {};
   const isTrial = req.body?.trial === true || req.body?.trial === 'true';
@@ -9078,7 +9031,12 @@ app.post('/api/admin/wallet/topup', authenticateAdmin, async (req, res) => {
     : null;
 
   try {
-    const targetUid = await resolveAdminUserUid({ userId, phone });
+    const targetUid = await resolveAdminUserUid({
+      firestore: firestoreDb,
+      auth: authService,
+      userId,
+      phone,
+    });
 
     if (!targetUid) {
       return res.status(404).json({ error: 'User not found with the provided phone or ID' });
