@@ -107,8 +107,9 @@ the current relay.
   booking reminder job to `services/booking/reminders.js`, canonical
   public-origin resolution to `services/http/public_origin.js`, and
   provider-agnostic translation probe state/generation guards to
-  `services/translation/probe_runner.js`, and detailed health payload building
-  to `services/health/detail.js`. Full ARB/intl migration and the rest of the
+  `services/translation/probe_runner.js`, detailed health payload building
+  to `services/health/detail.js`, and guest-room tokens/registry service to
+  `services/rooms/join_rooms.js`. Full ARB/intl migration and the rest of the
   `server.js` route split remain staged for further dedicated steps with full
   regression validation.
 - CI fixes for the P3 branch: the add-contact static security test now checks

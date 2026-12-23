@@ -85,6 +85,7 @@ import { createBookingReminderJob } from './services/booking/reminders.js';
 import { createPublicOrigin } from './services/http/public_origin.js';
 import { createTranslationProbeRunner } from './services/translation/probe_runner.js';
 import { createHealthDetailBuilder } from './services/health/detail.js';
+import { createJoinRoomService } from './services/rooms/join_rooms.js';
 import { purgeAccountRecords } from './services/account_cleanup.js';
 import { canReviewCompletedCall } from './services/review_eligibility.js';
 import { isAppCheckProtectedPath } from './services/app_check_gate.js';
@@ -2405,153 +2406,20 @@ if (!JOIN_SECRET_ENV) {
     '[GuestRoom] JOIN_SECRET is not configured; using an ephemeral secret. Guest links stop working after a restart.'
   );
 }
-const joinRooms = new Map();
+const {
+  joinRooms,
+  signJoinToken,
+  verifyJoinToken,
+  memoryRoom,
+  getOrCreateJoinRoom,
+  loadJoinRoom,
+  sweepExpiredJoinRooms,
+} = createJoinRoomService({
+  getFirestore: () => firestoreDb,
+  secret: JOIN_SECRET,
+});
 
-function signJoinToken(roomId, role, ttlSeconds = 7200) {
-  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
-  const payload = `${roomId}.${role}.${exp}`;
-  const sig = crypto
-    .createHmac('sha256', JOIN_SECRET)
-    .update(payload)
-    .digest('base64url');
-  return `${payload}.${sig}`;
-}
-
-function verifyJoinToken(token) {
-  const parts = String(token || '').split('.');
-  if (parts.length !== 4) return null;
-  const [roomId, role, expRaw, sig] = parts;
-  const expected = crypto
-    .createHmac('sha256', JOIN_SECRET)
-    .update(`${roomId}.${role}.${expRaw}`)
-    .digest('base64url');
-  const a = Buffer.from(sig);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-  if (Number(expRaw) * 1000 < Date.now()) return null;
-  if (role !== 'host' && role !== 'guest') return null;
-  return { roomId, role };
-}
-
-const JOIN_ROOM_TTL_MS = 2 * 60 * 60 * 1000;
-
-function memoryRoom(roomId, hostName, expires, slug, hostUid) {
-  let room = joinRooms.get(roomId);
-  if (!room) {
-    room = {
-      host: null,
-      guest: null,
-      hostName: hostName || 'Livocal',
-      expires: expires || Date.now() + JOIN_ROOM_TTL_MS,
-      slug: slug || '',
-      hostUid: hostUid || '',
-    };
-    joinRooms.set(roomId, room);
-  } else {
-    if (slug) room.slug = slug;
-    if (hostUid) room.hostUid = hostUid;
-  }
-  return room;
-}
-
-/**
- * Reuses the host's live room when it is still open so a browser reload or a
- * relay restart does not invalidate the guest link that was already shared.
- */
-async function getOrCreateJoinRoom(slug, hostName, hostUid) {
-  const name = hostName || 'Livocal';
-  const now = Date.now();
-  if (firestoreDb) {
-    try {
-      const snapshot = await firestoreDb
-        .collection('join_rooms')
-        .where('slug', '==', slug)
-        .limit(5)
-        .get();
-      let best = null;
-      snapshot.forEach((doc) => {
-        const data = doc.data() || {};
-        const exp = data.expiresAt?.toMillis
-          ? data.expiresAt.toMillis()
-          : Number(data.expiresAt) || 0;
-        if (exp > now && (!best || exp > best.expires)) {
-          best = {
-            roomId: doc.id,
-            exp,
-            hostName: data.hostName || name,
-            hostUid: data.hostUid || hostUid || '',
-          };
-        }
-      });
-      if (best) {
-        if (!best.hostUid && hostUid) {
-          best.hostUid = hostUid;
-          firestoreDb
-            .collection('join_rooms')
-            .doc(best.roomId)
-            .set({ hostUid }, { merge: true })
-            .catch(() => {});
-        }
-        memoryRoom(best.roomId, best.hostName, best.exp, slug, best.hostUid);
-        return {
-          roomId: best.roomId,
-          hostName: best.hostName,
-          hostUid: best.hostUid,
-          expires: best.exp,
-        };
-      }
-      const roomId = crypto.randomBytes(9).toString('hex');
-      const expires = now + JOIN_ROOM_TTL_MS;
-      await firestoreDb
-        .collection('join_rooms')
-        .doc(roomId)
-        .set({
-          slug,
-          roomId,
-          hostName: name,
-          hostUid: hostUid || '',
-          createdAt: FieldValue.serverTimestamp(),
-          expiresAt: Timestamp.fromMillis(expires),
-        });
-      memoryRoom(roomId, name, expires, slug, hostUid);
-      return { roomId, hostName: name, hostUid: hostUid || '', expires };
-    } catch (err) {
-      console.warn('[GuestRoom] registry unavailable:', err.message);
-    }
-  }
-  const roomId = crypto.randomBytes(9).toString('hex');
-  const expires = now + JOIN_ROOM_TTL_MS;
-  memoryRoom(roomId, name, expires, slug, hostUid);
-  return { roomId, hostName: name, hostUid: hostUid || '', expires };
-}
-
-async function loadJoinRoom(roomId) {
-  const cached = joinRooms.get(roomId);
-  if (cached) return cached;
-  if (!firestoreDb) return null;
-  try {
-    const doc = await firestoreDb.collection('join_rooms').doc(roomId).get();
-    if (!doc.exists) return null;
-    const data = doc.data() || {};
-    const exp = data.expiresAt?.toMillis
-      ? data.expiresAt.toMillis()
-      : Number(data.expiresAt) || 0;
-    if (exp < Date.now()) return null;
-    return memoryRoom(roomId, data.hostName, exp, data.slug, data.hostUid);
-  } catch (err) {
-    console.warn('[GuestRoom] room load failed:', err.message);
-    return null;
-  }
-}
-
-setInterval(() => {
-  const now = Date.now();
-  for (const [roomId, room] of joinRooms.entries()) {
-    if (room.expires < now && !room.host && !room.guest) {
-      joinRooms.delete(roomId);
-    }
-  }
-}, 5 * 60 * 1000).unref();
+setInterval(sweepExpiredJoinRooms, 5 * 60 * 1000).unref();
 
 app.get('/api/public/ice', apiLimiter, async (req, res) => {
   const iceServers = [
