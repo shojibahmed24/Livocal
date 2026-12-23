@@ -489,13 +489,18 @@ assert.ok(
 );
 
 // Health detail exposes the current translation probe state.
+const healthDetailSource = fs.readFileSync(
+  new URL('../services/health/detail.js', import.meta.url),
+  'utf8'
+);
 const healthDetailBlock = (
-  server.match(/async function buildHealthDetail\(\) \{[\s\S]*?\r?\n\}/) ||
-  ['']
+  healthDetailSource.match(
+    /async function buildHealthDetail\(\) \{[\s\S]*?\r?\n  \}/
+  ) || ['']
 )[0];
 assert.ok(healthDetailBlock, 'buildHealthDetail function missing');
 const translationDetailBlock = (
-  healthDetailBlock.match(/translation: \{[\s\S]*?\r?\n    \},/) || ['']
+  healthDetailBlock.match(/translation: \{[\s\S]*?\r?\n      \},/) || ['']
 )[0];
 assert.ok(
   translationDetailBlock,

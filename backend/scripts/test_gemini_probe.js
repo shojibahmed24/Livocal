@@ -115,12 +115,17 @@ assert.ok(
 );
 
 // Health detail exposes the current probe state alongside provider status.
-const healthDetailMatch = serverSource.match(
-  /async function buildHealthDetail\(\) \{[\s\S]*?\r?\n\}/
+const healthDetailSource = fs.readFileSync(
+  new URL('../services/health/detail.js', import.meta.url),
+  'utf8'
+);
+const healthDetailMatch = healthDetailSource.match(
+  /async function buildHealthDetail\(\) \{[\s\S]*?\r?\n  \}/
 );
 assert.ok(healthDetailMatch, 'buildHealthDetail must be defined');
+assert.match(serverSource, /createHealthDetailBuilder/);
 const translationDetailMatch = healthDetailMatch[0].match(
-  /translation: \{[\s\S]*?\r?\n    \},/
+  /translation: \{[\s\S]*?\r?\n      \},/
 );
 assert.ok(
   translationDetailMatch,

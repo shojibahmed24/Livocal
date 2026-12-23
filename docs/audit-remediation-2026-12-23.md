@@ -107,9 +107,14 @@ the current relay.
   booking reminder job to `services/booking/reminders.js`, canonical
   public-origin resolution to `services/http/public_origin.js`, and
   provider-agnostic translation probe state/generation guards to
-  `services/translation/probe_runner.js`. Full ARB/intl migration and the rest
-  of the `server.js` route split remain staged for further dedicated steps with
-  full regression validation.
+  `services/translation/probe_runner.js`, and detailed health payload building
+  to `services/health/detail.js`. Full ARB/intl migration and the rest of the
+  `server.js` route split remain staged for further dedicated steps with full
+  regression validation.
+- CI fixes for the P3 branch: the add-contact static security test now checks
+  the extracted page module, and `android/build.gradle` supplies AGP 9
+  namespace/compileSdk metadata for legacy `isar_flutter_libs` on clean pub
+  caches.
 - iOS validation still needs macOS: deployment target is now 13.0, `Podfile`
   uses no old git-tag pins, and `Podfile.lock` was removed (run `pod install` on
   a Mac). Some Android plugins still emit Flutter's future built-in-Kotlin

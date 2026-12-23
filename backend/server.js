@@ -84,6 +84,7 @@ import { createPaymentPiiMigration } from './services/account/payment_pii_migrat
 import { createBookingReminderJob } from './services/booking/reminders.js';
 import { createPublicOrigin } from './services/http/public_origin.js';
 import { createTranslationProbeRunner } from './services/translation/probe_runner.js';
+import { createHealthDetailBuilder } from './services/health/detail.js';
 import { purgeAccountRecords } from './services/account_cleanup.js';
 import { canReviewCompletedCall } from './services/review_eligibility.js';
 import { isAppCheckProtectedPath } from './services/app_check_gate.js';
@@ -1485,65 +1486,6 @@ const { ensureSupabaseBucket, checkSupabaseBucket } = createSupabaseBucketHealth
   chatBucket: SUPABASE_CHAT_BUCKET,
 });
 
-async function buildHealthDetail() {
-  const supabaseBucket = await checkSupabaseBucket();
-  const active = await resolveActiveProvider({ db: firestoreDb });
-  return {
-    status: 'ok',
-    service: 'Livocal Live Relay Gateway',
-    uptime: Math.round(process.uptime()),
-    translation: {
-      active: active.provider?.id || null,
-      source: active.source,
-      probe: getTranslationProbe(),
-      providers: describeProviders().map((provider) => ({
-        id: provider.id,
-        configured: provider.configured,
-        supportedCount: provider.supportedCount,
-        notes: provider.notes,
-      })),
-    },
-    hasTurn: Boolean(
-      METERED_API_KEY ||
-        (process.env.TURN_URL &&
-          (process.env.TURN_SECRET ||
-            (process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL)))
-    ),
-    turnProvider: METERED_API_KEY ? 'metered' : 'static',
-    textModel: TEXT_MODEL,
-    proposalProvider: OPENROUTER_API_KEY
-      ? 'openrouter'
-      : (GEMINI_API_KEY ? 'gemini' : 'fallback'),
-    openrouterModel: OPENROUTER_MODEL,
-    openrouterFallbackModel: OPENROUTER_FALLBACK_MODEL || null,
-    openrouterModelIsFree: /:free$/i.test(OPENROUTER_MODEL),
-    summaryModel: SUMMARY_MODEL,
-    imageUploadProvider: CLOUDINARY_READY ? 'cloudinary' : 'none',
-    imageUploadConfigured: CLOUDINARY_READY,
-    privateFilesProvider: SUPABASE_READY ? 'supabase' : 'none',
-    privateFilesConfigured: SUPABASE_READY,
-    supabaseBucket,
-    joinSecretConfigured: Boolean(JOIN_SECRET_ENV),
-    joinSecretMode: JOIN_SECRET_ENV ? 'env' : 'ephemeral',
-    otp: otpStatus(),
-    email: emailStatus(),
-    adminTotpEnabled: ADMIN_TOTP_ENABLED,
-    adminSessionConfigured: ADMIN_SESSION_CONFIGURED,
-    buyerPortalEnabled: BUYER_PORTAL_ENABLED,
-    buyerSessionConfigured: BUYER_SESSION_CONFIGURED,
-    playBillingEnabled: playBillingEnabled(),
-    playBillingConfigured: playBillingConfigured(),
-    appCheckEnforced: APP_CHECK_ENFORCE,
-    publicBaseUrl: CANONICAL_ORIGIN,
-    androidAppLinksConfigured: ANDROID_CERT_SHA256.length > 0,
-    digestConfigured: Boolean(process.env.DIGEST_SECRET?.trim()),
-    supportEmailConfigured: Boolean(process.env.SUPPORT_EMAIL?.trim()),
-    errorReportingConfigured: errorReportingConfigured(),
-    privacyRoute: true,
-    timestamp: new Date().toISOString(),
-  };
-}
-
 // Public liveness probe: nothing configuration-specific. Detailed provider /
 // probe status is available only via the ops-key protected health-detail route.
 app.get('/health', (req, res) => {
@@ -2731,6 +2673,37 @@ const ANDROID_CERT_SHA256 = [
   .flatMap((value) => String(value).split(','))
   .map((value) => value.trim())
   .filter(Boolean);
+
+const { buildHealthDetail } = createHealthDetailBuilder({
+  getFirestore: () => firestoreDb,
+  checkSupabaseBucket,
+  resolveActiveProvider,
+  describeProviders,
+  getTranslationProbe,
+  meteredApiKey: METERED_API_KEY,
+  getEnv: () => process.env,
+  textModel: TEXT_MODEL,
+  openRouterApiKey: OPENROUTER_API_KEY,
+  geminiApiKey: GEMINI_API_KEY,
+  openRouterModel: OPENROUTER_MODEL,
+  openRouterFallbackModel: OPENROUTER_FALLBACK_MODEL,
+  summaryModel: SUMMARY_MODEL,
+  cloudinaryReady: CLOUDINARY_READY,
+  supabaseReady: SUPABASE_READY,
+  joinSecretEnv: JOIN_SECRET_ENV,
+  otpStatus,
+  emailStatus,
+  adminTotpEnabled: ADMIN_TOTP_ENABLED,
+  adminSessionConfigured: ADMIN_SESSION_CONFIGURED,
+  buyerPortalEnabled: BUYER_PORTAL_ENABLED,
+  buyerSessionConfigured: BUYER_SESSION_CONFIGURED,
+  playBillingEnabled,
+  playBillingConfigured,
+  appCheckEnforce: APP_CHECK_ENFORCE,
+  canonicalOrigin: CANONICAL_ORIGIN,
+  androidCertSha256: ANDROID_CERT_SHA256,
+  errorReportingConfigured,
+});
 
 app.get('/favicon.ico', (req, res) => res.redirect(301, '/static/icon-192.png'));
 
