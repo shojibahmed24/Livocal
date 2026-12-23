@@ -167,7 +167,15 @@ assert.ok(
   /\/api\/account\/2fa\/enable[\s\S]{0,160}requireFreshAuth/.test(server),
   '2FA enable requires fresh auth'
 );
-assert.ok(server.includes('supabaseBucketFailedAt'), 'Supabase failed init retries with backoff');
+const supabaseHealth = fs.readFileSync(
+  new URL('../services/health/supabase_bucket.js', import.meta.url),
+  'utf8'
+);
+assert.ok(
+  supabaseHealth.includes('supabaseBucketFailedAt') &&
+    server.includes('createSupabaseBucketHealth'),
+  'Supabase failed init retries with backoff'
+);
 assert.ok(server.includes('backupSkipReason'), 'backup route uses stale-marker guard');
 assert.ok(server.includes('const escapeHtml'), 'feedback email escapes all fields');
 assert.ok(server.includes('supportThreads'), 'account export includes support threads');

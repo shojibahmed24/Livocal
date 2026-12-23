@@ -94,7 +94,10 @@ the current relay.
   caching to `services/billing/catalog.js`, FCM token lookup/multicast push
   and dead-token pruning to `services/notifications/push.js`, and buyer
   booking/receipt/saved-freelancer/support loaders to
-  `services/buyer/activity.js`. Full ARB/intl migration and the rest of
+  `services/buyer/activity.js`, Supabase chat bucket health/bootstrap to
+  `services/health/supabase_bucket.js`, Metered TURN credential fetching to
+  `services/turn/metered_ice.js`, and recharge receipt email delivery to
+  `services/email/recharge_receipt.js`. Full ARB/intl migration and the rest of
   the `server.js` route split remain staged for further dedicated steps with
   full regression validation.
 - iOS validation still needs macOS: deployment target is now 13.0, `Podfile`

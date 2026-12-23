@@ -28,7 +28,6 @@ import {
   isEmail,
   paymentReceiptEmail,
   publicUrl,
-  rechargeReceiptEmail,
   sendEmailOnce,
   supportReplyEmail,
   waitlistEmail,
@@ -302,6 +301,7 @@ import {
   maskAdminPhone,
 } from './services/buyer/formatting.js';
 import { createBuyerActivityService } from './services/buyer/activity.js';
+import { createRechargeReceiptMailer } from './services/email/recharge_receipt.js';
 import { paidOpenRouterModel } from './services/ai/models.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -3883,41 +3883,9 @@ function resolveBuyerLanguage(req, res, profile = null) {
   return 'en';
 }
 
-async function emailRechargeReceipt({
-  uid,
-  minutes,
-  amount,
-  currency = 'BDT',
-  method = 'Livocal',
-  reference = '',
-  trial = false,
-  dedupeKey,
-}) {
-  try {
-    const contact = await buyerContact(firestoreDb, uid);
-    if (!contact.email) return;
-    const template = rechargeReceiptEmail({
-      minutes,
-      amount,
-      currency,
-      method,
-      reference,
-      trial,
-      locale: contact.locale,
-    });
-    await sendEmailOnce({
-      firestore: firestoreDb,
-      dedupeKey,
-      to: contact.email,
-      subject: template.subject,
-      html: template.html,
-      text: template.text,
-      tag: template.tag,
-    });
-  } catch (emailErr) {
-    console.warn('[Email] recharge receipt failed:', emailErr.message);
-  }
-}
+const { emailRechargeReceipt } = createRechargeReceiptMailer({
+  getFirestore: () => firestoreDb,
+});
 
 async function buyerPageProfile(req) {
   const resolved = await resolveBuyer(req, firestoreDb);
