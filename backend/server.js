@@ -71,6 +71,7 @@ import {
 } from './services/media_ownership.js';
 import { createMediaCleanupJobs } from './services/media_cleanup_jobs.js';
 import { createPushService } from './services/notifications/push.js';
+import { createSupabaseBucketHealth } from './services/health/supabase_bucket.js';
 import { resolveAdminUserUid } from './services/admin/resolve_user.js';
 import {
   ADMIN_LOGIN_WINDOW_MS,
@@ -1721,123 +1722,12 @@ async function authenticateRequest(req, res, next) {
 
 // Health & Status endpoint (Sanitized)
 
-let supabaseBucketCache = { at: 0, value: 'unknown', detail: '' };
-let supabaseBucketReady = false;
-let supabaseBucketPromise = null;
-let supabaseBucketFailedAt = 0;
-let supabaseBucketRetryAfterMs = 15000;
-let supabaseCreateDetail = '';
-
-async function ensureSupabaseBucket() {
-  if (!SUPABASE_READY) return false;
-  if (supabaseBucketReady) return true;
-  const now = Date.now();
-  if (
-    !supabaseBucketPromise &&
-    supabaseBucketFailedAt &&
-    now - supabaseBucketFailedAt < supabaseBucketRetryAfterMs
-  ) {
-    return false;
-  }
-  if (!supabaseBucketPromise) {
-    supabaseBucketPromise = (async () => {
-      try {
-        const check = await fetch(
-          `${SUPABASE_URL}/storage/v1/bucket/${SUPABASE_CHAT_BUCKET}`,
-          {
-            headers: {
-              Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-            },
-            signal: AbortSignal.timeout(5000),
-          }
-        );
-        if (check.ok) {
-          supabaseBucketReady = true;
-          supabaseBucketFailedAt = 0;
-          supabaseBucketRetryAfterMs = 15000;
-          return true;
-        }
-        const create = await fetch(`${SUPABASE_URL}/storage/v1/bucket`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            id: SUPABASE_CHAT_BUCKET,
-            name: SUPABASE_CHAT_BUCKET,
-            public: false,
-          }),
-          signal: AbortSignal.timeout(8000),
-        });
-        if (!create.ok && create.status !== 409) {
-          const detail = await create.text().catch(() => '');
-          supabaseCreateDetail = `${create.status}:${detail.slice(0, 160)}`;
-          console.error(
-            '[Supabase] create bucket',
-            create.status,
-            detail.slice(0, 200)
-          );
-          supabaseBucketFailedAt = Date.now();
-          supabaseBucketRetryAfterMs = Math.min(
-            5 * 60 * 1000,
-            supabaseBucketRetryAfterMs * 2
-          );
-          return false;
-        }
-        supabaseBucketReady = true;
-        supabaseBucketFailedAt = 0;
-        supabaseBucketRetryAfterMs = 15000;
-        return true;
-      } catch (err) {
-        console.error('[Supabase] ensure bucket:', err.message);
-        supabaseBucketFailedAt = Date.now();
-        supabaseBucketRetryAfterMs = Math.min(
-          5 * 60 * 1000,
-          supabaseBucketRetryAfterMs * 2
-        );
-        return false;
-      } finally {
-        supabaseBucketPromise = null;
-      }
-    })();
-  }
-  return supabaseBucketPromise;
-}
-
-async function checkSupabaseBucket() {
-  if (!SUPABASE_READY) return 'not_configured';
-  if (Date.now() - supabaseBucketCache.at < 60000) {
-    return supabaseBucketCache.value;
-  }
-  await ensureSupabaseBucket();
-  let value = 'error';
-  let detail = '';
-  try {
-    const res = await fetch(
-      `${SUPABASE_URL}/storage/v1/bucket/${SUPABASE_CHAT_BUCKET}`,
-      {
-        headers: {
-          Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-        },
-        signal: AbortSignal.timeout(4000),
-      }
-    );
-    if (res.ok) {
-      const data = await res.json().catch(() => ({}));
-      value = data.public === true ? 'public' : 'private';
-    } else {
-      value = `http_${res.status}`;
-      detail = (await res.text().catch(() => '')).slice(0, 160);
-    }
-  } catch (err) {
-    value = 'error';
-    detail = err.message;
-    console.error('[Supabase] bucket check:', err.message);
-  }
-  supabaseBucketCache = { at: Date.now(), value, detail };
-  return value;
-}
+const { ensureSupabaseBucket, checkSupabaseBucket } = createSupabaseBucketHealth({
+  ready: SUPABASE_READY,
+  url: SUPABASE_URL,
+  serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY,
+  chatBucket: SUPABASE_CHAT_BUCKET,
+});
 
 async function buildHealthDetail() {
   const supabaseBucket = await checkSupabaseBucket();
