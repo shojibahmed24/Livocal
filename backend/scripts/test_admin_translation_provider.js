@@ -442,7 +442,7 @@ for (const needle of [
   'loginCsrf',
   'renderAdminTranslationProvider',
   'resolveActiveProvider({ db: firestoreDb, fresh: true })',
-  'probe: translationProbe',
+  'probe: getTranslationProbe()',
 ]) {
   assert.ok(getBlock.includes(needle), `GET route missing: ${needle}`);
 }
@@ -503,7 +503,7 @@ assert.ok(
 );
 assert.match(
   translationDetailBlock,
-  /probe: translationProbe,/,
+  /probe: getTranslationProbe\(\),/,
   'health detail translation block must include the probe'
 );
 

@@ -104,10 +104,12 @@ the current relay.
   admin UI login/security/auth gate to `services/admin/ui_auth.js`, and buyer
   web auth/language/login-page helpers to `services/buyer/web_auth.js`,
   boot payment-PII migration to `services/account/payment_pii_migration.js`,
-  booking reminder job to `services/booking/reminders.js`, and canonical
-  public-origin resolution to `services/http/public_origin.js`. Full
-  ARB/intl migration and the rest of the `server.js` route split remain staged
-  for further dedicated steps with full regression validation.
+  booking reminder job to `services/booking/reminders.js`, canonical
+  public-origin resolution to `services/http/public_origin.js`, and
+  provider-agnostic translation probe state/generation guards to
+  `services/translation/probe_runner.js`. Full ARB/intl migration and the rest
+  of the `server.js` route split remain staged for further dedicated steps with
+  full regression validation.
 - iOS validation still needs macOS: deployment target is now 13.0, `Podfile`
   uses no old git-tag pins, and `Podfile.lock` was removed (run `pod install` on
   a Mac). Some Android plugins still emit Flutter's future built-in-Kotlin

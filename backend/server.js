@@ -83,6 +83,7 @@ import { createAdminUiAuth } from './services/admin/ui_auth.js';
 import { createPaymentPiiMigration } from './services/account/payment_pii_migration.js';
 import { createBookingReminderJob } from './services/booking/reminders.js';
 import { createPublicOrigin } from './services/http/public_origin.js';
+import { createTranslationProbeRunner } from './services/translation/probe_runner.js';
 import { purgeAccountRecords } from './services/account_cleanup.js';
 import { canReviewCompletedCall } from './services/review_eligibility.js';
 import { isAppCheckProtectedPath } from './services/app_check_gate.js';
@@ -384,8 +385,12 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim() || '';
 const DEFAULT_MODEL = 'models/gemini-4-live-translate';
 const DEFAULT_VOICE = process.env.DEFAULT_VOICE?.trim() || 'Aoede';
 // Last provider-agnostic translation probe result for /health.
-let translationProbe = { state: 'disabled' };
-let translationProbeGeneration = 0;
+const { runTranslationProbe, getTranslationProbe } =
+  createTranslationProbeRunner({
+    getFirestore: () => firestoreDb,
+    resolveActiveProvider,
+    defaultModel: DEFAULT_MODEL,
+  });
 // Text translation model (chat messages, call summaries, demos).
 // Google retires older Flash models for new keys, so a stale env value is
 // ignored instead of silently breaking every text feature.
@@ -1490,7 +1495,7 @@ async function buildHealthDetail() {
     translation: {
       active: active.provider?.id || null,
       source: active.source,
-      probe: translationProbe,
+      probe: getTranslationProbe(),
       providers: describeProviders().map((provider) => ({
         id: provider.id,
         configured: provider.configured,
@@ -7383,7 +7388,7 @@ app.get('/admin/translation-provider', async (req, res) => {
     providers, active, activeSource: active.source, csrf,
     saved: req.query.saved === '1', reset: req.query.reset === '1',
     error: String(req.query.error || ''),
-    probe: translationProbe,
+    probe: getTranslationProbe(),
   }));
 });
 
@@ -12816,57 +12821,6 @@ const { runBookingReminderJob } = createBookingReminderJob({
   publicUrl,
   sendEmailOnce,
 });
-
-async function runTranslationProbe() {
-  const now = () => new Date().toISOString();
-  const generation = ++translationProbeGeneration;
-  translationProbe = {
-    provider: translationProbe?.provider ?? null,
-    state: 'running',
-    at: now(),
-  };
-  try {
-    const active = await resolveActiveProvider({
-      db: firestoreDb,
-      fresh: true,
-    });
-    if (generation !== translationProbeGeneration) return null;
-    const provider = active.provider;
-
-    if (!provider) {
-      translationProbe = { provider: null, state: 'no_key', at: now() };
-      return translationProbe;
-    }
-
-    if (typeof provider.probe === 'function') {
-      const result =
-        (await provider.probe({ model: DEFAULT_MODEL, env: process.env })) || {};
-      if (generation !== translationProbeGeneration) return null;
-      translationProbe = {
-        provider: provider.id,
-        ...result,
-        at: result.at || now(),
-      };
-      return translationProbe;
-    }
-
-    translationProbe = {
-      provider: provider.id,
-      state: 'configured',
-      at: now(),
-    };
-    return translationProbe;
-  } catch (err) {
-    if (generation !== translationProbeGeneration) return null;
-    const message = String(err?.message || 'probe failed')
-      .replace(/key=[^&\s]+/gi, 'key=[redacted]')
-      .replace(/token=[^&\s]+/gi, 'token=[redacted]')
-      .slice(0, 160);
-    console.warn('[TranslationProbe] failed:', message);
-    translationProbe = { provider: null, state: 'error', at: now() };
-    return translationProbe;
-  }
-}
 
 const startupErrors = [];
 if (!firebaseApp) {

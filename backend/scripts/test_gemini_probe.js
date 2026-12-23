@@ -41,19 +41,24 @@ const serverSource = fs.readFileSync(
   new URL('../server.js', import.meta.url),
   'utf8'
 );
+const probeRunnerSource = fs.readFileSync(
+  new URL('../services/translation/probe_runner.js', import.meta.url),
+  'utf8'
+);
 assert.match(serverSource, /runTranslationProbe\(\)/);
-assert.match(serverSource, /translationProbe,/);
+assert.match(serverSource, /getTranslationProbe\(\)/);
+assert.match(serverSource, /createTranslationProbeRunner/);
 assert.doesNotMatch(serverSource, /geminiProbe/);
 
 // Probe generations: a superseded probe must not overwrite a newer result,
 // and the shared state must move to `running` while a probe is in flight.
 assert.match(
-  serverSource,
+  probeRunnerSource,
   /let translationProbeGeneration = 0;/,
-  'server must track a translation probe generation'
+  'probe runner must track a translation probe generation'
 );
-const probeBlockMatch = serverSource.match(
-  /async function runTranslationProbe\(\) \{[\s\S]*?\r?\n\}/
+const probeBlockMatch = probeRunnerSource.match(
+  /async function runTranslationProbe\(\) \{[\s\S]*?\r?\n  \}/
 );
 assert.ok(probeBlockMatch, 'runTranslationProbe must be defined');
 const probeBlock = probeBlockMatch[0];
@@ -99,7 +104,7 @@ assert.ok(
   'probe catch path must only overwrite the current generation'
 );
 assert.ok(
-  catchGuard < probeBlock.indexOf("console.warn('[TranslationProbe] failed:'", catchIndex),
+  catchGuard < probeBlock.indexOf("logger.warn('[TranslationProbe] failed:'", catchIndex),
   'superseded probe failures must return before logging a stale warning'
 );
 assert.ok(
@@ -123,7 +128,7 @@ assert.ok(
 );
 assert.match(
   translationDetailMatch[0],
-  /probe: translationProbe,/,
+  /probe: getTranslationProbe\(\),/,
   'health detail translation block must expose the translation probe'
 );
 
