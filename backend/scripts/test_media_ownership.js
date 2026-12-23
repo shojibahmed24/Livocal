@@ -118,23 +118,32 @@ assert.ok(
   !/parts\[2\]\s*===\s*uid/.test(serverSource),
   'account deletion must not sweep other users received attachments'
 );
-const purgeMsgStart = serverSource.indexOf('async function purgeExpiredMessagesCore()');
-const purgeMsgEnd = serverSource.indexOf('setInterval(async () => {', purgeMsgStart);
+const cleanupJobsSource = fs.readFileSync(
+  new URL('../services/media_cleanup_jobs.js', import.meta.url),
+  'utf8'
+);
+const purgeMsgStart = cleanupJobsSource.indexOf('async function purgeExpiredMessagesCore()');
+const purgeMsgEnd = cleanupJobsSource.indexOf('async function purgeExpiredStatusesCore()', purgeMsgStart);
 assert.ok(purgeMsgStart > 0 && purgeMsgEnd > purgeMsgStart);
 assert.ok(
-  serverSource
+  cleanupJobsSource
     .slice(purgeMsgStart, purgeMsgEnd)
     .includes('isMediaOwnedByUid('),
   'expired message purge checks media ownership'
 );
-const purgeStatusStart = serverSource.indexOf('async function purgeExpiredStatusesCore()');
-const purgeStatusEnd = serverSource.indexOf('setInterval(async () => {', purgeStatusStart);
+const purgeStatusStart = cleanupJobsSource.indexOf('async function purgeExpiredStatusesCore()');
+const purgeStatusEnd = cleanupJobsSource.indexOf('return {\n    purgeExpiredMessagesCore,', purgeStatusStart);
 assert.ok(purgeStatusStart > 0 && purgeStatusEnd > purgeStatusStart);
 assert.ok(
-  serverSource
+  cleanupJobsSource
     .slice(purgeStatusStart, purgeStatusEnd)
     .includes('isMediaOwnedByUid('),
   'expired status purge checks media ownership'
+);
+assert.ok(
+  serverSource.includes('createMediaCleanupJobs({') &&
+    serverSource.includes('getFirestore: () => firestoreDb'),
+  'server wires media cleanup jobs to Firestore'
 );
 assert.ok(
   serverSource.includes('filterOwnedMediaUrls'),

@@ -86,9 +86,11 @@ the current relay.
   `services/translation/language_sanitize.js`, ledger cost resolution to
   `services/billing/provider_costs.js`, and public host/booking-day/review
   loaders plus bounded profile-view throttle to `services/booking/public.js`
-  and `services/profiles/view_throttle.js` (with direct unit tests). Full
-  ARB/intl migration and the rest of the `server.js` route split remain staged
-  for further dedicated steps with full regression validation.
+  and `services/profiles/view_throttle.js` (with direct unit tests), and
+  expired disappearing-message/status cleanup jobs to
+  `services/media_cleanup_jobs.js`. Full ARB/intl migration and the rest of
+  the `server.js` route split remain staged for further dedicated steps with
+  full regression validation.
 - iOS validation still needs macOS: deployment target is now 13.0, `Podfile`
   uses no old git-tag pins, and `Podfile.lock` was removed (run `pod install` on
   a Mac). Some Android plugins still emit Flutter's future built-in-Kotlin
