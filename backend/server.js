@@ -265,7 +265,15 @@ import {
   waitForFirestoreExport,
 } from './services/firestore_backup.js';
 import { backupSkipReason } from './services/backup_guard.js';
-import { OFFICIAL_PACKS, minutesPerUsdFromPacks, normalizePacks, validatePacksInput } from './services/billing/packs.js';
+import {
+  OFFICIAL_PACKS,
+  minutesPerUsdFromPacks,
+  validatePacksInput,
+} from './services/billing/packs.js';
+import {
+  MINUTE_PACKS_DOC,
+  createBillingCatalog,
+} from './services/billing/catalog.js';
 import {
   buildFallbackCallSummary,
   cleanSummary,
@@ -7926,56 +7934,11 @@ app.post('/api/admin/p2p-payment/action', authenticateAdmin, async (req, res) =>
 });
 
 // ── Minute pack configuration (admin-editable, cached for 60s) ─────────────
-const MINUTE_PACKS_DOC = 'minute_packs';
-let minutePacksCache = { at: 0, packs: null };
-
-async function getBillingPacks({ fresh = false } = {}) {
-  if (!firestoreDb) return normalizePacks(null);
-  const now = Date.now();
-  if (!fresh && minutePacksCache.packs && now - minutePacksCache.at < 60_000) {
-    return minutePacksCache.packs;
-  }
-  try {
-    const doc = await firestoreDb
-      .collection('system_config')
-      .doc(MINUTE_PACKS_DOC)
-      .get();
-    const stored = doc.exists ? (doc.data() || {}).packs : null;
-    const packs = normalizePacks(stored);
-    minutePacksCache = { at: now, packs };
-    return packs;
-  } catch (err) {
-    console.warn('[MinutePacks] load failed:', err.message);
-    return minutePacksCache.packs || normalizePacks(null);
-  }
-}
-
-function invalidateMinutePacksCache() {
-  minutePacksCache = { at: 0, packs: null };
-}
-
-// Helper to read active deposit gateway configurations (with Firestore fallback for cloud permanence)
-async function getDepositGateways() {
-  let docData = null;
-  if (firestoreDb) {
-    try {
-      const doc = await firestoreDb.collection('system_config').doc('deposit_gateways').get();
-      if (doc.exists) {
-        docData = doc.data();
-      }
-    } catch (e) {
-      // Non-blocking fallback
-    }
-  }
-
-  const bkashNum = (docData?.bkashNumber || process.env.BKASH_NUMBER || '').trim();
-  const nagadNum = (docData?.nagadNumber || process.env.NAGAD_NUMBER || '').trim();
-  const binancePayId = (docData?.binancePayId || process.env.BINANCE_PAY_ID || '').trim();
-  const trc20Addr = (docData?.cryptoUsdtTrc20 || process.env.CRYPTO_USDT_TRC20 || '').trim();
-  const bep20Addr = (docData?.cryptoUsdtBep20 || process.env.CRYPTO_USDT_BEP20 || '').trim();
-
-  return { bkashNum, nagadNum, binancePayId, trc20Addr, bep20Addr };
-}
+const {
+  getBillingPacks,
+  invalidateMinutePacksCache,
+  getDepositGateways,
+} = createBillingCatalog({ getFirestore: () => firestoreDb });
 
 // Public / authenticated endpoint for clients to get active deposit accounts & addresses dynamically
 app.get('/api/wallet/p2p-rate', authenticateRequest, async (req, res) => {
