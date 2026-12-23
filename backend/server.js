@@ -301,6 +301,10 @@ import {
 } from './services/buyer/formatting.js';
 import { createBuyerActivityService } from './services/buyer/activity.js';
 import { createRechargeReceiptMailer } from './services/email/recharge_receipt.js';
+import {
+  TWO_FACTOR_CHALLENGES,
+  createTwoFactorService,
+} from './services/account/two_factor.js';
 import { paidOpenRouterModel } from './services/ai/models.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -5417,59 +5421,15 @@ app.post(
   }
 );
 
-const TWO_FACTOR_COLLECTION = 'account_security';
-const TWO_FACTOR_CHALLENGES = 'twofa_challenges';
-
-function twoFactorDoc(uid) {
-  return firestoreDb.collection(TWO_FACTOR_COLLECTION).doc(uid);
-}
-
-function recoveryCodeHash(uid, code) {
-  return crypto
-    .createHash('sha256')
-    .update(`${uid}:${String(code || '').trim().toUpperCase()}`)
-    .digest('hex');
-}
-
-async function isTwoFactorEnabled(uid) {
-  if (!firestoreDb) return false;
-  const snap = await twoFactorDoc(uid).get();
-  return Boolean(snap.exists && snap.data()?.enabled === true);
-}
-
-async function verifySecondFactor(uid, code) {
-  if (!firestoreDb) return false;
-  const snap = await twoFactorDoc(uid).get();
-  if (!snap.exists) {
-    console.warn('[2FA] verify failed: no security document for', uid);
-    return false;
-  }
-  const data = snap.data() || {};
-  if (data.enabled !== true) {
-    console.warn('[2FA] verify failed: 2FA not enabled for', uid);
-    return false;
-  }
-  const totpOk = verifyTotpCode(data.secret, code, { window: 2 });
-  if (totpOk) return true;
-  const hash = recoveryCodeHash(uid, code);
-  const hashes = Array.isArray(data.recoveryHashes)
-    ? data.recoveryHashes
-    : [];
-  if (!hashes.includes(hash)) {
-    console.warn(
-      '[2FA] verify failed: invalid TOTP/recovery code for',
-      uid,
-      `codeLength=${String(code || '').trim().length}`,
-      `hasSecret=${Boolean(data.secret)}`,
-      `recoveryCodes=${hashes.length}`
-    );
-    return false;
-  }
-  await twoFactorDoc(uid).update({
-    recoveryHashes: FieldValue.arrayRemove(hash),
-  });
-  return true;
-}
+const {
+  twoFactorDoc,
+  recoveryCodeHash,
+  isTwoFactorEnabled,
+  verifySecondFactor,
+} = createTwoFactorService({
+  getFirestore: () => firestoreDb,
+  verifyTotpCode,
+});
 
 app.get('/api/account/2fa/status', authenticateRequest, async (req, res) => {
   const uid = req.user?.uid;
