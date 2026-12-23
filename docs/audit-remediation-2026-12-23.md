@@ -99,10 +99,12 @@ the current relay.
   `services/turn/metered_ice.js`, recharge receipt email delivery to
   `services/email/recharge_receipt.js`, admin request auth/CSRF/audit helpers
   to `services/admin/request_auth.js`, account 2FA TOTP/recovery helpers to
-  `services/account/two_factor.js`, and admin feedback/report loaders to
-  `services/admin/loaders.js`. Full ARB/intl migration and the rest of the
-  `server.js` route split remain staged for further dedicated steps with
-  full regression validation.
+  `services/account/two_factor.js`, admin feedback/report loaders to
+  `services/admin/loaders.js`, CSP header builders to `services/http/csp.js`,
+  admin UI login/security/auth gate to `services/admin/ui_auth.js`, and buyer
+  web auth/language/login-page helpers to `services/buyer/web_auth.js`. Full
+  ARB/intl migration and the rest of the `server.js` route split remain staged
+  for further dedicated steps with full regression validation.
 - iOS validation still needs macOS: deployment target is now 13.0, `Podfile`
   uses no old git-tag pins, and `Podfile.lock` was removed (run `pod install` on
   a Mac). Some Android plugins still emit Flutter's future built-in-Kotlin
