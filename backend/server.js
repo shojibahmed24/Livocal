@@ -237,10 +237,16 @@ import { attachWsUpgradeRouter } from './services/ws_upgrade_router.js';
 import { requestClientIp } from './services/http/client_ip.js';
 import { jsonSafe } from './services/http/json_safe.js';
 import { validateBody } from './services/http/validate_body.js';
+import { shareToken } from './services/http/share_token.js';
 import { createAuthHelpers } from './services/auth/helpers.js';
 import { createUploadQuotaGuard } from './services/http/upload_quota.js';
 import { roomLang } from './services/rooms/room_lang.js';
 import { createOwnedMediaFilter } from './services/media/owned_filter.js';
+import { createCallBillingSessions } from './services/calls/billing_sessions.js';
+import {
+  LANDING_LANGS,
+  createLandingHelpers,
+} from './services/site/landing.js';
 import { setPublicCsp, setAdminCsp, setBuyerCsp, setNonceCsp } from './services/http/csp.js';
 import {
   validateBinancePayId,
@@ -1890,25 +1896,10 @@ app.get('/api', (req, res) => {
 });
 
 // ── Marketing landing page ─────────────────────────────────────────────────
-function renderLandingFor(req, lang, nonce = '') {
-  return renderLanding({ lang, origin: publicOrigin(req), nonce });
-}
-
-const LANDING_LANGS = ['bn', 'hi', 'ar', 'es', 'fr', 'de'];
-
-/** Best language for this request: ?lang=, then Accept-Language, then English. */
-function pickLandingLang(req) {
-  const explicit = String(req.query.lang || '').toLowerCase().slice(0, 2);
-  if (explicit === 'en' || LANDING_LANGS.includes(explicit)) return explicit;
-  const accept = String(req.headers['accept-language'] || '').toLowerCase();
-  const preferred = accept
-    .split(',')
-    .map((part) => part.split(';')[0].trim().slice(0, 2));
-  for (const code of preferred) {
-    if (code === 'en' || LANDING_LANGS.includes(code)) return code;
-  }
-  return 'en';
-}
+const { renderLandingFor, pickLandingLang } = createLandingHelpers({
+  publicOrigin,
+  renderLanding,
+});
 
 app.get('/', (req, res) => {
   const lang = pickLandingLang(req);
@@ -2004,10 +1995,6 @@ const profilePageLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many requests, please try again later.' },
 });
-
-function shareToken() {
-  return crypto.randomBytes(16).toString('hex');
-}
 
 app.post(
   '/api/share/invoice',
@@ -10731,84 +10718,19 @@ roomWss.on('connection', async (socket, request) => {
 
 let activeSessionsCount = 0;
 
-// Global Map of Active Call Billing Sessions keyed by callId (or uid if standalone)
-// Preserves billing cadence and prevents double-billing across WebSocket reconnects
-const callBillingSessions = new Map();
-// Callees can finish Gemini setup before the caller's async billing session is
-// registered. Hold their socket + translation start callback until the caller's
-// persistent session exists.
-const pendingCalleeSockets = new Map();
-// A callee that is already linked to a live session. Kept separately so a
-// caller reconnect can re-adopt the still-connected callee.
-const linkedCalleeSockets = new Map();
-
-function closeAssociatedCalleeSockets(key, reason = 'caller_session_ended') {
-  const pending = pendingCalleeSockets.get(key);
-  pendingCalleeSockets.delete(key);
-  const linked = linkedCalleeSockets.get(key);
-  linkedCalleeSockets.delete(key);
-  const sockets = new Set();
-  if (pending) sockets.add(pending.ws || pending);
-  if (linked) sockets.add(linked);
-  for (const ws of sockets) {
-    if (!ws || ws.readyState !== WebSocket.OPEN) continue;
-    try {
-      ws.send(JSON.stringify({ type: 'call_ended', reason }));
-    } catch (_) {}
-    try {
-      ws.close(1000, 'Call ended');
-    } catch (_) {}
-  }
-}
-
-function finalizeBillingSession(key) {
-  if (!key) return;
-  clearCallProviderPin(key);
-  void clearSharedCallProviderPin(firestoreDb, key);
-  closeAssociatedCalleeSockets(key);
-  const session = callBillingSessions.get(key);
-  if (!session || session.finalized) return;
-  session.finalized = true;
-  session.finalizedAtMs = Date.now();
-  if (session.disconnectTimer) {
-    clearTimeout(session.disconnectTimer);
-    session.disconnectTimer = null;
-  }
-  if (session.meteringInterval) {
-    clearInterval(session.meteringInterval);
-    session.meteringInterval = null;
-  }
-  callBillingSessions.delete(key);
-  console.log(`[Billing] Session finalized and cleaned up for: ${key}`);
-
-  // Reconcile from server truth on every finalization path, queued behind any
-  // in-flight metering transaction so a close near a tick cannot double-charge.
-  if (firestoreDb && session.callId && session.callerUid) {
-    const prior = Promise.resolve(session.billingInFlight).catch(() => {});
-    prior
-      .then(() =>
-        finalizeCallBilling({
-          firestore: firestoreDb,
-          callId: session.callId,
-          callerUid: session.callerUid,
-          nowMs: Date.now(),
-        })
-      )
-      .then((result) => {
-        if (result && result.status !== 200) {
-          console.warn(
-            `[Billing] Finalize reconciliation for ${key} returned ${result.status}`
-          );
-        }
-      })
-      .catch((reconcileErr) => {
-        console.error(
-          `[Billing] Finalize reconciliation failed for ${key}:`,
-          reconcileErr.message
-        );
-      });
-  }
-}
+const {
+  callBillingSessions,
+  pendingCalleeSockets,
+  linkedCalleeSockets,
+  closeAssociatedCalleeSockets,
+  finalizeBillingSession,
+} = createCallBillingSessions({
+  getFirestore: () => firestoreDb,
+  clearCallProviderPin,
+  clearSharedCallProviderPin,
+  finalizeCallBilling,
+  openReadyState: WebSocket.OPEN,
+});
 
 
 wss.on('connection', (clientWs, req) => {

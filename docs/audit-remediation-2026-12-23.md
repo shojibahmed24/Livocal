@@ -114,9 +114,13 @@ the current relay.
   `services/http/validate_body.js`, Firebase auth middleware/account
   re-auth/password/OTP helper service to `services/auth/helpers.js`, upload
   quota guard to `services/http/upload_quota.js`, room language resolution to
-  `services/rooms/room_lang.js`, and owned-media filter to
-  `services/media/owned_filter.js`. Full ARB/intl migration and the rest of the
-  `server.js` route split remain staged for further dedicated steps with full
+  `services/rooms/room_lang.js`, owned-media filter to
+  `services/media/owned_filter.js`, call billing session registry/cleanup to
+  `services/calls/billing_sessions.js`, landing language/render helpers to
+  `services/site/landing.js`, and share token generation to
+  `services/http/share_token.js`. All top-level helper function declarations
+  have now moved out of `server.js`; full ARB/intl migration and the remaining
+  route-handler split remain staged for further dedicated steps with full
   regression validation.
 - CI fixes for the P3 branch: the add-contact static security test now checks
   the extracted page module, and `android/build.gradle` supplies AGP 9

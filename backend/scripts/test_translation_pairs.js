@@ -332,7 +332,11 @@ assert.ok(
   (relaySource.match(/translationSession\.sendAudio\(/g) || []).length >= 2,
   'binary and base64 audio must both forward through translationSession'
 );
-assert.match(relaySource, /clearCallProviderPin\(key\)/);
+const billingSessionsSource = fs.readFileSync(
+  new URL('../services/calls/billing_sessions.js', import.meta.url),
+  'utf8'
+);
+assert.match(billingSessionsSource, /clearCallProviderPin\(key\)/);
 assert.match(relaySource, /sweepCallProviderPins\(\)/);
 
 // Shared Firestore pins across relay instances: local map remains the fast
@@ -352,7 +356,7 @@ assert.ok(
   'server must import the shared pin helpers'
 );
 assert.match(
-  relaySource,
+  billingSessionsSource,
   /function finalizeBillingSession\(key\) \{[\s\S]{0,180}clearCallProviderPin\(key\);\s*void clearSharedCallProviderPin\(firestoreDb, key\);/,
   'finalizeBillingSession must clear the shared pin fire-and-forget'
 );

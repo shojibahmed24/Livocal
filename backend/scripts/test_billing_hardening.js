@@ -53,13 +53,19 @@ assert.match(serverSource, /minutesDueForSession\(/);
 
 // Every billing finalization path reconciles from server truth, not only the
 // optional client /api/wallet/call-end request.
-const finalizeStart = serverSource.indexOf('function finalizeBillingSession(key');
-const finalizeEnd = serverSource.indexOf(
-  "wss.on('connection'",
+const billingSessionsSource = fs.readFileSync(
+  new URL('../services/calls/billing_sessions.js', import.meta.url),
+  'utf8'
+);
+const finalizeStart = billingSessionsSource.indexOf(
+  'function finalizeBillingSession(key'
+);
+const finalizeEnd = billingSessionsSource.indexOf(
+  '\n  return {',
   finalizeStart
 );
 assert.ok(finalizeStart > 0 && finalizeEnd > finalizeStart);
-const finalizeBlock = serverSource.slice(finalizeStart, finalizeEnd);
+const finalizeBlock = billingSessionsSource.slice(finalizeStart, finalizeEnd);
 assert.match(
   finalizeBlock,
   /closeAssociatedCalleeSockets\(key/,
@@ -69,6 +75,11 @@ assert.match(
   finalizeBlock,
   /finalizeCallBilling\(\{/,
   'finalize reconciles billing through finalizeCallBilling'
+);
+assert.match(
+  serverSource,
+  /createCallBillingSessions\(\{[\s\S]{0,300}finalizeCallBilling,/,
+  'server wires call billing session registry'
 );
 assert.ok(
   /const pending = pendingCalleeSockets\.get\(sessionKey\)[\s\S]{0,900}pending\.start\(\)/.test(
@@ -82,7 +93,7 @@ assert.match(
   'callee waits for caller billing session before starting upstream translation'
 );
 assert.match(
-  serverSource,
+  billingSessionsSource,
   /function closeAssociatedCalleeSockets\(key/,
   'callee cleanup helper exists'
 );
