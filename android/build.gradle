@@ -27,6 +27,45 @@ subprojects {
     }
 }
 
+// AGP 9 requires every Android library module to declare a namespace and a
+// recent compileSdk. Legacy plugins such as isar_flutter_libs 3.1.0+1 still
+// ship AGP 7 metadata without either; fill them in at configuration time so a
+// clean pub-cache build matches AGP 9 requirements.
+subprojects {
+    plugins.withId('com.android.library') {
+        def androidExt = project.extensions.findByName('android')
+        if (androidExt != null) {
+            if (androidExt.namespace == null) {
+                def resolvedNamespace = project.group.toString()
+                def manifestFile = project.file('src/main/AndroidManifest.xml')
+                if (manifestFile.exists()) {
+                    def matcher = manifestFile.text =~ /package="([^"]+)"/
+                    if (matcher.find()) {
+                        resolvedNamespace = matcher.group(1)
+                    }
+                }
+                androidExt.namespace = resolvedNamespace
+            }
+            if (project.name == 'isar_flutter_libs') {
+                androidExt.compileSdkVersion 36
+            }
+        }
+    }
+}
+
+// The plugin's own build.gradle overrides compileSdk after plugin apply; set it
+// again once the module has finished evaluating so AAR metadata checks pass.
+subprojects {
+    if (name == 'isar_flutter_libs') {
+        afterEvaluate {
+            def androidExt = extensions.findByName('android')
+            if (androidExt != null) {
+                androidExt.compileSdkVersion 36
+            }
+        }
+    }
+}
+
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }

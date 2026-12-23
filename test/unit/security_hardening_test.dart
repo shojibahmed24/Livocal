@@ -185,7 +185,9 @@ void main() {
     expect(qr.contains('livocal.app/add/'), isTrue);
     final backend = File('backend/server.js').readAsStringSync();
     expect(backend.contains("app.get('/add/:contact'"), isTrue);
-    expect(backend.contains('livocal://chat?phone='), isTrue);
+    final addContactPage =
+        File('backend/pages/add_contact_page.js').readAsStringSync();
+    expect(addContactPage.contains('livocal://chat?phone='), isTrue);
     final deepLink =
         File('lib/features/freelancer/services/deep_link_service.dart')
             .readAsStringSync();
