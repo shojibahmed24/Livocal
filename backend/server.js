@@ -304,6 +304,7 @@ import {
 } from './services/buyer/formatting.js';
 import { createBuyerActivityService } from './services/buyer/activity.js';
 import { createRechargeReceiptMailer } from './services/email/recharge_receipt.js';
+import { createBuyerWebAuth } from './services/buyer/web_auth.js';
 import {
   TWO_FACTOR_CHALLENGES,
   createTwoFactorService,
@@ -3595,17 +3596,24 @@ app.post('/api/buyer/booking-status', authenticateRequest, pushLimiter, async (r
 });
 
 // ── Buyer web portal ───────────────────────────────────────────────────────
-function buyerPortalAvailable(res) {
-  if (!BUYER_PORTAL_ENABLED) {
-    res.status(404).send('Not found');
-    return false;
-  }
-  if (!firestoreDb) {
-    res.status(503).send('unavailable');
-    return false;
-  }
-  return true;
-}
+const {
+  buyerPortalAvailable,
+  resolveBuyerLanguage,
+  buyerPageProfile,
+  requireBuyerPage,
+  sendBuyerLoginPage,
+} = createBuyerWebAuth({
+  buyerPortalEnabled: BUYER_PORTAL_ENABLED,
+  getFirestore: () => firestoreDb,
+  resolveBuyer,
+  countUnreadBuyerNotifications,
+  buyerLang,
+  setBuyerLangCookie,
+  readBuyerCookie,
+  BUYER_LANG_COOKIE,
+  buyerCsrfToken,
+  renderBuyerLogin,
+});
 
 const buyerLoginSendLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
@@ -3631,81 +3639,9 @@ const buyerRescheduleLimiter = rateLimit({
   message: { error: 'RATE_LIMIT', message: 'Too many reschedule requests. Try again later.' },
 });
 
-function resolveBuyerLanguage(req, res, profile = null) {
-  const queryLang = String(req.query.lang || '').toLowerCase().slice(0, 2);
-  if (queryLang && buyerLang(queryLang) === queryLang) {
-    setBuyerLangCookie(req, res, queryLang);
-    return queryLang;
-  }
-  if (profile?.language && buyerLang(profile.language) === profile.language) {
-    return profile.language;
-  }
-  const cookieLang = String(
-    readBuyerCookie(req, BUYER_LANG_COOKIE) || ''
-  ).toLowerCase().slice(0, 2);
-  if (cookieLang && buyerLang(cookieLang) === cookieLang) {
-    return cookieLang;
-  }
-  const accept = String(req.headers['accept-language'] || '').toLowerCase();
-  for (const part of accept.split(',')) {
-    const code = part.split(';')[0].trim().slice(0, 2);
-    if (code && buyerLang(code) === code) return code;
-  }
-  return 'en';
-}
-
 const { emailRechargeReceipt } = createRechargeReceiptMailer({
   getFirestore: () => firestoreDb,
 });
-
-async function buyerPageProfile(req) {
-  const resolved = await resolveBuyer(req, firestoreDb);
-  return resolved?.profile || null;
-}
-
-async function requireBuyerPage(req, res, next) {
-  try {
-    if (!buyerPortalAvailable(res)) return;
-    const profile = await buyerPageProfile(req);
-    if (!profile) {
-      const nextUrl = encodeURIComponent(req.originalUrl || '/buyer');
-      return res.redirect(`/buyer/login?next=${nextUrl}`);
-    }
-    req.buyerProfile = profile;
-    req.buyerLang = resolveBuyerLanguage(req, res, profile);
-    try {
-      profile.unreadNotifications = await countUnreadBuyerNotifications(
-        firestoreDb,
-        profile.uid || profile.id
-      );
-    } catch (_) {
-      profile.unreadNotifications = 0;
-    }
-    return next();
-  } catch (err) {
-    console.error('[Buyer] page auth error:', err.message);
-    return res.status(500).send('error');
-  }
-}
-
-function sendBuyerLoginPage(req, res, options = {}) {
-  const csrf = buyerCsrfToken(req, res);
-  const lang = options.lang || resolveBuyerLanguage(req, res);
-  res.setHeader('Cache-Control', 'no-store');
-  return res
-    .status(options.status || 200)
-    .type('html')
-    .send(
-      renderBuyerLogin({
-        csrf,
-        step: options.step || 'phone',
-        phone: options.phone || '',
-        next: options.next || '',
-        error: options.error || '',
-        lang,
-      })
-    );
-}
 
 const {
   hydrateBookings,
