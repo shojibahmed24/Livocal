@@ -86,6 +86,7 @@ import { createPublicOrigin } from './services/http/public_origin.js';
 import { createTranslationProbeRunner } from './services/translation/probe_runner.js';
 import { createHealthDetailBuilder } from './services/health/detail.js';
 import { createJoinRoomService } from './services/rooms/join_rooms.js';
+import { createRoomIncomingCallPush } from './services/rooms/room_push.js';
 import { purgeAccountRecords } from './services/account_cleanup.js';
 import { canReviewCompletedCall } from './services/review_eligibility.js';
 import { isAppCheckProtectedPath } from './services/app_check_gate.js';
@@ -10762,42 +10763,13 @@ const wss = new WebSocketServer({
   maxPayload: LIVE_WS_MAX_PAYLOAD,
 });
 
-/**
- * Wakes the freelancer's phone when a browser buyer joins their guest room.
- * This is a data-only, high-priority push so the background isolate can show
- * CallKit even when the app is backgrounded or killed.
- */
-async function sendRoomIncomingCallPush(room) {
-  if (!firestoreDb || !messagingService || !room?.hostUid) return;
-  try {
-    const hostToken = signJoinToken(room.roomId, 'host');
-    const guestToken = signJoinToken(room.roomId, 'guest');
-    const slug = encodeURIComponent(room.slug || '');
-    const roomUrl = slug
-      ? `${CANONICAL_ORIGIN}/room/${slug}?t=${encodeURIComponent(hostToken)}`
-      : '';
-    const guestUrl = `${CANONICAL_ORIGIN}/join/${guestToken}`;
-    await sendPushToUser(room.hostUid, {
-      data: {
-        type: 'ROOM_INCOMING_CALL',
-        callId: `room_${room.roomId}`,
-        roomId: String(room.roomId),
-        roomUrl,
-        guestUrl,
-        hostName: String(room.hostName || 'Livocal'),
-        guestName: String(room.buyerName || 'Browser guest'),
-        timestamp: String(Date.now()),
-      },
-      android: {
-        priority: 'high',
-        ttl: 45000,
-      },
-    });
-    console.log(`[GuestRoom] rang host ${room.hostUid} for room ${room.roomId}`);
-  } catch (err) {
-    console.warn('[GuestRoom] host ring failed:', err.message);
-  }
-}
+const { sendRoomIncomingCallPush } = createRoomIncomingCallPush({
+  getFirestore: () => firestoreDb,
+  getMessaging: () => messagingService,
+  signJoinToken,
+  canonicalOrigin: CANONICAL_ORIGIN,
+  sendPushToUser,
+});
 
 // Browser guest-room signaling (F7.1)
 const roomWss = new WebSocketServer({

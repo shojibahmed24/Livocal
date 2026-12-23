@@ -108,8 +108,9 @@ the current relay.
   public-origin resolution to `services/http/public_origin.js`, and
   provider-agnostic translation probe state/generation guards to
   `services/translation/probe_runner.js`, detailed health payload building
-  to `services/health/detail.js`, and guest-room tokens/registry service to
-  `services/rooms/join_rooms.js`. Full ARB/intl migration and the rest of the
+  to `services/health/detail.js`, guest-room tokens/registry service to
+  `services/rooms/join_rooms.js`, and guest-room incoming-call push helper to
+  `services/rooms/room_push.js`. Full ARB/intl migration and the rest of the
   `server.js` route split remain staged for further dedicated steps with full
   regression validation.
 - CI fixes for the P3 branch: the add-contact static security test now checks
