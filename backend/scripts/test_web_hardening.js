@@ -142,11 +142,15 @@ assert.match(
   /function requireAdminCsrf\(req, res\)[\s\S]{0,500}verifyCsrf\(req, submitted\)/,
   'admin CSRF middleware validates double-submit token'
 );
-const logoutStart = serverSource.indexOf("app.post('/admin/logout'");
-const logoutEnd = serverSource.indexOf("app.get('/admin/security'", logoutStart);
+const adminUiSource = fs.readFileSync(
+  new URL('../routes/admin_ui.js', import.meta.url),
+  'utf8'
+);
+const logoutStart = adminUiSource.indexOf("app.post('/admin/logout'");
+const logoutEnd = adminUiSource.indexOf("app.get('/admin/security'", logoutStart);
 assert.ok(logoutStart > 0 && logoutEnd > logoutStart);
 assert.match(
-  serverSource.slice(logoutStart, logoutEnd),
+  adminUiSource.slice(logoutStart, logoutEnd),
   /requireAdminCsrf\(req, res\)/,
   'admin logout requires CSRF'
 );

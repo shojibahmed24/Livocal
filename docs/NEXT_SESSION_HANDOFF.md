@@ -6,7 +6,7 @@ Read this first, then `docs/audit-remediation-2026-12-23.md` and `git log --onel
 
 - Repo: `H:\dev\livocal-freelancer`
 - Active branch: `refactor/p3-modularization` (tracks `origin/refactor/p3-modularization`)
-- Latest pushed commits at handoff: `f891137` — `chore(dev): add portable Windows toolchain setup and handoff`; `f0d87a1` — `refactor(p3): extract public booking routes` (latest application code commit; CI run `51653671855` was green for Flutter Analyze & Test, Backend Syntax Check, Android Debug Build).
+- Latest application commit at handoff: admin UI route extraction (see `git log -1`), on top of `f891137` (`chore(dev): add portable Windows toolchain setup and handoff`) and `f0d87a1` (`refactor(p3): extract public booking routes`, CI run `51653671855` green for Flutter Analyze & Test, Backend Syntax Check, Android Debug Build). CI for `f891137` (run `51664464219`) was triggered; check Actions for its final state, and the admin UI commit triggers the next run.
 - Base audit branch before P3: `fix/full-audit-remediation` (through `bd40795`).
 - GitHub access is fixed: active account `shojbahmed330` now has collaborator `write` permission on `shojibahmed24/Livocal`; pushes work.
 - Do not merge/release/deploy without explicit user approval.
@@ -72,7 +72,7 @@ Notes:
 
 ## P3 modularization status
 
-- `backend/server.js` was ~14,381+ lines; now **10,144 lines** at `f0d87a1`.
+- `backend/server.js` was ~14,381+ lines; now **9,762 lines** after extracting admin UI routes.
 - All top-level helper functions are out of `server.js` into tested service modules (billing catalog/provider costs/sessions, booking time/public/reminders, media cleanup/ownership/filter, push, health detail/Supabase/TURN, admin request auth/UI auth/loaders/resolve user/login guard, buyer web auth/activity/email receipt, account 2FA/PII migration, rooms/join tokens/room push, auth helpers/input guard/validate body/upload quota/CSP/public-origin/share token, translation language sanitize/probe runner, landing helpers, etc.).
 - Route modules already extracted and registered from `server.js`:
   - `backend/routes/ops.js` — `/api/digest/run`, `/api/ops/deploy-rules`, `/api/ops/backup`, `/api/ops/deploy-storage-rules`, `/api/ops/enable-ttl`
@@ -81,21 +81,21 @@ Notes:
   - `backend/routes/public_site.js` — `/api`, landing languages, pricing, privacy, terms, delete-account, static/site mounts, manifest, sw, robots, sitemap, apple association, assetlinks, `/app/:slug`; exports `ANDROID_CERT_SHA256`
   - `backend/routes/public_profile.js` — `/api/public/profile/:slug`, `/cv/:slug`, `/api/public/uid/:slug`, `/m/:slug`, `/add/:contact`, `/p/:slug`, `/u/:slug`
   - `backend/routes/public_booking.js` — availability page/ICS/request/booking-status (bookingLimiter stays wired from server)
-- Tests for route modules: `test_ops_routes.js`, `test_admin_api_routes.js`, `test_buyer_routes.js`, `test_public_site_routes.js`, `test_public_profile_routes.js`, `test_public_booking_routes.js`.
+  - `backend/routes/admin_ui.js` — admin HTML/UI login/logout, security recovery codes, support inbox/feedback CSV/reply/resolve, feedback resolve, report action
+- Tests for route modules: `test_ops_routes.js`, `test_admin_api_routes.js`, `test_buyer_routes.js`, `test_public_site_routes.js`, `test_public_profile_routes.js`, `test_public_booking_routes.js`, `test_admin_ui_routes.js`.
 
 ### Remaining route-handler split (next work)
 
-Still in `server.js` (roughly 10.1k lines of route handlers/constants):
-- Admin HTML/support routes near lines ~700–1100
-- health/OTP/password/presence routes ~1445–2100
+Still in `server.js` (roughly 9.8k lines of middleware, route handlers, WebSocket handlers and constants):
+- health/OTP/password/presence routes
 - public guest rooms/ICE/waitlist/landing-event routes around public profile/booking boundaries (join secret/service lives in server; pass functions to a route module)
-- account 2FA / export / change-number / delete routes ~3300–3900
+- account 2FA / export / change-number / delete routes
 - AI summary/proposal/translate endpoints, notifications/contacts/chat/presence routes
 - wallet/balance/deduct/call-end/recharge/p2p/admin wallet/billing/ledger/payment-request/onchain/topup/cleanup/migrate routes
-- public invoice `/i/:token` and proposal `/pr/:token` routes
+- Public invoice `/i/:token` and proposal `/pr/:token` routes (small next candidate).
 - catch-all 404/error middleware
 - Inline page HTML is already extracted to `backend/pages/*`; only route handlers remain.
-- When extracting routes, update source-string tests that parse `server.js` blocks: `test_web_csp.js`, `test_web_hardening.js`, `test_legal_ci_hygiene.js`, `test_pwa.js`, `test_buyer_privacy.js`, `test_admin_translation_provider.js`, `test_account_reauth.js`, and Dart `test/unit/security_hardening_test.dart` — point them at the new route module while preserving CSP/cache/ownership assertions.
+- When extracting routes, update source-string tests that parse `server.js` blocks: `test_web_hardening.js`, `test_admin_reports.js`, `test_legal_ci_hygiene.js`, `test_web_csp.js`, `test_pwa.js`, `test_buyer_privacy.js`, `test_admin_translation_provider.js`, `test_account_reauth.js`, and Dart `test/unit/security_hardening_test.dart` — point them at the new route module while preserving CSP/cache/ownership assertions.
 - Preserve behavior; do not delete functions. One subtle latent bug was preserved in join-room selection (`best.expires` is undefined while stored property is `best.exp`); if fixing later, do it as an explicit bugfix with a test.
 
 ### Other outstanding items

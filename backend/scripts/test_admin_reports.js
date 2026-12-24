@@ -23,8 +23,11 @@ assert.ok(html.includes('Bad Actor'));
 assert.ok(html.includes('/admin/reports/rep_1/action'));
 assert.ok(html.includes('name="csrf" value="csrf-token"'));
 
-const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
-assert.match(server, /collection\('reports'\)/);
-assert.match(server, /\/admin\/reports\/:id\/action/);
+const adminUi = fs.readFileSync(
+  new URL('../routes/admin_ui.js', import.meta.url),
+  'utf8'
+);
+assert.match(adminUi, /collection\('reports'\)/);
+assert.match(adminUi, /\/admin\/reports\/:id\/action/);
 
 console.log('Admin reports checks: PASS');
