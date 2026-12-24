@@ -61,14 +61,20 @@ const bookRoute = bookingRoutesSource.slice(bookRouteStart, bookRouteEnd);
 assert.match(bookRoute, /setNonceCsp\(res\)/, '/book/:slug sets nonce CSP');
 assert.match(bookRoute, /nonce:\s*res\.locals\.cspNonce/, '/book/:slug passes CSP nonce');
 
+const publicTokenPagesSource = fs.readFileSync(
+  new URL('../routes/public_token_pages.js', import.meta.url),
+  'utf8'
+);
 for (const [label, startMarker, endMarker, pageFile] of [
-  ['invoice', "app.get('/i/:token'", '// Public proposal view', '../pages/invoice_page.js'],
-  ['proposal', "app.get('/pr/:token'", '// Daily booking digest', '../pages/proposal_page.js'],
+  ['invoice', "app.get('/i/:token'", "app.get('/pr/:token'", '../pages/invoice_page.js'],
+  ['proposal', "app.get('/pr/:token'", null, '../pages/proposal_page.js'],
 ]) {
-  const start = serverSource.indexOf(startMarker);
-  const end = serverSource.indexOf(endMarker, start + 1);
+  const start = publicTokenPagesSource.indexOf(startMarker);
+  const end = endMarker
+    ? publicTokenPagesSource.indexOf(endMarker, start + 1)
+    : publicTokenPagesSource.length;
   assert.ok(start > 0 && end > start, `${label} route found`);
-  const route = serverSource.slice(start, end);
+  const route = publicTokenPagesSource.slice(start, end);
   const pageSource = fs.readFileSync(new URL(pageFile, import.meta.url), 'utf8');
   assert.ok(
     !route.includes('onclick="window.print()"') &&
