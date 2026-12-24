@@ -6,7 +6,7 @@ Read this first, then `docs/audit-remediation-2026-12-23.md` and `git log --onel
 
 - Repo: `H:\dev\livocal-freelancer`
 - Active branch: `refactor/p3-modularization` (tracks `origin/refactor/p3-modularization`)
-- Latest application commit at handoff: public token pages route extraction (see `git log -1`), on top of `f891137` (`chore(dev): add portable Windows toolchain setup and handoff`) and earlier route commits (`f0d87a1` public booking, `3ad7950` admin UI). CI for earlier pushes was green; check Actions for the latest run.
+- Latest pushed commits at handoff: `3284da4` (public token pages), `3ad7950` (admin UI), `0e03869` (portable Windows toolchain setup + handoff), `f0d87a1` (public booking). Check GitHub Actions for the latest CI runs; earlier CI runs through `f0d87a1` were green.
 - Base audit branch before P3: `fix/full-audit-remediation` (through `bd40795`).
 - GitHub access is fixed: active account `shojbahmed330` now has collaborator `write` permission on `shojibahmed24/Livocal`; pushes work.
 - Do not merge/release/deploy without explicit user approval.
