@@ -529,9 +529,14 @@ assert.ok(
 );
 
 // Admin Health tab: authenticated detail endpoint + admin.js wiring.
+const adminApiRoutes = fs.readFileSync(
+  new URL('../routes/admin_api.js', import.meta.url),
+  'utf8'
+);
+assert.match(server, /registerAdminApiRoutes\(app,/);
 const adminHealthBlock =
   (
-    server.match(
+    adminApiRoutes.match(
       /app\.get\(\s*'\/api\/admin\/health-detail',\s*authenticateAdmin,\s*async\s*\(req,\s*res\)\s*=>\s*\{([\s\S]*?)\r?\n\}\);/
     ) || []
   )[1] || '';
