@@ -12,6 +12,10 @@ const legalDocs = fs.readFileSync(
   new URL('../pages/legal_docs.js', import.meta.url),
   'utf8'
 );
+const publicSiteRoutes = fs.readFileSync(
+  new URL('../routes/public_site.js', import.meta.url),
+  'utf8'
+);
 
 // Terms/privacy honesty (W11) and hashed contact matching disclosure.
 assert.ok(legalDocs.includes('Purchased minutes can be transferred to other Livocal users'));
@@ -21,7 +25,7 @@ assert.ok(!server.includes('function csvCell(value)'));
 assert.ok(legalDocs.includes('hashed with SHA-256 on your device before matching'));
 assert.ok(!legalDocs.includes('Data Protection Officer'));
 assert.ok(legalDocs.includes('governed by the laws of Bangladesh'));
-assert.ok(server.includes('/.well-known/apple-app-site-association'));
+assert.ok(publicSiteRoutes.includes('/.well-known/apple-app-site-association'));
 assert.ok(server.includes("const join = verifyJoinToken(String(req.query.token || ''));"));
 
 // Buyer logout CSRF and externalized buyer JS.

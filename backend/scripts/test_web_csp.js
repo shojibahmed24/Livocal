@@ -19,15 +19,20 @@ assert.match(
   /req\.path === '\/buyer'[\s\S]{0,160}setBuyerCsp\(res\)/,
   'buyer paths get strict CSP'
 );
+const publicSite = read('../routes/public_site.js');
+assert.match(server, /registerPublicSiteRoutes\(app,/);
 assert.match(
-  server,
+  publicSite,
   /app\.get\(\['\/privacy-policy', '\/privacy'\][\s\S]{0,400}setPublicCsp\(res\)/,
   'privacy page sets CSP'
 );
-for (const route of ["'/cv/:slug'", "'/app/:slug'"]) {
-  const start = server.indexOf(`app.get(${route}`);
+for (const [route, source] of [
+  ["'/cv/:slug'", server],
+  ["'/app/:slug'", publicSite],
+]) {
+  const start = source.indexOf(`app.get(${route}`);
   assert.ok(start > 0, `${route} exists`);
-  const block = server.slice(start, start + 900);
+  const block = source.slice(start, start + 900);
   assert.match(block, /setPublicCsp\(res\)/, `${route} sets CSP`);
 }
 assert.match(
