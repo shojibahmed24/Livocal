@@ -47,10 +47,17 @@ assert.ok(!roomScripts.includes('\u2028'), 'room escapes U+2028 in scripts');
 assert.ok(!roomScripts.includes('\u2029'), 'room escapes U+2029 in scripts');
 
 const serverSource = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
-const bookRouteStart = serverSource.indexOf("app.get('/book/:slug'");
-const bookRouteEnd = serverSource.indexOf("app.get('/book/:slug/:bookingId.ics'", bookRouteStart);
+const bookingRoutesSource = fs.readFileSync(
+  new URL('../routes/public_booking.js', import.meta.url),
+  'utf8'
+);
+const bookRouteStart = bookingRoutesSource.indexOf("app.get('/book/:slug'");
+const bookRouteEnd = bookingRoutesSource.indexOf(
+  "app.get('/book/:slug/:bookingId.ics'",
+  bookRouteStart
+);
 assert.ok(bookRouteStart > 0 && bookRouteEnd > bookRouteStart);
-const bookRoute = serverSource.slice(bookRouteStart, bookRouteEnd);
+const bookRoute = bookingRoutesSource.slice(bookRouteStart, bookRouteEnd);
 assert.match(bookRoute, /setNonceCsp\(res\)/, '/book/:slug sets nonce CSP');
 assert.match(bookRoute, /nonce:\s*res\.locals\.cspNonce/, '/book/:slug passes CSP nonce');
 

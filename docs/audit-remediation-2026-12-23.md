@@ -125,9 +125,11 @@ the current relay.
   from `routes/admin_api.js`, buyer portal login/pages/mutations register
   from `routes/buyer.js`, public landing/pricing/legal/PWA/app-links/site
   routes register from `routes/public_site.js`, and public profile/CV/message/
-  add-contact/username routes register from `routes/public_profile.js`. Full
-  ARB/intl migration and the remaining route-handler split remain staged for
-  further dedicated steps with full regression validation.
+  add-contact/username routes register from `routes/public_profile.js`, and
+  public booking availability/page/ICS/request/status routes register from
+  `routes/public_booking.js`. Full ARB/intl migration and the remaining
+  route-handler split remain staged for further dedicated steps with full
+  regression validation.
 - CI fixes for the P3 branch: the add-contact static security test now checks
   the extracted page module, and `android/build.gradle` supplies AGP 9
   namespace/compileSdk metadata for legacy `isar_flutter_libs` on clean pub
