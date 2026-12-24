@@ -183,8 +183,9 @@ void main() {
     expect(qr.contains('_QrCodePainter'), isFalse);
     expect(qr.contains('Random('), isFalse);
     expect(qr.contains('livocal.app/add/'), isTrue);
-    final backend = File('backend/server.js').readAsStringSync();
-    expect(backend.contains("app.get('/add/:contact'"), isTrue);
+    final addContactRoutes =
+        File('backend/routes/public_profile.js').readAsStringSync();
+    expect(addContactRoutes.contains("app.get('/add/:contact'"), isTrue);
     final addContactPage =
         File('backend/pages/add_contact_page.js').readAsStringSync();
     expect(addContactPage.contains('livocal://chat?phone='), isTrue);
@@ -291,7 +292,11 @@ void main() {
     final pbx = File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync();
     expect(pbx.contains('CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;'), isTrue);
     expect(pbx.contains('PrivacyInfo.xcprivacy in Resources'), isTrue);
-    final server = File('backend/server.js').readAsStringSync();
-    expect(server.contains('/.well-known/apple-app-site-association'), isTrue);
+    final publicSiteRoutes =
+        File('backend/routes/public_site.js').readAsStringSync();
+    expect(
+      publicSiteRoutes.contains('/.well-known/apple-app-site-association'),
+      isTrue,
+    );
   });
 }

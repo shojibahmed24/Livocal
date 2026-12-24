@@ -20,14 +20,16 @@ assert.match(
   'buyer paths get strict CSP'
 );
 const publicSite = read('../routes/public_site.js');
+const publicProfile = read('../routes/public_profile.js');
 assert.match(server, /registerPublicSiteRoutes\(app,/);
+assert.match(server, /registerPublicProfileRoutes\(app,/);
 assert.match(
   publicSite,
   /app\.get\(\['\/privacy-policy', '\/privacy'\][\s\S]{0,400}setPublicCsp\(res\)/,
   'privacy page sets CSP'
 );
 for (const [route, source] of [
-  ["'/cv/:slug'", server],
+  ["'/cv/:slug'", publicProfile],
   ["'/app/:slug'", publicSite],
 ]) {
   const start = source.indexOf(`app.get(${route}`);
@@ -82,9 +84,9 @@ assert.ok(fs.existsSync(new URL('../public/admin/waitlist.js', import.meta.url))
 const waitlistJs = read('../public/admin/waitlist.js');
 assert.ok(waitlistJs.includes('if (/^[=+\\-@\\t\\r]/.test(s)) s = "\'" + s;'), 'waitlist CSV neutralises formulas');
 
-const messageRoute = server.slice(
-  server.indexOf("app.get('/m/:slug'"),
-  server.indexOf("app.get('/m/:slug'") + 1200
+const messageRoute = publicProfile.slice(
+  publicProfile.indexOf("app.get('/m/:slug'"),
+  publicProfile.indexOf("app.get('/m/:slug'") + 1200
 );
 assert.ok(messageRoute.includes('setNonceCsp(res)'), 'message deep-link page sets nonce CSP');
 assert.ok(
