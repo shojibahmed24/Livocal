@@ -119,9 +119,10 @@ the current relay.
   `services/calls/billing_sessions.js`, landing language/render helpers to
   `services/site/landing.js`, and share token generation to
   `services/http/share_token.js`. All top-level helper function declarations
-  have now moved out of `server.js`; full ARB/intl migration and the remaining
-  route-handler split remain staged for further dedicated steps with full
-  regression validation.
+  have moved out of `server.js`, and internal digest/deploy-rules/backup/TTL
+  ops handlers now register from `routes/ops.js`. Full ARB/intl migration and
+  the remaining route-handler split remain staged for further dedicated steps
+  with full regression validation.
 - CI fixes for the P3 branch: the add-contact static security test now checks
   the extracted page module, and `android/build.gradle` supplies AGP 9
   namespace/compileSdk metadata for legacy `isar_flutter_libs` on clean pub

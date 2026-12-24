@@ -176,7 +176,15 @@ assert.ok(
     server.includes('createSupabaseBucketHealth'),
   'Supabase failed init retries with backoff'
 );
-assert.ok(server.includes('backupSkipReason'), 'backup route uses stale-marker guard');
+const opsRoutes = fs.readFileSync(
+  new URL('../routes/ops.js', import.meta.url),
+  'utf8'
+);
+assert.ok(
+  opsRoutes.includes('backupSkipReasonFn(status') &&
+    server.includes('registerOpsRoutes'),
+  'backup route uses stale-marker guard'
+);
 assert.ok(server.includes('const escapeHtml'), 'feedback email escapes all fields');
 assert.ok(server.includes('supportThreads'), 'account export includes support threads');
 assert.ok(server.includes('collectionManifest') || server.includes('manifest:'), 'account export has a manifest');
