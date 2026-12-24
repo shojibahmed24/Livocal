@@ -122,7 +122,8 @@ the current relay.
   have moved out of `server.js`, and internal digest/deploy-rules/backup/TTL
   ops handlers now register from `routes/ops.js`, and authenticated admin API
   routes (feedback, reports, users, exports, audit, health/OTP status) register
-  from `routes/admin_api.js`. Full ARB/intl migration and the remaining
+  from `routes/admin_api.js`, and buyer portal login/pages/mutations register
+  from `routes/buyer.js`. Full ARB/intl migration and the remaining
   route-handler split remain staged for further dedicated steps with full
   regression validation.
 - CI fixes for the P3 branch: the add-contact static security test now checks

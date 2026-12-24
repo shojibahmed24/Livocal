@@ -4,6 +4,10 @@ import fs from 'node:fs';
 
 const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
 const buyer = fs.readFileSync(new URL('../pages/buyer_pages.js', import.meta.url), 'utf8');
+const buyerRoutes = fs.readFileSync(
+  new URL('../routes/buyer.js', import.meta.url),
+  'utf8'
+);
 const legalDocs = fs.readFileSync(
   new URL('../pages/legal_docs.js', import.meta.url),
   'utf8'
@@ -21,7 +25,7 @@ assert.ok(server.includes('/.well-known/apple-app-site-association'));
 assert.ok(server.includes("const join = verifyJoinToken(String(req.query.token || ''));"));
 
 // Buyer logout CSRF and externalized buyer JS.
-assert.match(server, /app\.post\('\/buyer\/logout'[\s\S]{0,160}verifyBuyerCsrf/);
+assert.match(buyerRoutes, /app\.post\('\/buyer\/logout'[\s\S]{0,160}verifyBuyerCsrf/);
 assert.ok(!buyer.includes('<script>'));
 assert.ok(!buyer.includes('onchange='));
 

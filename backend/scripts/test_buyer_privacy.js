@@ -27,17 +27,24 @@ assert.ok(
   serverSource.includes('createBuyerActivityService({ getFirestore: () => firestoreDb })'),
   'server wires buyer activity service to Firestore'
 );
+const buyerRoutesSource = fs.readFileSync(
+  new URL('../routes/buyer.js', import.meta.url),
+  'utf8'
+);
+const routeSource =
+  serverSource + '\n' + buyerRoutesSource.replace(/^  /gm, '');
+assert.match(serverSource, /registerBuyerRoutes\(app,/);
 // Every buyer booking mutation route must enforce buyerUid ownership.
 for (const route of [
   "app.get('/buyer/bookings/:id'",
   "app.post('/buyer/bookings/:id/cancel'",
   "app.post(\n  '/buyer/bookings/:id/reschedule'",
 ]) {
-  const idx = serverSource.indexOf(route.replace(/\n/g, '\r\n')) >= 0
-    ? serverSource.indexOf(route.replace(/\n/g, '\r\n'))
-    : serverSource.indexOf(route);
+  const idx = routeSource.indexOf(route.replace(/\n/g, '\r\n')) >= 0
+    ? routeSource.indexOf(route.replace(/\n/g, '\r\n'))
+    : routeSource.indexOf(route);
   assert.ok(idx > 0, `route found: ${route.split("'")[1]}`);
-  const block = serverSource.slice(idx, idx + 3200);
+  const block = routeSource.slice(idx, idx + 3200);
   assert.ok(
     block.includes('booking.buyerUid !== req.buyerProfile.uid'),
     `ownership enforced: ${route.split("'")[1]}`
