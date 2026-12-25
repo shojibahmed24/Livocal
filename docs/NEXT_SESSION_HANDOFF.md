@@ -6,11 +6,11 @@ Read this first, then `docs/audit-remediation-2026-12-23.md` and `git log --onel
 
 - Repo: `H:\dev\livocal-freelancer`
 - Active branch: `refactor/p3-modularization` (tracks `origin/refactor/p3-modularization`)
-- Latest pushed commits at handoff: `3284da4` (public token pages), `3ad7950` (admin UI), `0e03869` (portable Windows toolchain setup + handoff), `f0d87a1` (public booking). Check GitHub Actions for the latest CI runs; earlier CI runs through `f0d87a1` were green.
+- Latest pushed commits: see `git log -5` (head includes the tracked remediation plan doc and handoff reference fixes; prior route commits: `3284da4` public token pages, `3ad7950` admin UI, `0e03869` portable Windows toolchain setup + handoff, `f0d87a1` public booking). CI for earlier pushes was green; check Actions for the latest run.
 - Base audit branch before P3: `fix/full-audit-remediation` (through `bd40795`).
 - GitHub access is fixed: active account `shojbahmed330` now has collaborator `write` permission on `shojibahmed24/Livocal`; pushes work.
 - Do not merge/release/deploy without explicit user approval.
-- Untracked local planning file (keep, do not delete): `docs/superpowers/plans/2026-12-23-full-audit-remediation.md`
+- Planning file (tracked): `docs/superpowers/plans/2026-12-23-full-audit-remediation.md`
 - `backend/.env` contains local secrets and is intentionally untracked/ignored; never print/copy its contents into reports or commits. It lives on H: and survives a C: reinstall.
 
 ## Windows C: reinstall preparation (user will reinstall Windows on C:)
